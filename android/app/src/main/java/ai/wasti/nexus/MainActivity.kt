@@ -917,8 +917,8 @@ class MainActivity : ComponentActivity() {
         require(root.startsWith("https://") || local) { "Use HTTPS for remote servers; HTTP is permitted only for loopback Termux." }
         require(key.length >= 32) { "Enter the Termux pairing token or a strong remote server bearer key." }
         val automatic = agentId == "nexus-auto"
-        require(!allowAgentTools || (!hybrid && !automatic)) {
-            "Approved agent tools currently require one explicitly selected online model. Choose a single brain or turn agent tools off."
+        require(!allowAgentTools || !automatic) {
+            "Automatic tool execution must use a selected tool-capable brain; refresh the model catalogue and choose a verified model."
         }
 
         val messages = JSONArray()
@@ -945,6 +945,7 @@ class MainActivity : ComponentActivity() {
         val tools = if (allowAgentTools) NexusAgentToolRuntime.definitions() else null
         var totalToolCalls = 0
         var toolRounds = 0
+        var hybridSynthesisAgent = ""
         val traceLines = mutableListOf<String>()
 
         suspend fun sendPayload(): okhttp3.Response {
@@ -953,7 +954,11 @@ class MainActivity : ComponentActivity() {
                 .put("messages", messages)
                 .put("stream", stream)
             if (automatic) payload.put("nexus", JSONObject().put("mode", "auto"))
-            if (hybrid) payload.put("nexus", JSONObject().put("mode", "hybrid").put("review_rounds", 1))
+            if (hybrid) {
+                val nexusOptions = JSONObject().put("mode", "hybrid").put("review_rounds", 1)
+                if (hybridSynthesisAgent.isNotBlank()) nexusOptions.put("synthesis_agent", hybridSynthesisAgent)
+                payload.put("nexus", nexusOptions)
+            }
             if (tools != null) payload.put("tools", tools)
             val request = Request.Builder()
                 .url("$apiRoot/chat/completions")
@@ -1000,6 +1005,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val responseJson = JSONObject(responseBody.string())
+                responseJson.optJSONObject("nexus")?.optString("synthesis_agent")
+                    ?.takeIf { it.isNotBlank() }?.let { hybridSynthesisAgent = it }
                 val message = responseJson.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
                     ?: throw IllegalStateException("Gateway response did not contain an assistant message.")
                 val calls = message.optJSONArray("tool_calls")
@@ -1897,7 +1904,7 @@ private fun NexusScreen(
                                                 loadedModelPath = ""
                                                 onSave(url, key)
                                                 usedRemote = true
-                                                val toolsForThisRequest = agentToolsEnabled && !hybrid
+                                                val toolsForThisRequest = agentToolsEnabled
                                                 val remoteAgent = NexusRuntimePolicy.selectRemoteModelId(
                                                     task, remoteModels, agentId,
                                                     preferGatewayAuto = mode == NexusMode.AUTO && !toolsForThisRequest
