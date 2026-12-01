@@ -257,4 +257,25 @@ class NexusRuntimePolicyTest {
         )
     }
 
+
+    @Test fun gatewayAliasAloneDoesNotCountAsAConfiguredInferenceModel() {
+        assertEquals(
+            null,
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.GENERAL, listOf("nexus-auto", "nexus-hybrid"),
+                preferredId = "", preferGatewayAuto = true
+            )
+        )
+    }
+
+    @Test fun termuxSelectionNeverReturnsGatewayAliases() {
+        assertEquals(
+            "Qwen3-8B",
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.GENERAL, listOf("nexus-auto", "nexus-hybrid", "Qwen3-8B"),
+                preferredId = "nexus-auto", preferGatewayAuto = false
+            )
+        )
+    }
+
 }
