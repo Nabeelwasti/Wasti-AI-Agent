@@ -100,7 +100,9 @@ internal object NexusRuntimePolicy {
         preferGatewayAuto: Boolean
     ): String? {
         if (preferGatewayAuto && "nexus-auto" in modelIds) return "nexus-auto"
-        if (preferredId in modelIds && localServerCanHandle(task, preferredId)) return preferredId
+        if (preferredId in modelIds && preferredId != "nexus-auto" && preferredId != "nexus-hybrid" &&
+            localServerCanHandle(task, preferredId)
+        ) return preferredId
         return modelIds.firstOrNull { it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it) }
     }
 
