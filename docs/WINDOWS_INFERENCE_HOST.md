@@ -87,7 +87,7 @@ https://YOUR-PC-NAME.YOUR-TAILNET.ts.net
    - Endpoint: `https://YOUR-PC-NAME.YOUR-TAILNET.ts.net/v1`
    - Bearer key: the LM Studio API token you created.
    - Tap **Refresh online brains** and select the actual model ID returned by LM Studio.
-6. Test a simple prompt. Then test Auto mode with no local model loaded: it should choose the compatible remote model instead of trying to load a large GGUF on the phone.
+6. Test a simple prompt. Then test Auto mode with no native model loaded: it should try a compatible Termux model first when Termux is configured and reachable, and only then use this optional remote host.
 
 If Tailscale Serve asks to enable HTTPS certificates for your tailnet, follow its official consent flow. Do not expose port 1234 directly to the public internet.
 
@@ -105,7 +105,7 @@ These are not RAM recommendations or guarantees. A 30B/70B model may need substa
 
 Do not try to create "app RAM" or rely on storage-backed swap to fit huge weights. Android's zRAM is compressed physical memory, and the OS can still reclaim or kill memory-heavy processes. Adding `android:largeHeap` would not create physical RAM or make 30B/70B models safe.
 
-The upstream llama.cpp Android JNI binding uses an 8192-token default context, and NEXUS's current Kotlin wrapper does not expose a per-model context-size control. Changing that default requires rebuilding/forking the native binding; it is not a safe runtime toggle. The Termux server has a configurable `NEXUS_SERVER_CTX` (start at 4096 or lower on constrained phones), while LM Studio lets you set the context on the PC. We will only consider a native 2K/4K context fork after Redmi hardware tests.
+The upstream llama.cpp Android JNI binding uses an 8192-token default context, and NEXUS's current Kotlin wrapper does not expose a per-model context-size control. Changing that default requires rebuilding/forking the native binding; it is not a safe runtime toggle. The Termux server now defaults to a configurable 2048-token context, four CPU threads, one parallel request, a 512-token batch and a 128-token micro-batch for constrained phones. LM Studio lets you set the context on the optional PC. We will only consider a native 2K/4K context fork after Redmi hardware tests.
 
 [MLC LLM](https://github.com/mlc-ai/mlc-llm) is a possible future GPU runtime for Adreno/Mali OpenCL devices, but it requires model conversion and a compiled model/runtime package. It is not a drop-in speed switch for the existing GGUF llama.cpp engine, and it does not remove model-weight memory requirements.
 
