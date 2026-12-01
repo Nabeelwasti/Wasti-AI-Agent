@@ -860,7 +860,10 @@ class MainActivity : ComponentActivity() {
         withContext(Dispatchers.Default) {
             val output = StringBuilder()
             try {
-                localEngine.sendUserPrompt(prompt).collect { token ->
+                val memory = ActivityManager.MemoryInfo()
+                getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+                val predictionBudget = NexusRuntimePolicy.localPredictionBudget(memory.availMem)
+                localEngine.sendUserPrompt(prompt, predictLength = predictionBudget).collect { token ->
                     output.append(token)
                     withContext(Dispatchers.Main.immediate) { onToken(token) }
                 }
