@@ -84,6 +84,13 @@ internal object NexusRuntimePolicy {
         return (minimumGiB * GIB).toLong()
     }
 
+    fun localPredictionBudget(availableRamBytes: Long): Int = when {
+        availableRamBytes < 768L * 1024 * 1024 -> 128
+        availableRamBytes < 1536L * 1024 * 1024 -> 256
+        availableRamBytes < 2560L * 1024 * 1024 -> 384
+        else -> 512
+    }
+
     fun estimatedLocalWorkingSet(modelPath: String): Long {
         val modelBytes = runCatching { File(modelPath).takeIf { it.isFile }?.length() ?: 0L }.getOrDefault(0L)
         if (modelBytes <= 0L) return Long.MAX_VALUE
