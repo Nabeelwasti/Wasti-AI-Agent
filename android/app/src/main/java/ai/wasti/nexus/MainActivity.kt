@@ -1693,12 +1693,14 @@ private fun NexusScreen(
                                                 )
                                                 val localDecision = NexusRuntimePolicy.decide(
                                                     mode, beforeTermux,
-                                                    remoteConfigured = NexusRuntimePolicy.selectRemoteModelId(
-                                                        task, remoteModels, agentId, preferGatewayAuto = autoMode
-                                                    ) != null && key.length >= 32 && url.startsWith("https://"),
+                                                    remoteConfigured = mode != NexusMode.OFFLINE &&
+                                                        NexusRuntimePolicy.selectRemoteModelId(
+                                                            task, remoteModels, agentId, preferGatewayAuto = autoMode
+                                                        ) != null && key.length >= 32 && url.startsWith("https://"),
                                                     localServerAvailable = false, prompt = textContextPrompt
                                                 )
-                                                val remotePreferredForTask = task in setOf(NexusTask.REASONING, NexusTask.CODING) &&
+                                                val remotePreferredForTask = mode != NexusMode.OFFLINE &&
+                                                    task in setOf(NexusTask.REASONING, NexusTask.CODING) &&
                                                     NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = autoMode) != null &&
                                                     key.length >= 32 && url.startsWith("https://")
                                                 if (localDecision.route != NexusRoute.LOCAL && !remotePreferredForTask) {
