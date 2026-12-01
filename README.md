@@ -52,7 +52,7 @@ See [the owner-facing production handoff checklist](docs/PRODUCTION_HANDOFF.md) 
 
 ## Current release and remaining gates
 
-- Current source candidate: **0.5.17 / versionCode 22**. Previous signed release artifacts are not equivalent to this new source candidate; check [STATUS.md](docs/STATUS.md) for exact workflow evidence. See [Release signing and artifacts](docs/RELEASE.md).
+- Current source candidate: **0.5.20 / versionCode 25**. Previous signed release artifacts are not equivalent to this new source candidate; check [STATUS.md](docs/STATUS.md) for exact workflow evidence. See [Release signing and artifacts](docs/RELEASE.md).
 - The deployed Worker is a relay, not an inference host. At this snapshot, no `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so online model inference is not yet available.
 - Do not label the whole product production-certified until the provider round-trip, Redmi device regression, CodeQL alert triage, operational controls and remaining roadmap items are evidenced.
 
@@ -77,7 +77,7 @@ nexus models
 nexus chat MODEL_ID "Hello in Urdu and English"
 ```
 
-Replace `MODEL_ID` with the ID printed by `nexus models`. Paste the generated local pairing token into the app's endpoint key field. This is local authentication, not an AI provider API key. See [termux/README.md](termux/README.md).
+Replace `MODEL_ID` with the ID printed by `nexus models`. Paste the generated local pairing token into **Settings → Termux Local Server → Termux pairing token**. The Termux endpoint is stored separately from the Windows PC HTTPS endpoint. This is local authentication, not an AI provider API key. See [termux/README.md](termux/README.md).
 
 ## Important limits
 
