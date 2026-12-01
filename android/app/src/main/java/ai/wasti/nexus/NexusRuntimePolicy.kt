@@ -75,7 +75,7 @@ internal object NexusRuntimePolicy {
                 "smollm2-135m" in name || "smollm2-360m" in name -> 2.5
             "tinyllama-1.1b" in name -> 3.2
             "qwen2.5-coder-1.5b" in name || "olmo2-1b" in name -> 4.0
-            "qwen2.5-1.5b" in name -> 4.2
+            "qwen2.5-1.5b" in name || "smollm2-1.7b" in name -> 4.2
             "deepseek-r1" in name -> 4.5
             "qwen3-1.7b" in name -> 4.8
             "granite" in name -> 5.5
