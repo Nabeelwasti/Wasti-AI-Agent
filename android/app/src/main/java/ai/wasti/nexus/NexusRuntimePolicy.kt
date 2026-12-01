@@ -86,7 +86,6 @@ internal object NexusRuntimePolicy {
                 name.contains("qwen2.5-1.5b") ||
                 name.contains("granite") ||
                 name.contains("olmo2")
-            NexusTask.VISION -> listOf("vision", "-vl", "vl-", "llava", "moondream", "minicpm-v").any(name::contains)
             else -> false
         }
     }
@@ -120,6 +119,7 @@ internal object NexusRuntimePolicy {
                 name.contains("qwen2.5-1.5b") ||
                 name.contains("granite") ||
                 name.contains("olmo2")
+            NexusTask.VISION -> listOf("vision", "-vl", "vl-", "llava", "moondream", "minicpm-v").any(name::contains)
             else -> false
         }
     }
