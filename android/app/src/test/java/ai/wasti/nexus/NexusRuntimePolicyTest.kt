@@ -196,4 +196,65 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusRoute.BLOCKED, hot.route)
         assertEquals(NexusRoute.BLOCKED, lowBattery.route)
     }
+
+    @Test fun autoPrefersGatewayAutoRouteWhenGatewayAdvertisesIt() {
+        assertEquals(
+            "nexus-auto",
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.REASONING, listOf("qwen3-8b", "nexus-auto", "nexus-hybrid"),
+                preferredId = "qwen3-8b", preferGatewayAuto = true
+            )
+        )
+    }
+
+    @Test fun autoUsesDirectCompatibleModelWhenNoGatewayAutoRouteExists() {
+        assertEquals(
+            "Qwen3-8B-Instruct",
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.REASONING, listOf("Qwen3-8B-Instruct", "Llama-3.2-1B"),
+                preferredId = "", preferGatewayAuto = true
+            )
+        )
+    }
+
+    @Test fun preferredCompatibleModelIsPreservedForDirectEndpoint() {
+        assertEquals(
+            "Qwen2.5-Coder-7B",
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.CODING, listOf("Qwen2.5-Coder-7B", "Qwen3-8B"),
+                preferredId = "Qwen2.5-Coder-7B", preferGatewayAuto = false
+            )
+        )
+    }
+
+    @Test fun incompatiblePreferredModelFallsBackToCompatibleModel() {
+        assertEquals(
+            "Qwen2.5-Coder-7B",
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.CODING, listOf("Llama-3.2-1B", "Qwen2.5-Coder-7B"),
+                preferredId = "Llama-3.2-1B", preferGatewayAuto = false
+            )
+        )
+    }
+
+    @Test fun directVisionRoutingRequiresVisionLikeModelIdentifier() {
+        assertEquals(
+            "Qwen2-VL-7B",
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.VISION, listOf("Qwen2-VL-7B", "Qwen3-8B"),
+                preferredId = "Qwen3-8B", preferGatewayAuto = false
+            )
+        )
+    }
+
+    @Test fun noCompatibleRemoteModelReturnsNull() {
+        assertEquals(
+            null,
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.CODING, listOf("Llama-3.2-1B", "Gemma-2B"),
+                preferredId = "Gemma-2B", preferGatewayAuto = false
+            )
+        )
+    }
+
 }
