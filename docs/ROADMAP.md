@@ -70,7 +70,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 
 - [x] Preserve the original twelve pinned GGUF archive entries and their manifests.
 - [x] Extended candidate registry and explicit licence/usage review status.
-- [x] Android GGUF metadata validation and pinned Qwen starter download/Drive copy flow.
+- [x] Per-model direct Android GGUF downloads from pinned Hugging Face revisions with resumable transfers, exact-size/SHA-256 verification, GGUF metadata validation and atomic install; Google Drive remains optional archive/backup.
 - [ ] Exact checkpoint, immutable revision, licence evidence, checksum and runtime adapter for every additional model.
 - [ ] Per-model task quality, memory, speed, thermal and battery benchmarks.
 - [ ] Verified vision, speech, image-generation and fine-tuning models/runtimes before enabling those tasks.
