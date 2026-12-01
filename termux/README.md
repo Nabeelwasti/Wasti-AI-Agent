@@ -51,6 +51,32 @@ In WASTI NEXUS Settings, the self-hosted endpoint defaults to `http://localhost:
 
 Termux and the Android app have separate sandboxes. Put the model in Termux's own `$HOME/models` directory for llama.cpp. Do not expect Termux to read the Android app's private GGUF files automatically.
 
+## Optional NEXUS auto-start from the Android app
+
+The Android app can optionally start the configured Termux server when Auto/Offline routing needs it and the local server is not responding. This is **disabled by default**.
+
+1. Complete the Termux install steps above, install one compatible GGUF model under `$HOME/models/`, and edit `$HOME/.config/wasti-nexus/env` so `NEXUS_MODEL_PATH` points to that exact file.
+2. Start Termux once and verify manually with `nexus server start`, `nexus server status` and `nexus models`. Stop it with `nexus server stop`.
+3. In Termux, enable the external-app policy only if you trust WASTI NEXUS:
+
+```bash
+mkdir -p "$HOME/.termux"
+touch "$HOME/.termux/termux.properties"
+grep -q '^allow-external-apps' "$HOME/.termux/termux.properties" || echo 'allow-external-apps=true' >> "$HOME/.termux/termux.properties"
+termux-reload-settings
+```
+
+4. In Android Settings → Apps → WASTI NEXUS → Permissions → Additional permissions, grant **Run commands in Termux environment** (`com.termux.permission.RUN_COMMAND`). The exact label may vary by Android/HyperOS version.
+5. In WASTI NEXUS, first pair the local endpoint under Online settings:
+   - URL: `http://localhost:8088`
+   - Key: output of `nexus server token`
+   - Tap **Refresh online brains** once and confirm the local model appears.
+6. Return to Auto or Offline mode, then enable **Start Termux automatically when needed** in the local model settings.
+
+When required, NEXUS invokes only the fixed `$PREFIX/bin/nexus server start` command with no user prompt or arbitrary shell string, then polls the authenticated local model catalogue for up to 45 seconds. If the local model is already running, it connects without starting a second instance. If the permission, model, token or server is missing, the request fails with an explanation rather than silently using another provider.
+
+**Security warning:** Android's RUN_COMMAND permission is powerful: it authorizes an app to run commands in Termux's environment. The NEXUS integration sends a fixed command, but the Android permission itself is broader. Keep the feature disabled unless you understand and accept this trust boundary. Revoke the permission or switch off the NEXUS setting at any time. Do not grant this permission to untrusted apps.
+
 ## Boundaries
 
 - Self-hosting avoids per-token provider fees, but not electricity, device wear, hardware limits, download bandwidth or maintenance.
