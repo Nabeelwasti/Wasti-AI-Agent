@@ -2242,7 +2242,7 @@ private fun NexusScreen(
                     )
                 }
                 Text(
-                    "The catalogue tracks 12 model families, but only the small Qwen starter currently has a pinned GGUF checkpoint and checksum ready for its first device test. Other models remain gated on exact revision, licence, runtime and device-fit checks. Approved public-source downloads and offline inference do not need an AI API key.",
+                    "The catalogue contains 12 pinned GGUF entries with checksums and licence metadata. Auto selection respects each model's minimum-RAM tier and favours the smallest compatible model; having enough storage does not mean every model should be loaded or run together. Approved public-source downloads and offline inference do not need an AI API key.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text("GOOGLE DRIVE MODEL WORKSPACE", style = MaterialTheme.typography.titleMedium)
