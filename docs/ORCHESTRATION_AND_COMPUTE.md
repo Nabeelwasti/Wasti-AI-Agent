@@ -1,23 +1,25 @@
-# WASTI NEXUS orchestration and self-hosted compute
+# WASTI NEXUS orchestration and compute
 
 ## Primary architecture
 
-- Android native local GGUF engine.
-- Optional Termux llama.cpp server bound to `127.0.0.1:8088`.
-- Optional owner-controlled HTTPS inference host for larger models.
+- Android native local GGUF engine — primary inference runtime.
+- Optional Termux llama.cpp server bound to `127.0.0.1:8088` — second runtime on the same phone.
+- Optional HTTPS hosted inference endpoint — third fallback for remote model execution.
+- Optional future private PC/server endpoint — never a prerequisite.
 - Python orchestrator with task classification, capability matching, commercial licence gates and sequential fallback.
 - Google Drive SAF as the user-controlled archive for model weights, datasets, adapters and exports.
-- Cloudflare Worker, if retained, is only an optional relay/control plane. Workers AI inference is disabled; R2/KV/D1 and other Cloudflare storage are not used.
+- Cloudflare Worker, if retained, is an optional relay/control plane. Workers AI inference is disabled; R2/KV/D1 and other Cloudflare storage are not used.
 
 ## Runtime decision order
 
-1. Determine task capability: general chat, reasoning, coding, vision, image generation, speech-to-text, text-to-speech or training.
+1. Classify task capability: general chat, reasoning, coding, vision, image generation, speech-to-text, text-to-speech or training.
 2. Read Android runtime state: validated internet, Wi-Fi/mobile-data transport, metered state, free RAM, battery, charging and thermal status.
-3. Offline mode permits only native local inference or the loopback Termux server.
-4. Auto mode uses the native model when the task is supported and measured RAM/thermal/battery headroom is safe.
-5. If native inference is unsuitable, use a reachable loopback Termux server for supported text tasks.
-6. If no local route is suitable and validated internet exists, use an explicitly configured owner-controlled HTTPS self-hosted orchestrator. Auto mode requires `nexus-auto` to be advertised.
-7. If no valid route exists, preserve the prompt and return a truthful blocked/unavailable result.
+3. Offline mode permits only native Android inference, then the loopback Termux server. It never uses the internet.
+4. Auto mode first tries a compatible native model when measured RAM/thermal/battery headroom is safe.
+5. If native inference is unsuitable, use a reachable and task-compatible Termux server.
+6. Only when both local paths are unavailable or unsuitable may Auto use a configured HTTPS hosted inference endpoint.
+7. A PC/server is an optional future endpoint, not a required stage or development prerequisite.
+8. If no valid route exists, preserve the prompt and return a truthful blocked/unavailable result.
 
 ## Safety thresholds
 
@@ -34,9 +36,9 @@ The Python router selects only configured, enabled and licence-approved provider
 
 Provider configuration should declare `capabilities`, `license`, `license_status`, `commercial_allowed`, `enabled`, `priority`, `base_url`, `model` and optional `api_key_env`. Customer mode requires explicit commercial clearance and approved/verified licence status. Keep secrets in server-side secret stores.
 
-## Cloudflare and long-running work
+## Hosted inference and long-running work
 
-Cloudflare Workers AI is not used. The Worker relay is optional and has platform request/CPU/memory limits; long-running tasks should connect directly to the self-hosted inference host. No task depends on Cloudflare availability. Heavy inference requires an owner-operated GPU server or cluster with authenticated HTTPS, queueing, bounded concurrency, health checks, cancellation and resource monitoring.
+Cloudflare Workers AI is not currently enabled. The Worker relay is optional and has platform request/CPU/memory limits. Hosted inference can use a compatible free/open-weight endpoint when its current terms and quotas permit; never assume free hosting is permanent or unlimited. Remote execution is not virtual RAM: inference happens remotely and only bounded inputs/results are transferred. No task may silently switch to a paid endpoint. A PC/server is a future optional endpoint, not a dependency.
 
 ## Termux and Android boundary
 
