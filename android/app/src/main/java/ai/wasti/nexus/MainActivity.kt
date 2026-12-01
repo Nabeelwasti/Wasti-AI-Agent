@@ -217,10 +217,19 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     val historyResult = requireNotNull(chatHistoryResult)
+                    val savedEndpoint = prefs.getString("url", null)?.takeIf { it.isNotBlank() }.orEmpty()
+                    val legacyTermuxEndpoint = NexusRuntimePolicy.isLoopbackHttp(savedEndpoint)
+                    if (legacyTermuxEndpoint && decryptTermuxSecret().isBlank()) {
+                        val legacyToken = decryptSecret()
+                        if (legacyToken.isNotBlank()) encryptTermuxSecret(legacyToken)
+                        prefs.edit().putString("url", "").apply()
+                        encryptSecret("")
+                    }
                     NexusScreen(
-                    initialUrl = prefs.getString("url", null)?.takeIf { it.isNotBlank() } ?: "http://localhost:8088",
+                    initialUrl = if (legacyTermuxEndpoint) "" else savedEndpoint,
                     initialPrompt = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(12000),
-                    initialKey = decryptSecret(),
+                    initialKey = if (legacyTermuxEndpoint) "" else decryptSecret(),
+                    initialTermuxKey = decryptTermuxSecret().ifBlank { if (legacyTermuxEndpoint) decryptSecret() else "" },
                     initialModelPath = prefs.getString("local_model_path", "") ?: "",
                     initialModels = installedModels(),
                     initialWorkspaceModels = DriveModelWorkspace.loadCatalog(this),
@@ -240,6 +249,7 @@ class MainActivity : ComponentActivity() {
                         prefs.edit().putString("url", url).apply()
                         encryptSecret(key)
                     },
+                    onSaveTermuxKey = { token -> encryptTermuxSecret(token) },
                     onImportModel = { uri -> importModel(uri) },
                     onConnectDriveWorkspace = { uri ->
                         DriveModelWorkspace.persistWorkspaceAccess(this, uri)
@@ -303,6 +313,29 @@ class MainActivity : ComponentActivity() {
     private fun decryptSecret(): String = try {
         val iv = Base64.decode(prefs.getString("key_iv", null), Base64.NO_WRAP)
         val ciphertext = Base64.decode(prefs.getString("key_ciphertext", null), Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(ciphertext))
+    } catch (_: Exception) {
+        ""
+    }
+
+    private fun encryptTermuxSecret(value: String) {
+        if (value.isBlank()) {
+            prefs.edit().remove("termux_key_iv").remove("termux_key_ciphertext").apply()
+            return
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
+        prefs.edit()
+            .putString("termux_key_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("termux_key_ciphertext", Base64.encodeToString(cipher.doFinal(value.toByteArray()), Base64.NO_WRAP))
+            .apply()
+    }
+
+    private fun decryptTermuxSecret(): String = try {
+        val iv = Base64.decode(prefs.getString("termux_key_iv", null), Base64.NO_WRAP)
+        val ciphertext = Base64.decode(prefs.getString("termux_key_ciphertext", null), Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), GCMParameterSpec(128, iv))
         String(cipher.doFinal(ciphertext))
@@ -1032,6 +1065,7 @@ private fun NexusScreen(
     initialUrl: String,
     initialPrompt: String,
     initialKey: String,
+    initialTermuxKey: String,
     initialModelPath: String,
     initialModels: List<String>,
     initialWorkspaceModels: List<WorkspaceModel>,
@@ -1048,6 +1082,7 @@ private fun NexusScreen(
     onDeleteModel: (String) -> Unit,
     onFreeStorage: () -> Long,
     onSave: (String, String) -> Unit,
+    onSaveTermuxKey: (String) -> Unit,
     onImportModel: suspend (Uri) -> String,
     onConnectDriveWorkspace: (Uri) -> String,
     onInstallDriveModel: suspend (Uri, WorkspaceModel, (Long, Long) -> Unit) -> String,
@@ -1064,6 +1099,8 @@ private fun NexusScreen(
 ) {
     var url by remember { mutableStateOf(initialUrl) }
     var key by remember { mutableStateOf(initialKey) }
+    val termuxUrl = "http://localhost:8088"
+    var termuxKey by remember { mutableStateOf(initialTermuxKey) }
     var localModelPath by remember {
         mutableStateOf(initialModelPath.takeIf { it in initialModels } ?: initialModels.minByOrNull { File(it).length() }.orEmpty())
     }
@@ -1106,7 +1143,7 @@ private fun NexusScreen(
     var offlineMode by remember { mutableStateOf(true) }
     var autoStartTermux by remember {
         mutableStateOf(context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
-            .getBoolean("auto_start_termux", false))
+            .getBoolean("auto_start_termux", false) && termuxKey.length >= 32)
     }
     var localReady by remember { mutableStateOf(false) }
     var loadedModelPath by remember { mutableStateOf("") }
@@ -1118,6 +1155,7 @@ private fun NexusScreen(
     var activeGenerationJob by remember { mutableStateOf<Job?>(null) }
     var agentId by remember { mutableStateOf("nexus-gemma-4-26b-a4b") }
     var remoteModels by remember { mutableStateOf(emptyList<String>()) }
+    var termuxModels by remember { mutableStateOf(emptyList<String>()) }
     var remoteMenuExpanded by remember { mutableStateOf(false) }
     var attachmentMenuExpanded by remember { mutableStateOf(false) }
     var drawerDestination by remember { mutableStateOf("Chat") }
@@ -1521,7 +1559,7 @@ private fun NexusScreen(
                                 Icon(Icons.Default.Stop, contentDescription = "Stop generation")
                             }
                         } else Button(
-                            enabled = !busy && (prompt.isNotBlank() || attachments.isNotEmpty()) && (!offlineMode || attachments.any { it.imageDataUrl != null } || localReady || (url.startsWith("http://localhost") && remoteModels.isNotEmpty()) || (autoStartTermux && NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/')))),
+                            enabled = !busy && (prompt.isNotBlank() || attachments.isNotEmpty()) && (!offlineMode || attachments.any { it.imageDataUrl != null } || localReady || termuxModels.isNotEmpty() || (autoStartTermux && termuxKey.length >= 32)),
                             onClick = {
                                 val submittedPrompt = prompt.trim()
                                 val deviceActionDraft = NexusDeviceActionParser.parse(submittedPrompt)
@@ -1554,7 +1592,6 @@ private fun NexusScreen(
                                         if (imageAttachments && !offlineMode) {
                                             require(!offlineMode) { "Image understanding requires Online or Auto mode and a configured vision-capable self-hosted model." }
                                             val root = url.trim().trimEnd('/')
-                                            val loopback = NexusRuntimePolicy.isLoopbackHttp(root)
                                             val targetAgent = NexusRuntimePolicy.selectRemoteModelId(
                                                 NexusTask.VISION, remoteModels, agentId, preferGatewayAuto = autoMode
                                             )
@@ -1617,26 +1654,22 @@ private fun NexusScreen(
                                         val appAwarePrompt = if (allowPersonalMemoryOnline) localAppAwarePrompt else baseAppAwarePrompt
                                         val task = NexusRuntimePolicy.classify(textContextPrompt)
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
-                                        val loopback = NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/'))
-                                        if (loopback && autoStartTermux &&
-                                            task in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING)
-                                        ) {
-                                            require(key.length >= 32) {
-                                                "Enter the Termux pairing token in Online settings before enabling automatic Termux startup."
-                                            }
+                                        val termuxLoopback = NexusRuntimePolicy.isLoopbackHttp(termuxUrl)
+                                        if (termuxKey.length >= 32) {
                                             suspend fun fetchTermuxModels(): List<String>? = try {
-                                                onFetchModels(url, key)
+                                                onFetchModels(termuxUrl, termuxKey)
                                             } catch (error: Exception) {
                                                 val message = error.message.orEmpty()
                                                 if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
                                                 null
                                             }
-                                            // Refresh reachability on every request so a stale model list cannot
-                                            // make a stopped Termux server look healthy.
+                                            // Verify the local server on every request; never trust a stale catalogue.
                                             var discovered = fetchTermuxModels()
-                                            remoteModels = discovered.orEmpty()
-                                            if (discovered == null ||
-                                                !NexusRuntimePolicy.hasCompatibleRemoteModel(discovered, task)
+                                            termuxModels = discovered.orEmpty()
+                                            if ((discovered == null ||
+                                                !NexusRuntimePolicy.hasCompatibleRemoteModel(discovered, task)) &&
+                                                autoStartTermux &&
+                                                task in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING)
                                             ) {
                                                 val beforeTermux = NexusRuntimeProbe.read(
                                                     context, localModelPath, localReady && loadedModelPath == localModelPath
@@ -1661,27 +1694,35 @@ private fun NexusScreen(
                                                     val readyModels = discovered?.takeIf {
                                                         NexusRuntimePolicy.hasCompatibleRemoteModel(it, task)
                                                     } ?: throw IllegalStateException(
-                                                        "Termux did not expose a compatible model within 45 seconds. Check that the NEXUS Termux script is installed, a GGUF model is configured, and the local server log has no startup error."
+                                                        "Termux did not expose a compatible model within 45 seconds. Check the NEXUS Termux script, configured GGUF path and local server log."
                                                     )
-                                                    remoteModels = readyModels
-                                                    if (agentId !in readyModels) {
-                                                        agentId = NexusRuntimePolicy.selectRemoteModelId(
-                                                            task, readyModels, "", preferGatewayAuto = false
-                                                        ).orEmpty()
-                                                    }
+                                                    termuxModels = readyModels
                                                 }
                                             }
+                                        } else {
+                                            termuxModels = emptyList()
                                         }
-                                        if (loopback && !autoStartTermux) {
-                                            // Do not trust a previously refreshed local model list if the
-                                            // Termux server has since stopped or the pairing token changed.
-                                            remoteModels = runCatching { onFetchModels(url, key) }.getOrDefault(emptyList())
+                                        if (mode == NexusMode.AUTO && key.length >= 32 && url.startsWith("https://")) {
+                                            // Probe the PC/gateway before choosing it so a powered-off host
+                                            // falls back to the local model or Termux instead of stale routing.
+                                            val refreshed = try {
+                                                onFetchModels(url, key)
+                                            } catch (error: Exception) {
+                                                val message = error.message.orEmpty()
+                                                if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
+                                                emptyList()
+                                            }
+                                            remoteModels = refreshed
+                                            if (agentId !in refreshed) {
+                                                agentId = NexusRuntimePolicy.selectRemoteModelId(
+                                                    task, refreshed, "", preferGatewayAuto = true
+                                                ).orEmpty()
+                                            }
                                         }
-                                        val selectedRemoteForTask = NexusRuntimePolicy.selectRemoteModelId(
-                                            task, remoteModels, agentId, preferGatewayAuto = autoMode
-                                        )
-                                        val remoteConfigured = selectedRemoteForTask != null &&
-                                            (loopback || (key.length >= 32 && url.startsWith("https://")))
+                                        val selectedRemoteForTask = if (mode == NexusMode.OFFLINE) null else
+                                            NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = autoMode)
+                                        val remoteConfigured = mode != NexusMode.OFFLINE && selectedRemoteForTask != null &&
+                                            key.length >= 32 && url.startsWith("https://")
                                         val beforeSelection = NexusRuntimeProbe.read(context, localModelPath, localReady && loadedModelPath == localModelPath)
                                         val reclaimableBytes = if (localReady && loadedModelPath.isNotBlank()) {
                                             (NexusRuntimePolicy.estimatedLocalWorkingSet(loadedModelPath).coerceAtMost(beforeSelection.totalRamBytes) * 3L) / 4L
@@ -1702,12 +1743,12 @@ private fun NexusScreen(
                                         val snapshot = NexusRuntimeProbe.read(
                                             context, effectiveLocalPath, localReady && loadedModelPath == effectiveLocalPath
                                         )
-                                        val localServerAvailable = loopback &&
-                                            NexusRuntimePolicy.hasCompatibleRemoteModel(remoteModels, task)
+                                        val localServerAvailable = termuxLoopback &&
+                                            NexusRuntimePolicy.hasCompatibleRemoteModel(termuxModels, task)
                                         val decision = NexusRuntimePolicy.decide(
                                             mode = mode,
                                             snapshot = snapshot,
-                                            remoteConfigured = remoteConfigured && !loopback,
+                                            remoteConfigured = remoteConfigured,
                                             localServerAvailable = localServerAvailable,
                                             prompt = textContextPrompt
                                         )
@@ -1742,9 +1783,9 @@ private fun NexusScreen(
                                                     when {
                                                         localServerAvailable -> {
                                                             usedRemote = true
-                                                            val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = false)
+                                                            val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, termuxModels, "", preferGatewayAuto = false)
                                                                 ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
-                                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                            onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                                         }
                                                         snapshot.internetValidated && remoteConfigured -> {
                                                             onSave(url, key)
@@ -1763,9 +1804,9 @@ private fun NexusScreen(
                                                 localReady = false
                                                 loadedModelPath = ""
                                                 usedRemote = true
-                                                val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = false)
+                                                val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, termuxModels, "", preferGatewayAuto = false)
                                                     ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
-                                                onSendRemote(url, key, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), agentToolsEnabled && mode == NexusMode.ONLINE && !hybrid && !autoMode, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), agentToolsEnabled && mode == NexusMode.ONLINE && !hybrid && !autoMode, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                             }
                                             NexusRoute.REMOTE -> {
                                                 if (localReady) onUnloadLocal()
@@ -2423,7 +2464,88 @@ private fun NexusScreen(
                         }
                     ) { Text("Unload model") }
                 }
+                Text("TERMUX LOCAL SERVER", style = MaterialTheme.typography.titleMedium)
                 Text(
+                    "Private loopback endpoint: $termuxUrl. This server runs on the phone and shares the phone's RAM, CPU and battery.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = termuxKey,
+                    onValueChange = { termuxKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Termux pairing token") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !busy && termuxKey.length >= 32,
+                        onClick = {
+                            onSaveTermuxKey(termuxKey)
+                            answer = "Termux pairing token saved encrypted with Android Keystore."
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Save Termux token") }
+                    OutlinedButton(
+                        enabled = !busy && termuxKey.length >= 32,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                answer = try {
+                                    onSaveTermuxKey(termuxKey)
+                                    val models = onFetchModels(termuxUrl, termuxKey)
+                                    termuxModels = models
+                                    "Connected to Termux. Found ${models.size} local model(s)."
+                                } catch (error: Exception) {
+                                    "Termux is not ready: ${error.message}"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Refresh Termux") }
+                }
+                Text(
+                    when {
+                        !NexusTermuxBridge.isInstalled(context) -> "Termux is not installed."
+                        !NexusTermuxBridge.canRunCommands(context) -> "Termux is installed; RUN_COMMAND permission is not granted yet."
+                        else -> "Termux is installed and RUN_COMMAND permission is granted."
+                    } + " Detected models: ${termuxModels.size}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Start Termux automatically when needed", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Optional. NEXUS starts only its fixed local llama.cpp server command after you grant Termux command permission.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = autoStartTermux,
+                        onCheckedChange = { enabled ->
+                            autoStartTermux = enabled
+                            context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("auto_start_termux", enabled).apply()
+                        },
+                        enabled = !busy && termuxKey.length >= 32 && NexusTermuxBridge.isInstalled(context)
+                    )
+                }
+                if (autoStartTermux) {
+                    Text(
+                        "Termux must have allow-external-apps enabled. Android's RUN_COMMAND permission is powerful; leave auto-start off if you do not trust this app.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                                Text(
                     "Only GGUF is supported by the current local runtime. Model loading checks available RAM, but real fit and speed still depend on your phone and the selected quantization.",
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -2432,11 +2554,11 @@ private fun NexusScreen(
                 Text("ONLINE GATEWAY", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
                     url, { url = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Self-hosted endpoint (Termux / LAN / server)") }, singleLine = true
+                    label = { Text("Private HTTPS PC / remote gateway endpoint") }, singleLine = true
                 )
                 OutlinedTextField(
                     key, { key = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Termux pairing token / remote server bearer key") },
+                    label = { Text("Remote server bearer token") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true
                 )

@@ -67,11 +67,11 @@ termux-reload-settings
 ```
 
 4. In Android Settings → Apps → WASTI NEXUS → Permissions → Additional permissions, grant **Run commands in Termux environment** (`com.termux.permission.RUN_COMMAND`). The exact label may vary by Android/HyperOS version.
-5. In WASTI NEXUS, first pair the local endpoint under Online settings:
+5. In WASTI NEXUS → Settings → Termux Local Server, pair the local endpoint independently of your Windows PC endpoint:
    - URL: `http://localhost:8088`
    - Key: output of `nexus server token`
    - Tap **Refresh online brains** once and confirm the local model appears.
-6. Return to Auto or Offline mode, then enable **Start Termux automatically when needed** in the local model settings.
+6. Return to Auto or Offline mode, then enable **Start Termux automatically when needed** in the local model settings. You can now keep a separate Windows PC HTTPS endpoint configured at the same time: Auto uses the PC for heavy reasoning/coding when available, and uses Termux as a local fallback for supported text tasks.
 
 When required, NEXUS invokes only the fixed `$PREFIX/bin/nexus server start` command with no user prompt or arbitrary shell string, then polls the authenticated local model catalogue for up to 45 seconds. If the local model is already running, it connects without starting a second instance. If the permission, model, token or server is missing, the request fails with an explanation rather than silently using another provider.
 
