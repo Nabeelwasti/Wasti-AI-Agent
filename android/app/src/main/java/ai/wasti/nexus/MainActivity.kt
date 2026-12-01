@@ -1808,13 +1808,33 @@ private fun NexusScreen(
                                         )
                                         val localServerAvailable = termuxLoopback &&
                                             NexusRuntimePolicy.hasCompatibleRemoteModel(termuxModels, task)
-                                        val decision = NexusRuntimePolicy.decide(
+                                        val policyDecision = NexusRuntimePolicy.decide(
                                             mode = mode,
                                             snapshot = snapshot,
                                             remoteConfigured = remoteConfigured,
                                             localServerAvailable = localServerAvailable,
                                             prompt = textContextPrompt
                                         )
+                                        // The Arm native GGUF wrapper currently has no function-call API.
+                                        // When tool execution is explicitly enabled, prefer llama-server in
+                                        // Termux (which supports OpenAI tool calls with --jinja) rather than
+                                        // silently pretending native text generation can execute tools.
+                                        val decision = if (
+                                            agentToolsEnabled && mode != NexusMode.ONLINE &&
+                                            policyDecision.route == NexusRoute.LOCAL
+                                        ) {
+                                            if (localServerAvailable) {
+                                                policyDecision.copy(
+                                                    route = NexusRoute.TERMUX,
+                                                    reason = "Agent tools are enabled; using the local Termux tool-capable runtime."
+                                                )
+                                            } else {
+                                                policyDecision.copy(
+                                                    route = NexusRoute.BLOCKED,
+                                                    reason = "Native Android inference does not yet expose function calling. Configure the local Termux server with a tool-capable GGUF model, or turn off Agent tools."
+                                                )
+                                            }
+                                        } else policyDecision
                                         if (fileSearchRequest && decision.route != NexusRoute.LOCAL && !allowFileContextOnline) {
                                             throw IllegalStateException(
                                                 "Your file contents stayed on this phone. Switch to Offline mode or explicitly enable online file-context sharing in Settings before using a remote brain."
@@ -1848,7 +1868,7 @@ private fun NexusScreen(
                                                             usedRemote = true
                                                             val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, termuxModels, "", preferGatewayAuto = false)
                                                                 ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
-                                                            onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                            onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), agentToolsEnabled, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                                         }
                                                         snapshot.internetValidated && remoteConfigured -> {
                                                             onSave(url, key)
@@ -1869,7 +1889,7 @@ private fun NexusScreen(
                                                 usedRemote = true
                                                 val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, termuxModels, "", preferGatewayAuto = false)
                                                     ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
-                                                onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), agentToolsEnabled, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                             }
                                             NexusRoute.REMOTE -> {
                                                 if (localReady) onUnloadLocal()
@@ -1877,10 +1897,19 @@ private fun NexusScreen(
                                                 loadedModelPath = ""
                                                 onSave(url, key)
                                                 usedRemote = true
+                                                val toolsForThisRequest = agentToolsEnabled && !hybrid
                                                 val remoteAgent = NexusRuntimePolicy.selectRemoteModelId(
-                                                    task, remoteModels, agentId, preferGatewayAuto = mode == NexusMode.AUTO
+                                                    task, remoteModels, agentId,
+                                                    preferGatewayAuto = mode == NexusMode.AUTO && !toolsForThisRequest
                                                 ) ?: throw IllegalStateException("No compatible online model is available for this task.")
-                                                onSendRemote(url, key, remoteConversation, appAwarePrompt, hybrid && mode != NexusMode.AUTO, remoteAgent, emptyList(), agentToolsEnabled && mode == NexusMode.ONLINE && !hybrid && !autoMode, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                onSendRemote(
+                                                    url, key, remoteConversation, appAwarePrompt,
+                                                    hybrid && mode != NexusMode.AUTO, remoteAgent, emptyList(),
+                                                    toolsForThisRequest, allowFileContextOnline,
+                                                    { draft -> requestAgentToolApproval(draft) },
+                                                    { collaborationTrace = it },
+                                                    { token -> queueStreamToken(token) }
+                                                )
                                             }
                                             NexusRoute.BLOCKED -> throw IllegalStateException(decision.reason)
                                         }
