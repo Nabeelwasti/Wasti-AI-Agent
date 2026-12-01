@@ -347,4 +347,11 @@ class NexusRuntimePolicyTest {
         assertTrue(NexusRuntimePolicy.supportsHybrid(listOf("nexus-hybrid", "qwen3-8b", "llama-8b")))
     }
 
+
+    @Test fun localGenerationBudgetShrinksWhenAvailableRamFalls() {
+        assertEquals(128, NexusRuntimePolicy.localPredictionBudget(512L * 1024 * 1024))
+        assertEquals(256, NexusRuntimePolicy.localPredictionBudget(1024L * 1024 * 1024))
+        assertEquals(384, NexusRuntimePolicy.localPredictionBudget(2L * 1024 * 1024 * 1024))
+        assertEquals(512, NexusRuntimePolicy.localPredictionBudget(3L * 1024 * 1024 * 1024))
+    }
 }
