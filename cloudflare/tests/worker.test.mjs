@@ -992,3 +992,92 @@ test("Auto mode supports approved NEXUS tool-call rounds using only tool-capable
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Hybrid tool calls run only on the synthesis brain and continue after an approved tool result", async () => {
+  const originalFetch = globalThis.fetch;
+  const forwarded = [];
+  globalThis.fetch = async (_input, init = {}) => {
+    const body = JSON.parse(init.body);
+    forwarded.push(body);
+    if (body.messages.some(message => message.role === "tool")) {
+      return Response.json({
+        choices: [{ message: { role: "assistant", content: "Hybrid synthesis completed using the approved tool result." }, finish_reason: "stop" }],
+      });
+    }
+    if (Array.isArray(body.tools)) {
+      return Response.json({
+        choices: [{
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [{
+              id: "hybrid_call_read_1",
+              type: "function",
+              function: { name: "nexus_read_screen", arguments: "{}" },
+            }],
+          },
+          finish_reason: "tool_calls",
+        }],
+      });
+    }
+    return Response.json({
+      choices: [{ message: { role: "assistant", content: "Independent answer from " + body.model }, finish_reason: "stop" }],
+    });
+  };
+  try {
+    const configured = {
+      ...env,
+      NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+        id: "hybrid-tools-host",
+        base_url: "https://hybrid-tools.example/v1",
+        api_key_env: "HYBRID_TOOLS_KEY",
+        models: [
+          { id: "independent-model", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] },
+          { id: "synthesis-tools-model", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat", "tools"] },
+        ],
+      }] }),
+      HYBRID_TOOLS_KEY: "hybrid-tools-provider-secret",
+    };
+    const tools = [{
+      type: "function",
+      function: {
+        name: "nexus_read_screen",
+        description: "Read visible UI labels locally after explicit approval.",
+        parameters: { type: "object", properties: {}, additionalProperties: false },
+      },
+    }];
+    const first = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+      model: "nexus-hybrid",
+      messages: [{ role: "user", content: "Read the current screen and summarize it." }],
+      tools,
+      stream: false,
+      nexus: { mode: "hybrid", review_rounds: 0 },
+    }), configured);
+    assert.equal(first.status, 200);
+    const firstData = await first.json();
+    const call = firstData.choices[0].message.tool_calls[0];
+    assert.equal(firstData.choices[0].finish_reason, "tool_calls");
+    assert.equal(firstData.nexus.synthesis_agent, "synthesis-tools-model");
+    assert.ok(forwarded.filter(body => Array.isArray(body.tools)).every(body => body.model === "synthesis-tools-model"));
+    assert.ok(forwarded.some(body => body.model === "independent-model" && !body.tools));
+
+    const second = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+      model: "nexus-hybrid",
+      messages: [
+        { role: "user", content: "Read the current screen and summarize it." },
+        { role: "assistant", content: "Hybrid findings are ready.", tool_calls: [call] },
+        { role: "tool", tool_call_id: call.id, content: "Screen labels: Settings, Wi-Fi." },
+      ],
+      tools,
+      stream: false,
+      nexus: { mode: "hybrid", synthesis_agent: firstData.nexus.synthesis_agent },
+    }), configured);
+    assert.equal(second.status, 200);
+    const secondData = await second.json();
+    assert.equal(secondData.choices[0].message.content, "Hybrid synthesis completed using the approved tool result.");
+    assert.equal(forwarded.at(-1).model, "synthesis-tools-model");
+    assert.equal(forwarded.at(-1).messages.at(-1).role, "tool");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
