@@ -53,7 +53,7 @@ See [the owner-facing production handoff checklist](docs/PRODUCTION_HANDOFF.md) 
 ## Current release and remaining gates
 
 - Current source candidate: **0.5.20 / versionCode 25**. Previous signed release artifacts are not equivalent to this new source candidate; check [STATUS.md](docs/STATUS.md) for exact workflow evidence. See [Release signing and artifacts](docs/RELEASE.md).
-- The deployed Worker is a relay, not an inference host. At this snapshot, no `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so online model inference is not yet available.
+- The deployed Worker is a relay, not an inference host. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the public multi-product Worker inference route is not live. The Android app can connect directly to a self-hosted Windows PC over Tailscale after the owner configures LM Studio.
 - Do not label the whole product production-certified until the provider round-trip, Redmi device regression, CodeQL alert triage, operational controls and remaining roadmap items are evidenced.
 
 ## Chat workspace details
