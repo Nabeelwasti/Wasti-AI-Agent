@@ -1083,6 +1083,7 @@ private fun NexusScreen(
     var activeSessionId by remember { mutableStateOf(initialChatSessions.firstOrNull()?.id ?: UUID.randomUUID().toString()) }
     var historyDialog by remember { mutableStateOf(false) }
     var historyQuery by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var renameSessionId by remember { mutableStateOf<String?>(null) }
     var renameSessionTitle by remember { mutableStateOf("") }
     var deleteSessionId by remember { mutableStateOf<String?>(null) }
@@ -1121,7 +1122,6 @@ private fun NexusScreen(
     var attachmentMenuExpanded by remember { mutableStateOf(false) }
     var drawerDestination by remember { mutableStateOf("Chat") }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val context = androidx.compose.ui.platform.LocalContext.current
     var agentToolsEnabled by remember {
         mutableStateOf(context.getSharedPreferences("nexus-agent-tools", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false))
     }
