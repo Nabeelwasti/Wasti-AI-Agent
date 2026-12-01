@@ -33,6 +33,8 @@ Before selecting a host, record its OS, CPU, RAM, GPU and VRAM (if any), availab
 
 ### 2. Provide the provider details (never send secrets in chat)
 
+**This section is only for the public Cloudflare Worker/API route used by future products.** It is not required for direct WASTI NEXUS → Windows PC communication over Tailscale. For the direct route, use [the Windows inference host guide](WINDOWS_INFERENCE_HOST.md) and store the LM Studio token in the app's separate PC endpoint field.
+
 For each provider, the configuration needs:
 - A public HTTPS OpenAI-compatible base URL ending in /v1.
 - The exact upstream model ID returned by that server.
