@@ -1,5 +1,20 @@
 # Model catalogue and acquisition tools
 
+# Current Android offline catalogue (authoritative)
+
+> This section supersedes older statements below about pending Android model downloads. The in-app catalogue is a separate twelve-entry GGUF list in `android/app/src/main/assets/nexus-model-catalog.json`. All twelve entries have pinned source revisions, exact file sizes and SHA-256 values and are exposed through the in-app direct-download flow. Each download is verified and atomically installed in app-private storage. This does **not** mean all twelve are simultaneously loaded, device-validated, or suitable for every phone.
+
+- **All 12 can be downloaded for later offline use**, subject to phone storage and a successful connection during download.
+- The app loads one native model at a time. Offline mode does not send prompts to an online provider.
+- Termux uses a separate sandbox. To use a downloaded model in Termux, place a GGUF file in `~/models` or shared Downloads; run `nexus models local` and `nexus server start`.
+- On a phone with about 3 GB total RAM, begin with the smallest models (SmolLM2 135M, SmolLM2 360M, Qwen2.5 0.5B or Qwen3 0.6B) and test one at a time. The larger 1.5B–2B entries are not a realistic default for that memory class.
+- Termux automatically chooses 1024/2048/4096 context from available RAM, defaults to one sequence and small batches, and uses Q8_0 K/V cache where the installed llama-server supports those flags. This is a planning profile, not a device benchmark.
+- The current Arm native wrapper still has a fixed 8192-token context. Adaptive native context/KV configuration is not yet implemented. The detailed practical instructions are in [OFFLINE_MODEL_GUIDE.md](../docs/OFFLINE_MODEL_GUIDE.md).
+
+The broader research registry and older family tables below are separate research/compatibility records; they must not be mistaken for the twelve downloadable Android catalogue entries.
+
+---
+
 This directory tracks all 12 target model families, exact candidate GGUF repositories, pinned revisions, licence evidence and acquisition tooling. **It does not contain model weights.**
 
 ## Current verified state
