@@ -55,7 +55,7 @@ Termux and the Android app have separate sandboxes. Put the model in Termux's ow
 
 The Android app can optionally start the configured Termux server when Auto/Offline routing needs it and the local server is not responding. This is **disabled by default**.
 
-1. Complete the Termux install steps above, install one compatible GGUF model under `$HOME/models/`, and edit `$HOME/.config/wasti-nexus/env` so `NEXUS_MODEL_PATH` points to that exact file.
+1. Use a current Termux build (0.109 or newer is recommended for the command label/description extras), complete the Termux install steps above, install one compatible GGUF model under `$HOME/models/`, and edit `$HOME/.config/wasti-nexus/env` so `NEXUS_MODEL_PATH` points to that exact file.
 2. Start Termux once and verify manually with `nexus server start`, `nexus server status` and `nexus models`. Stop it with `nexus server stop`.
 3. In Termux, enable the external-app policy only if you trust WASTI NEXUS:
 
@@ -73,7 +73,7 @@ termux-reload-settings
    - Tap **Refresh online brains** once and confirm the local model appears.
 6. Return to Auto or Offline mode, then enable **Start Termux automatically when needed** in the local model settings. You can now keep a separate Windows PC HTTPS endpoint configured at the same time: Auto uses the PC for heavy reasoning/coding when available, and uses Termux as a local fallback for supported text tasks.
 
-When required, NEXUS invokes only the fixed `$PREFIX/bin/nexus server start` command with no user prompt or arbitrary shell string, then polls the authenticated local model catalogue for up to 45 seconds. In Auto mode it checks the Windows PC route first for heavy reasoning/coding and does not wake Termux when the PC is already the preferred route. If the local model is already running, it connects without starting a second instance. If the permission, model, token or server is missing, the request fails with an explanation rather than silently using another provider.
+When required, NEXUS invokes only the fixed `$PREFIX/bin/nexus server start` command with no user prompt or arbitrary shell string, then polls the authenticated local model catalogue for up to 45 seconds. In Auto mode it checks the Windows PC route first for heavy reasoning/coding and does not wake Termux when the PC is already the preferred route. If the local model is already running, it connects without starting a second instance. If the permission, model, token or server is missing, the request fails with an explanation rather than silently using another provider. If Android keeps stopping the background server, exempt Termux from battery optimization in Android Settings. No "draw over other apps" permission is needed for this background RUN_COMMAND flow.
 
 **Security warning:** Android's RUN_COMMAND permission is powerful: it authorizes an app to run commands in Termux's environment. The NEXUS integration sends a fixed command, but the Android permission itself is broader. Keep the feature disabled unless you understand and accept this trust boundary. Revoke the permission or switch off the NEXUS setting at any time. Do not grant this permission to untrusted apps.
 
