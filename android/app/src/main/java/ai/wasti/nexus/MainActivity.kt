@@ -1703,7 +1703,9 @@ private fun NexusScreen(
                                                     task in setOf(NexusTask.REASONING, NexusTask.CODING) &&
                                                     NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = autoMode) != null &&
                                                     key.length >= 32 && url.startsWith("https://")
-                                                if (localDecision.route != NexusRoute.LOCAL && !remotePreferredForTask) {
+                                                if (mode != NexusMode.ONLINE &&
+                                                    localDecision.route != NexusRoute.LOCAL && !remotePreferredForTask
+                                                ) {
                                                     activityStatus = "Starting your approved Termux local inference server…"
                                                     NexusTermuxBridge.startConfiguredServer(context)
                                                     for (attempt in 0 until 45) {
