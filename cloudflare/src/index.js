@@ -796,7 +796,7 @@ async function hybridBody(body, env, headers, requestSignal) {
     ];
     const roundResults = await Promise.all(successful.map(async item => {
       try {
-        const result = await invoke(env, item.id, reviewMessages, { max_tokens: 650, temperature: 0.2, signal: requestSignal });
+        const result = await invoke(env, item.id, reviewMessages, { max_tokens: 650, temperature: 0.2, tools: undefined, signal: requestSignal });
         return { id: item.id, round: round + 1, ok: true, content: result.content };
       } catch (error) {
         return { id: item.id, round: round + 1, ok: false, error: error.message || "review_failed" };
