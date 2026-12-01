@@ -74,7 +74,7 @@ list_local_models() {
       bytes="$(stat -c %s "$file" 2>/dev/null || echo 0)"
       printf '%12s  %s\n' "$((bytes/1024/1024)) MiB" "$file"
       found=1
-    done < <(find "$dir" -maxdepth 3 -type f -iname '*.gguf' -print0 2>/dev/null)
+    done < <(find -L "$dir" -maxdepth 3 -type f -iname '*.gguf' -print0 2>/dev/null)
   done
   (( found == 1 )) || echo "No GGUF models found. Place a model in ~/models or ~/storage/downloads."
 }
@@ -141,7 +141,7 @@ server_start() {
     echo "NEXUS_SERVER_CTX must be 512–8192 and divisible by 256."; exit 2;
   }
   # Planning guard: mmap-backed weights + runtime reserve + bounded KV-cache allowance.
-  ctx_bytes=$((ctx * 65536))
+  ctx_bytes=$((ctx * 131072))
   required_bytes="$(python -c 'import sys; print(int(int(sys.argv[1])*1.20 + 512*1024*1024 + int(sys.argv[2])))' "$model_bytes" "$ctx_bytes")"
   if (( available_bytes < required_bytes )); then
     echo "Not enough available RAM for this model at the selected context."
