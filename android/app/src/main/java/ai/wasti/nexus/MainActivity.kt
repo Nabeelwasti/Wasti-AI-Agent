@@ -1103,6 +1103,10 @@ private fun NexusScreen(
     var hybrid by remember { mutableStateOf(false) }
     var autoMode by remember { mutableStateOf(false) }
     var offlineMode by remember { mutableStateOf(true) }
+    var autoStartTermux by remember {
+        mutableStateOf(context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
+            .getBoolean("auto_start_termux", false))
+    }
     var localReady by remember { mutableStateOf(false) }
     var loadedModelPath by remember { mutableStateOf("") }
     var autoLoadAttemptedPath by remember { mutableStateOf("") }
@@ -1516,7 +1520,7 @@ private fun NexusScreen(
                                 Icon(Icons.Default.Stop, contentDescription = "Stop generation")
                             }
                         } else Button(
-                            enabled = !busy && (prompt.isNotBlank() || attachments.isNotEmpty()) && (!offlineMode || attachments.any { it.imageDataUrl != null } || localReady || (url.startsWith("http://localhost") && remoteModels.isNotEmpty())),
+                            enabled = !busy && (prompt.isNotBlank() || attachments.isNotEmpty()) && (!offlineMode || attachments.any { it.imageDataUrl != null } || localReady || (url.startsWith("http://localhost") && remoteModels.isNotEmpty()) || (autoStartTermux && NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/')))),
                             onClick = {
                                 val submittedPrompt = prompt.trim()
                                 val deviceActionDraft = NexusDeviceActionParser.parse(submittedPrompt)
@@ -1613,6 +1617,57 @@ private fun NexusScreen(
                                         val task = NexusRuntimePolicy.classify(textContextPrompt)
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
                                         val loopback = NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/'))
+                                        if (loopback && autoStartTermux &&
+                                            !NexusRuntimePolicy.hasCompatibleRemoteModel(remoteModels, task)
+                                        ) {
+                                            require(key.length >= 32) {
+                                                "Enter the Termux pairing token in Online settings before enabling automatic Termux startup."
+                                            }
+                                            val beforeTermux = NexusRuntimeProbe.read(
+                                                context, localModelPath, localReady && loadedModelPath == localModelPath
+                                            )
+                                            val localDecision = NexusRuntimePolicy.decide(
+                                                mode, beforeTermux, remoteConfigured = false,
+                                                localServerAvailable = false, prompt = textContextPrompt
+                                            )
+                                            if (localDecision.route != NexusRoute.LOCAL) {
+                                                activityStatus = "Starting your approved Termux local inference server…"
+                                                suspend fun fetchTermuxModels(): List<String>? = try {
+                                                    onFetchModels(url, key)
+                                                } catch (error: Exception) {
+                                                    val message = error.message.orEmpty()
+                                                    if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
+                                                    null
+                                                }
+                                                var discovered = fetchTermuxModels()
+                                                if (discovered == null ||
+                                                    !NexusRuntimePolicy.hasCompatibleRemoteModel(discovered, task)
+                                                ) {
+                                                    NexusTermuxBridge.startConfiguredServer(context)
+                                                    for (attempt in 0 until 45) {
+                                                        delay(1_000)
+                                                        val candidate = fetchTermuxModels()
+                                                        if (candidate != null &&
+                                                            NexusRuntimePolicy.hasCompatibleRemoteModel(candidate, task)
+                                                        ) {
+                                                            discovered = candidate
+                                                            break
+                                                        }
+                                                    }
+                                                }
+                                                val readyModels = discovered?.takeIf {
+                                                    NexusRuntimePolicy.hasCompatibleRemoteModel(it, task)
+                                                } ?: throw IllegalStateException(
+                                                    "Termux did not expose a compatible model within 45 seconds. Check that the NEXUS Termux script is installed, a GGUF model is configured, and the local server log has no startup error."
+                                                )
+                                                remoteModels = readyModels
+                                                if (agentId !in readyModels) {
+                                                    agentId = NexusRuntimePolicy.selectRemoteModelId(
+                                                        task, readyModels, "", preferGatewayAuto = false
+                                                    ).orEmpty()
+                                                }
+                                            }
+                                        }
                                         val selectedRemoteForTask = NexusRuntimePolicy.selectRemoteModelId(
                                             task, remoteModels, agentId, preferGatewayAuto = autoMode
                                         )
@@ -2098,6 +2153,35 @@ private fun NexusScreen(
                     "Installed: ${installedModels.size} model(s) · Free storage: ${"%.1f".format(freeStorageBytes / (1024.0 * 1024.0 * 1024.0))} GB",
                     style = MaterialTheme.typography.bodySmall
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Start Termux automatically when needed", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Optional. NEXUS can start only its fixed local llama.cpp server command after you grant Termux command permission.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = autoStartTermux,
+                        onCheckedChange = { enabled ->
+                            autoStartTermux = enabled
+                            context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("auto_start_termux", enabled).apply()
+                        },
+                        enabled = !busy && NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/'))
+                    )
+                }
+                if (autoStartTermux) {
+                    Text(
+                        "Requires the Termux app, the NEXUS companion script and Android's 'Run commands in Termux environment' permission. Termux must also have allow-external-apps enabled. This is a powerful optional permission; leave this off if you do not want NEXUS to start Termux commands.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
                     "The catalogue tracks 12 model families, but only the small Qwen starter currently has a pinned GGUF checkpoint and checksum ready for its first device test. Other models remain gated on exact revision, licence, runtime and device-fit checks. Approved public-source downloads and offline inference do not need an AI API key.",
                     style = MaterialTheme.typography.bodySmall
