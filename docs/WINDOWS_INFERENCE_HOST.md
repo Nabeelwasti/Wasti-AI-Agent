@@ -39,7 +39,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 & "$env:USERPROFILE\Downloads\diagnose-host.ps1"
 ```
 
-4. It creates `wasti-nexus-host-diagnostic.json` on your Desktop and prints the same report. It reports Windows version, CPU, physical RAM, GPU/VRAM, free disk space and whether LM Studio, Ollama, Tailscale and NVIDIA tools are installed. It deliberately excludes serial numbers, IP addresses, usernames and file contents.
+4. It creates `wasti-nexus-host-diagnostic.json` on your Desktop and prints the same report. It reports Windows version, CPU, physical RAM, GPU/VRAM, free disk space and whether the `lms`, `ollama`, `tailscale`, `git` and `nvidia-smi` command-line tools are available. It deliberately excludes serial numbers, IP addresses, usernames and file contents.
 5. Share the JSON report here. It contains hardware details, not passwords or API tokens.
 
 ## Recommended PC runtime: LM Studio
