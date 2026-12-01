@@ -110,7 +110,7 @@ class NexusRuntimePolicyTest {
             general.writeBytes(ByteArray(20 * 1024 * 1024))
             val paths = listOf(general.absolutePath, coder.absolutePath)
             val coding = NexusRuntimePolicy.chooseLocalModelPath(NexusTask.CODING, paths, 6L * 1024 * 1024 * 1024, general.absolutePath)
-            val chat = NexusRuntimePolicy.chooseLocalModelPath(NexusTask.GENERAL, paths, 4L * 1024 * 1024 * 1024, general.absolutePath)
+            val chat = NexusRuntimePolicy.chooseLocalModelPath(NexusTask.GENERAL, paths, 6L * 1024 * 1024 * 1024, general.absolutePath)
             assertEquals(coder.absolutePath, coding)
             assertEquals(general.absolutePath, chat)
         } finally {
