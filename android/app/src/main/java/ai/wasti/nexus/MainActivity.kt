@@ -260,6 +260,9 @@ class MainActivity : ComponentActivity() {
                     onInstallDriveModel = { uri, model, progress ->
                         DriveModelWorkspace.installModel(this, uri, model, progress)
                     },
+                    onDownloadModel = { model, progress ->
+                        downloadLocalModel(model, progress)
+                    },
                     onArchiveAllModelsToDrive = { uri, models, progress ->
                         DriveModelWorkspace.archiveAllModelsToDrive(this, uri, models, progress)
                     },
@@ -551,80 +554,47 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Resumable, checksum-pinned Qwen download. Partial bytes are retained after network interruption. */
-    private suspend fun downloadFirstLocalModel(
-        onProgress: suspend (Long, Long) -> Unit
+    /** Resumable, revision-pinned model download directly to this Android device. */
+    private suspend fun downloadLocalModel(
+        model: WorkspaceModel,
+        onProgress: (Long, Long) -> Unit
     ): String = withContext(Dispatchers.IO) {
-        val revision = "12145bd1d629190a4d44254073650877954d02c9"
-        val fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
-        val expectedSha256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
-        val url = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/$revision/$fileName?download=true"
-        val downloadClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+        require(model.downloadable) { "This model does not have a verified source, revision, size and SHA-256." }
+        val expectedSize = requireNotNull(model.sizeBytes)
+        require(expectedSize in 1..(8L * 1024L * 1024L * 1024L)) {
+            "This model exceeds the app's 8 GB per-download safety limit."
+        }
+        require(model.sha256?.matches(Regex("^[a-fA-F0-9]{64}$")) == true) {
+            "The model SHA-256 manifest is invalid."
+        }
+        val source = Uri.parse(model.source)
+        val segments = source.pathSegments
+        require(source.scheme == "https" && source.host == "huggingface.co" && segments.size == 2) {
+            "The pinned model source must be an official Hugging Face repository URL."
+        }
+        require(model.sourceRevision.matches(Regex("^[a-fA-F0-9]{40}$"))) {
+            "The model source revision is not immutable."
+        }
+        val downloadUrl = Uri.Builder()
+            .scheme("https")
+            .authority("huggingface.co")
+            .appendPath(segments[0])
+            .appendPath(segments[1])
+            .appendPath("resolve")
+            .appendPath(model.sourceRevision)
+            .appendPath(model.fileName)
+            .appendQueryParameter("download", "true")
+            .build()
+            .toString()
+
         val modelDirectory = File(filesDir, "models").apply { mkdirs() }
-        val target = File(modelDirectory, fileName)
-        val temporary = File(modelDirectory, "$fileName.part")
-        val maxBytes = 800_000_000L
-        val reserveBytes = 1024L * 1024L * 1024L
-        try {
-            var offset = temporary.length()
-            if (offset !in 0..maxBytes) {
-                temporary.delete()
-                offset = 0L
-            }
-            val requestBuilder = Request.Builder().url(url).get()
-            if (offset > 0L) requestBuilder.header("Range", "bytes=$offset-")
-            downloadClient.newCall(requestBuilder.build()).execute().use { response ->
-                val body = response.body ?: throw IllegalStateException("The model host returned an empty response.")
-                val append = offset > 0L && response.code == 206
-                val totalLength: Long
-                if (append) {
-                    val range = parseModelContentRange(response.header("Content-Range"))
-                        ?: throw IllegalStateException("The model host returned an invalid resume range.")
-                    require(range.first == offset && range.last >= range.first && range.total in 1..maxBytes) {
-                        "The model host returned a mismatched resume range. The partial file must be checked before retrying."
-                    }
-                    totalLength = range.total
-                } else {
-                    if (offset > 0L) temporary.delete()
-                    require(response.code == 200) { "Model download failed with HTTP ${response.code}." }
-                    totalLength = body.contentLength()
-                    require(totalLength in 1..maxBytes) { "Unexpected model size. Download stopped for safety." }
-                }
-                val remaining = totalLength - if (append) offset else 0L
-                require(remaining > 0L && remaining <= maxBytes) { "Invalid remaining model download size." }
-                val freeBytes = StatFs(filesDir.absolutePath).availableBytes
-                require(freeBytes >= remaining + reserveBytes) {
-                    "Not enough free storage. Keep at least 1 GB free after installation."
-                }
-                var written = if (append) offset else 0L
-                withContext(Dispatchers.Main) { onProgress(written, totalLength) }
-                body.byteStream().use { input ->
-                    java.io.RandomAccessFile(temporary, "rw").use { output ->
-                        output.seek(written)
-                        val buffer = ByteArray(1024 * 1024)
-                        var lastReported = written
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            written += count
-                            require(written <= totalLength && written <= maxBytes) {
-                                "Downloaded file exceeded the verified size limit."
-                            }
-                            output.write(buffer, 0, count)
-                            if (written - lastReported >= 4L * 1024L * 1024L) {
-                                withContext(Dispatchers.Main) { onProgress(written, totalLength) }
-                                lastReported = written
-                            }
-                        }
-                    }
-                }
-                require(written == totalLength) {
-                    "Model download is incomplete. The partial file is saved; retry to resume."
-                }
-                withContext(Dispatchers.Main) { onProgress(written, totalLength) }
-            }
+        val target = File(modelDirectory, "${model.id}-${model.fileName}")
+        val temporary = File(modelDirectory, "${model.id}-${model.fileName}.part")
+        val reserveBytes = 512L * 1024L * 1024L
+
+        fun digestFile(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")
-            temporary.inputStream().buffered().use { input ->
+            file.inputStream().buffered().use { input ->
                 val buffer = ByteArray(1024 * 1024)
                 while (true) {
                     val count = input.read(buffer)
@@ -632,37 +602,122 @@ class MainActivity : ComponentActivity() {
                     digest.update(buffer, 0, count)
                 }
             }
-            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
-            if (actualSha256 != expectedSha256) {
-                temporary.delete()
-                throw IllegalStateException("Model checksum verification failed. The partial file was deleted.")
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        if (target.isFile && target.length() == expectedSize &&
+            digestFile(target).equals(model.sha256, ignoreCase = true)
+        ) {
+            return@withContext target.absolutePath
+        }
+
+        var offset = temporary.length()
+        if (offset !in 0..expectedSize) {
+            temporary.delete()
+            offset = 0L
+        }
+
+        if (offset < expectedSize) {
+            val remaining = expectedSize - offset
+            val freeBytes = StatFs(filesDir.absolutePath).availableBytes
+            require(freeBytes >= remaining + reserveBytes) {
+                "Not enough phone storage. Keep at least 512 MB free after downloading this model."
             }
-            try {
-                temporary.inputStream().use { GgufMetadataReader.create().readStructuredMetadata(it) }
-            } catch (metadataError: Exception) {
-                temporary.delete()
-                throw IllegalStateException("Downloaded file failed GGUF metadata validation and was rejected.", metadataError)
-            }
-            // Preserve an existing installation until the verified replacement is finalized.
-            val backup = File(modelDirectory, "$fileName.previous-${UUID.randomUUID()}")
-            var previousMoved = false
-            try {
-                if (target.exists()) {
-                    require(target.renameTo(backup)) { "Could not safely preserve the previous model installation." }
-                    previousMoved = true
+            val requestBuilder = Request.Builder()
+                .url(downloadUrl)
+                .header("User-Agent", "WASTI-NEXUS-Android/0.5")
+                .get()
+            if (offset > 0L) requestBuilder.header("Range", "bytes=$offset-")
+
+            executeCancellable(requestBuilder.build()).use { response ->
+                val body = response.body ?: throw IllegalStateException("The model host returned an empty response.")
+                val append = offset > 0L && response.code == 206
+                val totalLength: Long
+                if (append) {
+                    val range = parseModelContentRange(response.header("Content-Range"))
+                        ?: throw IllegalStateException("The model host returned an invalid resume range.")
+                    require(range.first == offset && range.total == expectedSize && range.last >= range.first) {
+                        temporary.delete()
+                        "The model host returned a mismatched resume range. The partial file was rejected."
+                    }
+                    totalLength = range.total
+                } else {
+                    if (offset > 0L) {
+                        temporary.delete()
+                        offset = 0L
+                    }
+                    require(response.code == 200) {
+                        "Model download failed with HTTP ${response.code}."
+                    }
+                    totalLength = expectedSize
+                    val responseLength = body.contentLength()
+                    require(responseLength < 0L || responseLength == expectedSize) {
+                        "The model host returned a file length that differs from the pinned manifest."
+                    }
                 }
-                require(temporary.renameTo(target)) { "Could not finalize the verified model download." }
-                prefs.edit().putString("local_model_path", target.absolutePath).apply()
-                if (previousMoved) backup.delete()
-                target.absolutePath
-            } catch (installError: Exception) {
-                if (previousMoved && !target.exists()) backup.renameTo(target)
-                throw installError
+                val expectedRemaining = totalLength - if (append) offset else 0L
+                val responseLength = body.contentLength()
+                require(expectedRemaining > 0L && (responseLength < 0L || responseLength == expectedRemaining)) {
+                    "The resumed download length does not match the pinned model size."
+                }
+                var written = if (append) offset else 0L
+                withContext(Dispatchers.Main.immediate) { onProgress(written, expectedSize) }
+                body.byteStream().use { input ->
+                    java.io.RandomAccessFile(temporary, "rw").use { output ->
+                        if (!append) output.setLength(0L)
+                        output.seek(written)
+                        val buffer = ByteArray(1024 * 1024)
+                        var lastReported = written
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            written += count
+                            require(written <= expectedSize) {
+                                "Downloaded data exceeded the pinned model size."
+                            }
+                            output.write(buffer, 0, count)
+                            if (written - lastReported >= 4L * 1024L * 1024L) {
+                                withContext(Dispatchers.Main.immediate) { onProgress(written, expectedSize) }
+                                lastReported = written
+                            }
+                        }
+                        output.fd.sync()
+                    }
+                }
+                require(written == expectedSize) {
+                    "Model download is incomplete. The partial file is saved; tap Resume download to continue."
+                }
             }
-        } catch (error: Exception) {
-            // Keep a bounded .part file on transient IO failures so the next tap can resume.
-            if (error.message?.contains("checksum verification failed", ignoreCase = true) == true) temporary.delete()
-            throw error
+        }
+
+        val actualSha256 = digestFile(temporary)
+        if (!actualSha256.equals(model.sha256, ignoreCase = true)) {
+            temporary.delete()
+            throw IllegalStateException("Model SHA-256 verification failed. The partial file was deleted.")
+        }
+        try {
+            temporary.inputStream().use { GgufMetadataReader.create().readStructuredMetadata(it) }
+        } catch (metadataError: Exception) {
+            temporary.delete()
+            throw IllegalStateException("The downloaded file failed GGUF metadata validation and was rejected.", metadataError)
+        }
+
+        val backup = File(modelDirectory, "${target.name}.previous-${UUID.randomUUID()}")
+        var previousMoved = false
+        try {
+            if (target.exists()) {
+                require(target.renameTo(backup)) { "Could not safely preserve the previous model installation." }
+                previousMoved = true
+            }
+            require(temporary.renameTo(target)) { "Could not finalize the verified model download." }
+            prefs.edit().putString("local_model_path", target.absolutePath).apply()
+            if (previousMoved) backup.delete()
+            withContext(Dispatchers.Main.immediate) { onProgress(expectedSize, expectedSize) }
+            target.absolutePath
+        } catch (installError: Exception) {
+            if (previousMoved && !target.exists()) backup.renameTo(target)
+            throw installError
         }
     }
 
@@ -1086,6 +1141,7 @@ private fun NexusScreen(
     onImportModel: suspend (Uri) -> String,
     onConnectDriveWorkspace: (Uri) -> String,
     onInstallDriveModel: suspend (Uri, WorkspaceModel, (Long, Long) -> Unit) -> String,
+    onDownloadModel: suspend (WorkspaceModel, (Long, Long) -> Unit) -> String,
     onArchiveAllModelsToDrive: suspend (Uri, List<WorkspaceModel>, (Long, Long) -> Unit) -> Int,
     onLoadLocal: suspend (String) -> Unit,
     onUnloadLocal: suspend () -> Unit,
@@ -2289,12 +2345,6 @@ private fun NexusScreen(
                                 Text("File: ${model.fileName}", style = MaterialTheme.typography.bodySmall)
                                 if (model.downloadable) {
                                     Text("Pinned source · ${model.sizeBytes?.div(1_000_000)} MB · device runtime test pending", style = MaterialTheme.typography.bodySmall)
-                                    if (driveWorkspaceUri.isBlank()) {
-                                        OutlinedButton(
-                                            enabled = !busy,
-                                            onClick = { driveWorkspacePicker.launch(null) }
-                                        ) { Text("Connect Drive to download") }
-                                    } else {
                                     Button(
                                         enabled = !busy,
                                         onClick = {
@@ -2303,29 +2353,60 @@ private fun NexusScreen(
                                             busy = true
                                             scope.launch {
                                                 try {
-                                                    val downloadedPath = onInstallDriveModel(Uri.parse(driveWorkspaceUri), model) { received, total ->
+                                                    val downloadedPath = onDownloadModel(model) { received, total ->
                                                         downloadProgress = if (total > 0L) received.toFloat() / total.toFloat() else 0f
                                                     }
                                                     installedModels = onListModels()
                                                     localModelPath = downloadedPath
                                                     onSelectModel(downloadedPath)
-                                                    onLoadLocal(downloadedPath)
-                                                    localReady = true
-                                                    loadedModelPath = downloadedPath
-                                                    offlineMode = true
-                                                    autoMode = false
+                                                    try {
+                                                        onLoadLocal(downloadedPath)
+                                                        localReady = true
+                                                        loadedModelPath = downloadedPath
+                                                        offlineMode = true
+                                                        autoMode = false
+                                                        answer = "${model.displayName} downloaded directly to this phone, SHA-256 verified, installed and loaded. Offline chat is ready."
+                                                    } catch (loadError: Exception) {
+                                                        localReady = false
+                                                        loadedModelPath = ""
+                                                        answer = "${model.displayName} was downloaded and verified on this phone, but could not be loaded with current RAM/thermal headroom: ${loadError.message}"
+                                                    }
                                                     freeStorageBytes = onFreeStorage()
-                                                    answer = "${model.displayName} downloaded from Google Drive, SHA-256 verified, installed and loaded. Offline chat is ready."
                                                 } catch (error: Exception) {
                                                     localReady = false
-                                                    answer = "Drive model installation failed: ${error.message}"
+                                                    answer = "Model download failed: ${error.message}"
                                                 } finally {
                                                     downloadingModel = false
                                                     busy = false
                                                 }
                                             }
                                         }
-                                    ) { Text("Download from Drive") }
+                                    ) { Text(if (partialOnDevice) "Resume download to phone" else "Download to phone") }
+                                    if (driveWorkspaceUri.isNotBlank()) {
+                                        OutlinedButton(
+                                            enabled = !busy,
+                                            onClick = {
+                                                downloadingModel = true
+                                                downloadProgress = 0f
+                                                busy = true
+                                                scope.launch {
+                                                    try {
+                                                        val installedPath = onInstallDriveModel(Uri.parse(driveWorkspaceUri), model) { received, total ->
+                                                            downloadProgress = if (total > 0L) received.toFloat() / total.toFloat() else 0f
+                                                        }
+                                                        installedModels = onListModels()
+                                                        localModelPath = installedPath
+                                                        onSelectModel(installedPath)
+                                                        answer = "${model.displayName} copied from your Drive archive and SHA-256 verified."
+                                                    } catch (error: Exception) {
+                                                        answer = "Drive installation failed: ${error.message}"
+                                                    } finally {
+                                                        downloadingModel = false
+                                                        busy = false
+                                                    }
+                                                }
+                                            }
+                                        ) { Text("Install from Drive archive") }
                                     }
                                     if (downloadingModel && downloadProgress > 0f) {
                                         LinearProgressIndicator(progress = { downloadProgress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
