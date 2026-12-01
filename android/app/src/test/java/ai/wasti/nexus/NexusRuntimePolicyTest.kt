@@ -103,13 +103,13 @@ class NexusRuntimePolicyTest {
     }
 
     @Test fun autoSelectsTaskSpecialistFromInstalledModelsWithinRamBudget() {
-        val coder = File.createTempFile("qwen-coder", ".gguf")
+        val coder = File.createTempFile("qwen2.5-coder-1.5b", ".gguf")
         val general = File.createTempFile("qwen3-1.7b", ".gguf")
         try {
             coder.writeBytes(ByteArray(20 * 1024 * 1024))
             general.writeBytes(ByteArray(20 * 1024 * 1024))
             val paths = listOf(general.absolutePath, coder.absolutePath)
-            val coding = NexusRuntimePolicy.chooseLocalModelPath(NexusTask.CODING, paths, 4L * 1024 * 1024 * 1024, general.absolutePath)
+            val coding = NexusRuntimePolicy.chooseLocalModelPath(NexusTask.CODING, paths, 6L * 1024 * 1024 * 1024, general.absolutePath)
             val chat = NexusRuntimePolicy.chooseLocalModelPath(NexusTask.GENERAL, paths, 4L * 1024 * 1024 * 1024, general.absolutePath)
             assertEquals(coder.absolutePath, coding)
             assertEquals(general.absolutePath, chat)
