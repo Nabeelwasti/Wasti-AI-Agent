@@ -52,9 +52,12 @@ LM Studio is the first choice for this setup because its local server supports O
 4. In Developer → Server Settings:
    - Enable **Require Authentication**.
    - Create a dedicated API token for WASTI NEXUS and copy it once.
+   - Enable **JIT model loading** so the requested model can load on demand.
+   - Enable **Auto unload unused JIT models** and **Only keep the last JIT loaded model** (if available in your LM Studio version) to release PC RAM when switching models.
    - Leave MCP/plugin server execution disabled unless separately reviewed.
    - Keep the API server bound to localhost. Do not enable broad LAN exposure when using Tailscale Serve.
-5. Confirm that the PC can answer a test request locally before connecting the phone.
+5. Enable the server's start-on-login option if your installed LM Studio version provides it. Otherwise start the server from Developer after Windows login. Keep Tailscale running on the PC.
+6. Confirm that the PC can answer a test request locally before connecting the phone.
 
 LM Studio's API token is a local-server credential, not a paid vendor AI key. Store it only in the Android app's encrypted connection settings. Never put it in GitHub.
 
@@ -95,6 +98,14 @@ Approximate Q4 weight storage is often around 0.5 bytes per parameter, before co
 - 70B: roughly 38–45 GB.
 
 These are not RAM recommendations or guarantees. A 30B/70B model may need substantially more memory than its weight file, especially at longer context lengths. GPU offload depends on available VRAM and supported backend. We will choose after seeing your PC report; do not assume your current PC can run 70B.
+
+## Memory and runtime strategy
+
+Do not try to create "app RAM" or rely on storage-backed swap to fit huge weights. Android's zRAM is compressed physical memory, and the OS can still reclaim or kill memory-heavy processes. Adding `android:largeHeap` would not create physical RAM or make 30B/70B models safe.
+
+The upstream llama.cpp Android JNI binding uses an 8192-token default context, and NEXUS's current Kotlin wrapper does not expose a per-model context-size control. Changing that default requires rebuilding/forking the native binding; it is not a safe runtime toggle. The Termux server has a configurable `NEXUS_SERVER_CTX` (start at 4096 or lower on constrained phones), while LM Studio lets you set the context on the PC. We will only consider a native 2K/4K context fork after Redmi hardware tests.
+
+[MLC LLM](https://github.com/mlc-ai/mlc-llm) is a possible future GPU runtime for Adreno/Mali OpenCL devices, but it requires model conversion and a compiled model/runtime package. It is not a drop-in speed switch for the existing GGUF llama.cpp engine, and it does not remove model-weight memory requirements.
 
 ## What Auto mode should do
 
