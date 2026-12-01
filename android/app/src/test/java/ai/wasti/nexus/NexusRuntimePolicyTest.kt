@@ -312,7 +312,7 @@ class NexusRuntimePolicyTest {
             localModel.writeBytes(ByteArray(1024 * 1024))
             val decision = NexusRuntimePolicy.decide(
                 NexusMode.AUTO,
-                snapshot(path = localModel.absolutePath, ram = 512L * 1024 * 1024, internet = true),
+                snapshot(ram = 800L * 1024 * 1024, internet = true),
                 remoteConfigured = true,
                 localServerAvailable = true,
                 prompt = "Explain this"
