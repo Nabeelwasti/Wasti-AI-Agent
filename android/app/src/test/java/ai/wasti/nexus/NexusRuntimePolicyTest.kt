@@ -289,7 +289,7 @@ class NexusRuntimePolicyTest {
     }
 
 
-    @Test fun autoPrefersConfiguredRemoteBrainForHeavyReasoningAndCoding() {
+    @Test fun autoPrefersNativeAndroidForReasoningAndCodingBeforeRemoteHost() {
         val localModel = File.createTempFile("qwen3-1.7b", ".gguf")
         try {
             localModel.writeBytes(ByteArray(1024 * 1024))
@@ -301,9 +301,35 @@ class NexusRuntimePolicyTest {
                 NexusMode.AUTO, snapshot(path = localModel.absolutePath, internet = true),
                 remoteConfigured = true, prompt = "Debug this Kotlin program and write code"
             )
-            assertEquals(NexusRoute.REMOTE, reasoning.route)
-            assertEquals(NexusRoute.REMOTE, coding.route)
+            assertEquals(NexusRoute.LOCAL, reasoning.route)
+            assertEquals(NexusRoute.LOCAL, coding.route)
         } finally { localModel.delete() }
+    }
+
+    @Test fun autoUsesTermuxBeforeOnlineInferenceWhenNativeModelCannotFit() {
+        val localModel = File.createTempFile("qwen3-1.7b", ".gguf")
+        try {
+            localModel.writeBytes(ByteArray(1024 * 1024))
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.AUTO,
+                snapshot(path = localModel.absolutePath, ram = 512L * 1024 * 1024, internet = true),
+                remoteConfigured = true,
+                localServerAvailable = true,
+                prompt = "Explain this"
+            )
+            assertEquals(NexusRoute.TERMUX, decision.route)
+        } finally { localModel.delete() }
+    }
+
+    @Test fun autoUsesOnlineInferenceOnlyAfterBothLocalRuntimesAreUnavailable() {
+        val decision = NexusRuntimePolicy.decide(
+            NexusMode.AUTO,
+            snapshot(internet = true),
+            remoteConfigured = true,
+            localServerAvailable = false,
+            prompt = "Explain this"
+        )
+        assertEquals(NexusRoute.REMOTE, decision.route)
     }
 
 
