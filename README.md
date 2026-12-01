@@ -6,12 +6,14 @@ WASTI NEXUS is a personal AI workspace with native Android GGUF inference, an op
 
 > **Current signed release candidate: 0.5.20 (`versionCode 25`).** The exact source commit passed Android CI/JVM tests, Worker and Python checks, all three CodeQL language jobs, and signed APK signature verification. This release adds separate encrypted PC and Termux endpoints, Auto remote routing for heavy reasoning/coding, bounded Termux auto-start, and safer Hybrid/vision routing. Physical Redmi testing, PC host configuration, public Worker provider setup and security-alert triage remain release gates.
 
-## Runtime hierarchy
+## Runtime hierarchy — Android first, no PC dependency
 
-1. **Android native inference:** use an installed compatible GGUF only when measured free RAM, thermal state and battery headroom are safe.
-2. **Termux local server:** optional llama.cpp `llama-server` on `localhost:8088`, bound to loopback only and protected by a generated pairing token. It works without internet and uses the same phone hardware.
-3. **Owner-controlled inference host:** optional direct HTTPS connection to a workstation/server/cluster you operate. Use this for models too large for the phone.
-4. **Optional Cloudflare relay:** edge authentication and request relay only. Cloudflare Workers AI inference is disabled; the relay is never required for offline or critical work.
+1. **Native Android inference (first):** choose a compatible installed GGUF using current free-memory, model-size, task, thermal and battery checks. Load only one local model at a time; use small quantized models and bounded context.
+2. **Termux on the same phone (second):** use the optional loopback-only llama.cpp runtime when the native app runtime cannot serve the task or model. Termux is a separate runtime, not extra RAM or extra hardware.
+3. **Online inference (third):** when internet is validated and both local routes are unavailable or unsuitable, use an explicitly configured HTTPS OpenAI-compatible hosted inference endpoint. Prefer genuinely free/open-weight hosting where available, but treat quotas, availability, account requirements and provider credentials as variable. Never silently incur charges.
+4. **Optional PC/server (future only):** a user may add a private remote endpoint later. The app, setup, core features and releases must not require a PC.
+
+The phrase "online virtual memory" is implemented as remote inference/offloading, not shared RAM: model execution happens on the remote host and only bounded prompts/results cross the network. A remote endpoint must advertise the required task capability. If no suitable endpoint is configured, report the limitation rather than claiming cloud memory exists.
 
 Auto mode checks validated internet, Wi-Fi/mobile-data transport, metered status, available RAM, thermal state and battery before choosing a route. Offline mode never falls through to internet. Unsupported tasks such as image generation, speech or training are blocked unless an installed specialist runtime actually supports them. Local images support on-device OCR and coarse ML Kit labels; natural-language visual reasoning still requires a configured online vision-capable provider.
 
@@ -42,9 +44,9 @@ The 50-entry registry is not a claim that 50 weights are already downloaded or r
 
 Apache-2.0 and MIT weights can generally be used commercially with their required notices, but the model licence does not make hosted API inference free or unlimited. Usage policies, voice-pack licences, community licences, trademarks and third-party rights still matter. See [models/extended-model-registry.json](models/extended-model-registry.json) and [docs/MODEL_LICENSING_AND_HOSTING.md](docs/MODEL_LICENSING_AND_HOSTING.md).
 
-## Windows PC inference host
+## Optional future remote compute
 
-If you have a Windows PC, start with the [hardware diagnostic and private LM Studio + Tailscale setup guide](docs/WINDOWS_INFERENCE_HOST.md). It explains how to measure RAM/GPU before choosing a large model and connect the phone over a private HTTPS tailnet.
+A PC is not required. The optional remote HTTPS endpoint can later point to a private PC, rented server or compatible hosted inference service. Keep it unset unless a reachable provider has been configured and tested. See [orchestration and compute](docs/ORCHESTRATION_AND_COMPUTE.md).
 
 ## Production handoff
 
