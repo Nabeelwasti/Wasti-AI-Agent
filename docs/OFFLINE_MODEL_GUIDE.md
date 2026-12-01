@@ -1,0 +1,67 @@
+# WASTI NEXUS — offline model and low-memory guide
+
+## What “all 12 models offline” means
+
+The Android catalogue contains twelve pinned, verified GGUF download entries. You can download each model while connected to the internet, verify its exact file size and SHA-256, and keep it on the phone for later offline use.
+
+The inference engine loads **one model at a time**. Twelve model files can be stored together, but they cannot all be loaded into a 3 GB phone's RAM at once. The app's model RAM gate is intentionally separate from its download gate: a model can be safely downloaded and stored even when the current phone cannot safely execute it.
+
+The offline sequence is:
+
+1. Connect to Wi-Fi and download the models you want from the in-app catalogue.
+2. Wait for each file's byte-length, SHA-256 and GGUF metadata verification to complete.
+3. Select one installed model and load it. Unload it before switching to another model.
+4. Select **Offline** mode before a task that must never leave the phone. Offline mode never falls through to the internet.
+5. If the native Android engine refuses a model because of memory limits, use the Termux runtime with a smaller context and quantized KV cache, provided enough physical RAM is available.
+
+## Practical model tiers
+
+The list below is a planning guide, not a promise that every model will run on every device. Actual available RAM, Android background use, context length, runtime overhead and thermal state determine whether a load is safe.
+
+| Model | Approx. file size | Practical guidance |
+|---|---:|---|
+| SmolLM2 135M | 94 MB | First Termux test on a constrained phone |
+| SmolLM2 360M | 271 MB | Small local assistant; still limited reasoning |
+| Qwen3 0.6B | 414 MB | Small general chat candidate |
+| Qwen2.5 0.5B | 491 MB | Small general chat candidate |
+| TinyLlama 1.1B | 548 MB | Higher memory pressure |
+| DeepSeek R1 Distill 1.5B | 924 MB | More memory and compute required |
+| OLMo 2 1B | 936 MB | More memory and compute required |
+| Qwen2.5 1.5B | 1.12 GB | Not a realistic default for a 3 GB phone |
+| Qwen2.5 Coder 1.5B | 1.12 GB | Coding specialist; higher memory pressure |
+| SmolLM2 1.7B | 1.06 GB | Higher memory pressure |
+| Qwen3 1.7B | 1.07 GB | Higher memory pressure |
+| Granite 3.1 2B | 1.55 GB | Not suitable as a default on a 3 GB phone |
+
+For a phone with about 3 GB total RAM, start with SmolLM2 135M in Termux, then test 360M and the 0.5B–0.6B candidates one at a time. The current Arm native wrapper has a fixed 8192-token context; its minimum-memory gate is deliberately conservative. Termux can select a 1024-token context automatically on low free RAM and use Q8_0 KV cache when supported. Termux shares physical RAM with Android and does not create additional memory.
+
+## Termux model discovery and offline use
+
+Termux has a separate app sandbox. It cannot read WASTI NEXUS's private model directory directly. Place a GGUF file in `$HOME/models`, or enable shared storage with `termux-setup-storage` and place it in `$HOME/storage/downloads`.
+
+Run:
+
+```bash
+nexus models local
+nexus server start
+```
+
+With no explicit model path and no `NEXUS_MODEL_PATH`, the companion chooses the smallest discovered GGUF. You can choose any other model explicitly:
+
+```bash
+nexus server start "$HOME/models/your-model.gguf"
+```
+
+The server binds to loopback only and requires its local pairing token. Do not expose it to Wi-Fi or the public internet.
+
+## Storage is not RAM
+
+- A model on Google Drive, GitHub, Cloudflare R2 or another storage service is not automatically available as working RAM.
+- Android zRAM/swap may help the OS manage memory pressure, but it is not equivalent to physical RAM and can make token generation painfully slow.
+- Termux uses the same phone RAM, CPU, battery and cooling system as Android.
+- Online inference is remote compute, not virtual RAM. Free quotas and model availability change, so no online free tier is guaranteed to be unlimited or permanently available.
+- A PC is an optional future remote host only.
+
+## Current verification boundary
+
+GitHub CI can verify catalogue schema, pinned download metadata, Android compilation, unit tests, Worker tests and Termux shell syntax. Only the actual Redmi device can establish model load success, tokens/second, peak memory, temperature, battery use, background survival, and whether HyperOS kills the Termux server. Those physical acceptance tests remain outstanding until run on the phone.
