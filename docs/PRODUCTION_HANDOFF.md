@@ -1,12 +1,12 @@
 # WASTI NEXUS — production handoff
 
-**Current app source:** 0.5.20 (versionCode 25)
+**Current app source:** 0.5.21 (versionCode 26)
 **Purpose:** separate work that can be completed in source/CI from steps that require the owner's hardware, hosting decision or physical device.
 
 ## What is already verified
 
 - Android source builds and its JVM tests pass in GitHub Actions for the app-code commit.
-- The owner-signed 0.5.20 APK was built and its APK signature was verified by CI: [release run 46727864168](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46727864168).
+- The owner-signed 0.5.21 APK was built and its APK signature was verified by CI: [release run 46735062040](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46735062040).
 - The Cloudflare Worker has authentication, customer-mode rate limiting, encrypted-memory integration and a self-hosted-provider relay. Its current settings and bindings were inspected without reading secret values.
 - Worker tests cover request validation, auth, rate limiting, provider endpoint checks, image handling, cancellation, memory boundaries and the NEXUS function-call protocol.
 - Model-generated Android actions remain limited to a fixed allowlist and require an explicit user approval for each action.
@@ -16,7 +16,7 @@
 
 See [Windows inference host setup](WINDOWS_INFERENCE_HOST.md). A safe PowerShell hardware diagnostic is included at `scripts/windows/diagnose-host.ps1`. Do not choose or download a 14B/30B/70B model until actual system RAM, GPU and VRAM are known. Recommended private route: LM Studio with API-token authentication on loopback, exposed only to the phone through Tailscale Serve HTTPS. Do not use Funnel or public router port forwarding.
 
-The Android Auto router prioritizes native Android inference, then the Termux loopback runtime, then a configured HTTPS hosted inference endpoint. A PC may be configured as one optional remote host in the future, but the app does not require one. Termux auto-start is optional and disabled by default; it invokes only the fixed `nexus server start` command through RUN_COMMAND, requires explicit Android permission and `allow-external-apps`, and is not started when the PC is already the preferred heavy-task route. See [Termux setup](../termux/README.md).
+The Android Auto router prioritizes native Android inference, then the Termux loopback runtime, then a configured HTTPS hosted inference endpoint. A PC may be configured as one optional remote host in the future, but the app does not require one. Termux auto-start is optional and disabled by default; it invokes only the fixed `nexus server start` command through RUN_COMMAND, requires explicit Android permission and `allow-external-apps`, and is attempted when the native Android route is unsuitable. It is preferred before online inference. See [Termux setup](../termux/README.md).
 
 ## Owner actions required before online AI is usable
 
