@@ -13,6 +13,8 @@ This directory tracks all 12 target model families, exact candidate GGUF reposit
 
 ## Selected local-model download workflow
 
+The Android app can download an individual pinned GGUF directly from its immutable Hugging Face revision to app-private phone storage. It resumes partial transfers where the host supports HTTP Range, checks exact file size and SHA-256, validates GGUF metadata, and only then atomically installs the model. No PC, Termux setup, Google Drive folder or AI provider key is required for this direct download. Google Drive remains an optional archive/backup destination.
+
 1. Review the exact checkpoint, model card and licence.
 2. For gated repositories, sign in to Hugging Face and accept the publisher's terms yourself.
 3. Install dependencies with `python -m pip install -r models/requirements.txt`.
