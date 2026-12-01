@@ -1,15 +1,18 @@
-# Latest verified snapshot — 2026-11-28
+# Latest verified snapshot — 2026-12-02
 
-**Current application:** 0.5.17 (versionCode 22); application source commit `a45869de00b57b9c2291c5d54f4287e8b295deb2`.  
-**Current main code head:** `a0bb3578352dad7a6c3add6021f8c2902e272c57` (Worker hardening).  
-**Latest CI for that code head:** [run 46129720529](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46129720529), completed successfully. Python/source validation, Cloudflare Worker syntax and tests, Android debug build/JVM tests, ephemeral release-signing validation and deployed relay-policy smoke test passed. Worker suite: **33 passed, 0 failed**.  
-**Latest CodeQL:** [run 46129720548](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46129720548), completed successfully; Java/Kotlin, Python and JavaScript/TypeScript jobs all passed. This records successful analysis execution, not zero-alert status.  
-**Signed APK:** [release run 46123389034](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46123389034), signed 0.5.17 artifact, signature verification passed for the application source commit above. The Worker-only changes do not change the APK contents or version.  
-**Live Worker:** deployed latest Worker source from `a0bb3578352dad7a6c3add6021f8c2902e272c57` on 2026-11-28; Cloudflare deployment ID `39d7b244-0c60-4de8-bfd2-2abe7b05a307` (version ID `47c347f2-0532-4b54-8435-16cc461b35be`). This was a content-only update. Read-back confirmed the existing master-key secret binding, GitHub-memory secret binding, customer-mode setting, memory variables and 60-per-minute rate-limit binding remain present. Secret values were not read.  
-**Still blocked:** no `NEXUS_PROVIDERS_JSON` binding/provider is configured. Therefore online inference is unavailable until an owner-controlled HTTPS OpenAI-compatible inference server and provider secret are configured. Physical Redmi Note 14 Pro acceptance tests and CodeQL alert triage remain owner-side gates.  
-**New hardening:** Worker rejects tool/function-call requests unless the selected model explicitly declares the `tools` capability. This is covered by a regression test.
+**Current Android release candidate:** 0.5.20 (`versionCode 25`).  
+**Application source commit:** `4904a7bbe3be83f92550982a8aa94b630db4853d`.  
+**Latest CI:** [run 46727864137](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46727864137), completed successfully. Android debug assembly, JVM unit tests, ephemeral signing validation, Cloudflare Worker syntax/tests, Python validation and the deployed self-hosted-only gateway smoke test passed. Worker suite: **33 passed, 0 failed**; Python suites: **32 passed** and **12 passed**.  
+**Latest CodeQL:** [run 46727864124](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46727864124), completed successfully for Java/Kotlin, Python and JavaScript/TypeScript. This confirms analysis execution, not zero-alert status; alert triage remains required.  
+**Signed APK:** [release run 46727864168](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46727864168), signed 0.5.20 APK assembled and signature verification passed. Artifact: `wasti-nexus-signed-release-apk`, ID `15530503352`, SHA-256 `ca38c514e2112ac7d5d8d1ec29159420d44fa1565a268057dd561760ab6f7fce`, expires 2026-12-31.  
+**Live Cloudflare Worker:** latest deployed source remains the 2026-11-28 content-only deployment, ID `39d7b244-0c60-4de8-bfd2-2abe7b05a307` (version `47c347f2-0532-4b54-8435-16cc461b35be`). Read-back confirmed the existing master-key, GitHub-memory, customer-mode and 60/minute rate-limit bindings remain. Secret values were not read.  
+**New Android routing:** Windows PC HTTPS endpoint and Termux loopback endpoint are stored separately. Auto probes the PC endpoint, prefers it for heavier reasoning/coding, and can fall back to Termux or native local inference. Offline mode remains isolated. Termux auto-start is opt-in, uses a fixed command and requires the explicit Android RUN_COMMAND permission. Hybrid mode is enabled only when the gateway exposes `nexus-hybrid` and at least two distinct models.  
+**Still blocked on owner-side evidence:** no Cloudflare `NEXUS_PROVIDERS_JSON` provider is configured, so the public multi-product Worker inference route is not live. The direct PC route needs the Windows hardware diagnostic, LM Studio setup and Tailscale pairing. Redmi Note 14 Pro/HyperOS physical acceptance tests and CodeQL alert triage are not completed.  
+**Release status:** signed and CI-verified release candidate; not yet physically acceptance-tested or customer-production-certified.
 
 > This snapshot supersedes older release numbers and deployment statements in the historical log below. Earlier entries are retained as history, not as the current state.
+
+---
 
 ---
 
