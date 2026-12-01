@@ -1,6 +1,6 @@
 # WASTI NEXUS — production handoff
 
-**Current app source:** 0.5.21 (versionCode 26)
+**Current app source:** 0.5.22 (versionCode 27)
 **Purpose:** separate work that can be completed in source/CI from steps that require the owner's hardware, hosting decision or physical device.
 
 ## What is already verified
