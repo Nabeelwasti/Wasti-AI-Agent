@@ -571,6 +571,13 @@ function classifyAutoTask(messages) {
 
 async function autoBody(body, env, headers, requestSignal) {
   const messages = validateMessages(body);
+  const tools = validateTools(body);
+  const carriesToolProtocol = Boolean(tools) || messages.some(message =>
+    message.role === "tool" || (message.role === "assistant" && Array.isArray(message.tool_calls) && message.tool_calls.length > 0)
+  );
+  if (carriesToolProtocol && !tools) {
+    throw new GatewayError("Tool-call continuation requires the same NEXUS tools to be supplied on every round.", 400);
+  }
   const task = classifyAutoTask(messages);
   if (!["general", "coding", "reasoning", "vision"].includes(task)) {
     throw new GatewayError(
@@ -582,6 +589,7 @@ async function autoBody(body, env, headers, requestSignal) {
   const available = modelCatalog(env);
   const candidates = available.filter(model => {
     const capabilities = new Set(model.capabilities.map(value => String(value).toLowerCase()));
+    if (carriesToolProtocol && !capabilities.has("tools")) return false;
     if (task === "vision") return capabilities.has("vision");
     if (task === "general") return capabilities.has("chat");
     return capabilities.has(task) || capabilities.has("chat");
@@ -599,7 +607,7 @@ async function autoBody(body, env, headers, requestSignal) {
   const failures = [];
   for (const model of candidates) {
     try {
-      const result = await invoke(env, model.id, messages, { ...body, signal: requestSignal });
+      const result = await invoke(env, model.id, messages, { ...body, tools, signal: requestSignal });
       return json({
         id: crypto.randomUUID(),
         object: "chat.completion",
@@ -607,8 +615,12 @@ async function autoBody(body, env, headers, requestSignal) {
         model: "nexus-auto",
         choices: [{
           index: 0,
-          message: { role: "assistant", content: result.content },
-          finish_reason: "stop",
+          message: {
+            role: "assistant",
+            content: result.content || null,
+            ...(result.tool_calls ? { tool_calls: result.tool_calls } : {}),
+          },
+          finish_reason: result.tool_calls ? "tool_calls" : "stop",
         }],
         usage: result.usage,
         nexus: {
