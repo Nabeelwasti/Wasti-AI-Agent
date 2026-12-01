@@ -57,7 +57,10 @@ internal object NexusRuntimePolicy {
     }
 
     fun configuredRemoteBrainCount(modelIds: List<String>): Int =
-        modelIds.count { it != "nexus-auto" && it != "nexus-hybrid" }
+        modelIds.filter { it != "nexus-auto" && it != "nexus-hybrid" }.distinct().size
+
+    fun supportsHybrid(modelIds: List<String>): Boolean =
+        "nexus-hybrid" in modelIds && configuredRemoteBrainCount(modelIds) >= 2
 
     fun normalizeApiRoot(root: String): String {
         val normalized = root.trim().trimEnd('/')

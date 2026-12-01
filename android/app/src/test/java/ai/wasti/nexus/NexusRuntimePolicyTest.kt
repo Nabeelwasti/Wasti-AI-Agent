@@ -306,4 +306,11 @@ class NexusRuntimePolicyTest {
         } finally { localModel.delete() }
     }
 
+
+    @Test fun hybridRequiresGatewayOrchestratorAliasAndTwoDistinctModels() {
+        assertFalse(NexusRuntimePolicy.supportsHybrid(listOf("qwen3-8b", "llama-8b")))
+        assertFalse(NexusRuntimePolicy.supportsHybrid(listOf("nexus-hybrid", "qwen3-8b")))
+        assertTrue(NexusRuntimePolicy.supportsHybrid(listOf("nexus-hybrid", "qwen3-8b", "llama-8b")))
+    }
+
 }

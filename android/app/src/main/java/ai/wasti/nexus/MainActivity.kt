@@ -1146,6 +1146,7 @@ private fun NexusScreen(
     }
     val clipboardManager = LocalClipboardManager.current
     val configuredRemoteModelCount = NexusRuntimePolicy.configuredRemoteBrainCount(remoteModels)
+    val remoteHybridAvailable = NexusRuntimePolicy.supportsHybrid(remoteModels)
     val scope = rememberCoroutineScope()
     val chatScrollState = rememberScrollState()
     // Coalesce native token callbacks into one bounded signal. Token text is accumulated
@@ -1388,7 +1389,7 @@ private fun NexusScreen(
                     scope.launch { drawerState.close() }
                 })
                 NavigationDrawerItem(label = { Text(if (hybrid) "Hybrid Team · On" else "Hybrid Team") }, selected = hybrid, icon = { Icon(Icons.Default.Tune, contentDescription = null) }, onClick = {
-                    if (!offlineMode && configuredRemoteModelCount >= 2) hybrid = !hybrid
+                    if (!offlineMode && remoteHybridAvailable) hybrid = !hybrid
                     else answer = "Hybrid Team requires Online mode and at least two configured remote models."
                     scope.launch { drawerState.close() }
                 })
@@ -1489,7 +1490,7 @@ private fun NexusScreen(
                             FilterChip(
                                 selected = hybrid,
                                 onClick = { hybrid = !hybrid },
-                                enabled = !busy && configuredRemoteModelCount >= 2,
+                                enabled = !busy && remoteHybridAvailable,
                                 label = { Text("Hybrid team") }
                             )
                         }
@@ -1557,7 +1558,7 @@ private fun NexusScreen(
                                             val targetAgent = NexusRuntimePolicy.selectRemoteModelId(
                                                 NexusTask.VISION, remoteModels, agentId, preferGatewayAuto = autoMode
                                             )
-                                            require(key.length >= 32 && (loopback || root.startsWith("https://")) &&
+                                            require(key.length >= 32 && root.startsWith("https://") &&
                                                 targetAgent != null
                                             ) {
                                                 "Configure and refresh a remote endpoint with a verified vision-capable model before sending images."
@@ -1748,7 +1749,10 @@ private fun NexusScreen(
                                                         snapshot.internetValidated && remoteConfigured -> {
                                                             onSave(url, key)
                                                             usedRemote = true
-                                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, "nexus-auto", emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                            val fallbackRemoteModel = NexusRuntimePolicy.selectRemoteModelId(
+                                                                task, remoteModels, agentId, preferGatewayAuto = autoMode
+                                                            ) ?: throw IllegalStateException("No compatible online model is available for fallback.")
+                                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, fallbackRemoteModel, emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                                         }
                                                         else -> throw localError
                                                     }
@@ -2447,7 +2451,7 @@ private fun NexusScreen(
                     FilterChip(
                         selected = hybrid,
                         onClick = { hybrid = true },
-                        enabled = configuredRemoteModelCount >= 2,
+                        enabled = remoteHybridAvailable,
                         label = { Text("Hybrid orchestration") }
                     )
                     FilterChip(selected = !hybrid, onClick = { hybrid = false }, label = { Text("Single brain") })
@@ -2456,9 +2460,9 @@ private fun NexusScreen(
                     "Hybrid team splits a request across configured specialist models, compares their independent outputs, then synthesizes one answer. It needs at least two distinct online models.",
                     style = MaterialTheme.typography.bodySmall
                 )
-                if (configuredRemoteModelCount < 2) {
+                if (!remoteHybridAvailable) {
                     Text(
-                        "Add at least two distinct online models to enable Hybrid team.",
+                        "Hybrid needs a gateway that exposes the nexus-hybrid route and at least two distinct configured models. A direct PC model server does not automatically provide orchestration.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -2473,9 +2477,9 @@ private fun NexusScreen(
                                 remoteModels = fetchedModels
                                 if (agentId !in fetchedModels) agentId = fetchedModels.firstOrNull().orEmpty()
                                 val fetchedBrainCount = NexusRuntimePolicy.configuredRemoteBrainCount(fetchedModels)
-                                if (fetchedBrainCount < 2) hybrid = false
-                                if (fetchedBrainCount < 2) {
-                                    "Loaded $fetchedBrainCount configured online brain(s). Hybrid stays disabled until two distinct models are configured."
+                                if (!NexusRuntimePolicy.supportsHybrid(fetchedModels)) hybrid = false
+                                if (!NexusRuntimePolicy.supportsHybrid(fetchedModels)) {
+                                    "Loaded $fetchedBrainCount configured online brain(s). Hybrid stays disabled until the gateway exposes nexus-hybrid and at least two distinct models are configured."
                                 } else {
                                     "Loaded $fetchedBrainCount configured online brain(s). Hybrid orchestration is available."
                                 }

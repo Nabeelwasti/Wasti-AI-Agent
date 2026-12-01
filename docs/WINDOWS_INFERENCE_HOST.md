@@ -99,6 +99,7 @@ These are not RAM recommendations or guarantees. A 30B/70B model may need substa
 ## What Auto mode should do
 
 - Small, compatible GGUF installed and enough memory/thermal/battery headroom: use the phone.
+- Complex reasoning or coding with a configured private PC endpoint: Auto prefers the remote brain to keep sustained inference and heat off the phone.
 - Phone model does not fit, local model errors, or the phone is too hot/low on battery: use a compatible configured remote model if internet and the private endpoint are reachable.
 - Termux server is configured on `http://localhost:8088` and running: use it as a local same-phone server when its model supports the task and device headroom is safe.
 - Offline mode: never send prompts to the PC or internet.
