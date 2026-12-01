@@ -1669,6 +1669,11 @@ private fun NexusScreen(
                                                 }
                                             }
                                         }
+                                        if (loopback && !autoStartTermux) {
+                                            // Do not trust a previously refreshed local model list if the
+                                            // Termux server has since stopped or the pairing token changed.
+                                            remoteModels = runCatching { onFetchModels(url, key) }.getOrDefault(emptyList())
+                                        }
                                         val selectedRemoteForTask = NexusRuntimePolicy.selectRemoteModelId(
                                             task, remoteModels, agentId, preferGatewayAuto = autoMode
                                         )
