@@ -1610,9 +1610,11 @@ private fun NexusScreen(
                                         val task = NexusRuntimePolicy.classify(textContextPrompt)
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
                                         val loopback = NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/'))
-                                        val remoteConfigured = remoteModels.isNotEmpty() &&
-                                            (loopback || (key.length >= 32 && url.startsWith("https://"))) &&
-                                            (!autoMode || loopback || remoteModels.contains("nexus-auto"))
+                                        val selectedRemoteForTask = NexusRuntimePolicy.selectRemoteModelId(
+                                            task, remoteModels, agentId, preferGatewayAuto = autoMode
+                                        )
+                                        val remoteConfigured = selectedRemoteForTask != null &&
+                                            (loopback || (key.length >= 32 && url.startsWith("https://")))
                                         val beforeSelection = NexusRuntimeProbe.read(context, localModelPath, localReady && loadedModelPath == localModelPath)
                                         val reclaimableBytes = if (localReady && loadedModelPath.isNotBlank()) {
                                             (NexusRuntimePolicy.estimatedLocalWorkingSet(loadedModelPath).coerceAtMost(beforeSelection.totalRamBytes) * 3L) / 4L
@@ -1673,7 +1675,9 @@ private fun NexusScreen(
                                                     when {
                                                         localServerAvailable -> {
                                                             usedRemote = true
-                                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, remoteModels.first(), emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                            val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = false)
+                                                                ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
+                                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                                         }
                                                         snapshot.internetValidated && remoteConfigured -> {
                                                             onSave(url, key)
@@ -1689,7 +1693,9 @@ private fun NexusScreen(
                                                 localReady = false
                                                 loadedModelPath = ""
                                                 usedRemote = true
-                                                onSendRemote(url, key, remoteConversation, appAwarePrompt, false, remoteModels.first(), emptyList(), agentToolsEnabled && mode == NexusMode.ONLINE && !hybrid && !autoMode, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = false)
+                                                    ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
+                                                onSendRemote(url, key, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), agentToolsEnabled && mode == NexusMode.ONLINE && !hybrid && !autoMode, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                             }
                                             NexusRoute.REMOTE -> {
                                                 if (localReady) onUnloadLocal()
@@ -1697,7 +1703,9 @@ private fun NexusScreen(
                                                 loadedModelPath = ""
                                                 onSave(url, key)
                                                 usedRemote = true
-                                                val remoteAgent = if (mode == NexusMode.AUTO) "nexus-auto" else agentId
+                                                val remoteAgent = NexusRuntimePolicy.selectRemoteModelId(
+                                                    task, remoteModels, agentId, preferGatewayAuto = mode == NexusMode.AUTO
+                                                ) ?: throw IllegalStateException("No compatible online model is available for this task.")
                                                 onSendRemote(url, key, remoteConversation, appAwarePrompt, hybrid && mode != NexusMode.AUTO, remoteAgent, emptyList(), agentToolsEnabled && mode == NexusMode.ONLINE && !hybrid && !autoMode, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                             }
                                             NexusRoute.BLOCKED -> throw IllegalStateException(decision.reason)
