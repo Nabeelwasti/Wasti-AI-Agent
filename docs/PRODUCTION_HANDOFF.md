@@ -1,12 +1,12 @@
 # WASTI NEXUS — production handoff
 
-**Current app source:** 0.5.17 (versionCode 22)
+**Current app source:** 0.5.20 (versionCode 25)
 **Purpose:** separate work that can be completed in source/CI from steps that require the owner's hardware, hosting decision or physical device.
 
 ## What is already verified
 
 - Android source builds and its JVM tests pass in GitHub Actions for the app-code commit.
-- The owner-signed 0.5.17 APK was built and its APK signature was verified by CI.
+- The owner-signed 0.5.20 APK was built and its APK signature was verified by CI: [release run 46727864168](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46727864168).
 - The Cloudflare Worker has authentication, customer-mode rate limiting, encrypted-memory integration and a self-hosted-provider relay. Its current settings and bindings were inspected without reading secret values.
 - Worker tests cover request validation, auth, rate limiting, provider endpoint checks, image handling, cancellation, memory boundaries and the NEXUS function-call protocol.
 - Model-generated Android actions remain limited to a fixed allowlist and require an explicit user approval for each action.
@@ -16,17 +16,17 @@
 
 See [Windows inference host setup](WINDOWS_INFERENCE_HOST.md). A safe PowerShell hardware diagnostic is included at `scripts/windows/diagnose-host.ps1`. Do not choose or download a 14B/30B/70B model until actual system RAM, GPU and VRAM are known. Recommended private route: LM Studio with API-token authentication on loopback, exposed only to the phone through Tailscale Serve HTTPS. Do not use Funnel or public router port forwarding.
 
-The Android Auto router now selects a compatible actual model ID from a direct OpenAI-compatible PC endpoint when the server does not advertise the NEXUS gateway's `nexus-auto` alias. It prefers the gateway auto alias only when a real compatible provider model is also listed. Termux remains a local loopback fallback. An optional, disabled-by-default auto-start setting can launch the fixed `nexus server start` command through Termux RUN_COMMAND, then poll for a compatible authenticated model. It requires the user to grant Termux command permission and enable `allow-external-apps`; see [Termux setup](../termux/README.md). Starting Termux through its RUN_COMMAND API needs a separate explicit opt-in because the permission allows an external app to execute commands in the Termux environment.
+The Android Auto router stores the Windows PC HTTPS endpoint and Termux loopback endpoint separately. It probes the PC in Auto mode, prefers it for heavier reasoning/coding, and falls back to a compatible Termux model or the native phone model. Termux auto-start is optional and disabled by default; it invokes only the fixed `nexus server start` command through RUN_COMMAND, requires explicit Android permission and `allow-external-apps`, and is not started when the PC is already the preferred heavy-task route. See [Termux setup](../termux/README.md).
 
 ## Owner actions required before online AI is usable
 
 ### 1. Choose where inference will run
 
-The Worker is only a secure relay. It does not contain model weights and does not run inference.
+The Worker is only a secure relay. It does not contain model weights and does not run inference. Direct app-to-PC inference over Tailscale does not require the Worker or a paid model-vendor API key; the LM Studio token is only a local-server access credential. The public Worker route for future products still requires a configured provider or a separately secured tunnel.
 
-Choose one:
+The app can keep both a private Windows PC endpoint and a local Termux endpoint configured at the same time. Choose the inference host(s) you want to keep available:
 - **Phone only:** use the app's native/offline GGUF runtime. No Cloudflare provider setup or vendor API key is needed. This is the simplest private option, but the model is limited by phone RAM, thermal and battery constraints.
-- **Your own computer/server:** run an OpenAI-compatible inference server on a machine you control. It must stay online whenever you want remote inference.
+- **Your own Windows computer/server:** run LM Studio as an OpenAI-compatible inference server and expose its localhost port only through Tailscale Serve HTTPS. This is the recommended large-model path; the PC must be powered on and reachable.
 - **Hosted GPU/server:** rent or use a server you control. Open-weight models may be free to download, but compute, electricity, storage, network and hosting are not automatically free.
 
 Before selecting a host, record its OS, CPU, RAM, GPU and VRAM (if any), available disk, and whether it can remain online. Choose the model only after matching those resources to the model's documented requirements.
@@ -54,7 +54,7 @@ After configuration, test in this order:
 
 ### 3. Test on the actual Redmi Note 14 Pro
 
-Download the signed APK from the [0.5.17 signed release workflow](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46123389034). Download the wasti-nexus-signed-release-apk artifact ZIP and extract the APK. Install it as an upgrade over the existing NEXUS installation; do not uninstall first or clear app data.
+Download the signed APK from the [0.5.17 signed release workflow](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46123389034). Download the wasti-nexus-signed-release-apk artifact ZIP and extract the APK. Install it as an upgrade over the existing NEXUS installation; do not uninstall first or clear app data. The app now stores the PC bearer token and Termux pairing token separately, both encrypted with Android Keystore.
 
 Run this checklist and report any failure with the screen recording or exact error text:
 - App opens; existing chat history and settings remain present.
