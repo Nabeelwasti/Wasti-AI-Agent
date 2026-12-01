@@ -27,7 +27,7 @@
 - Severe thermal status and critically low battery block new local loads even when a model is already loaded.
 - Only one local chat model should be loaded at a time.
 - Metered cellular internet is detected and called out. Model-weight downloads are never silently started by Auto inference.
-- Termux server defaults to CPU-only, one parallel request, bounded threads and a 4096-token context.
+- Termux server defaults to CPU-only, one parallel request, four CPU threads and a 2048-token context to reduce memory pressure on phones.
 - Termux server binds to loopback only. Do not bind to `0.0.0.0` or expose it publicly.
 
 ## Provider fallback
