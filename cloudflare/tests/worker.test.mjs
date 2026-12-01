@@ -908,3 +908,87 @@ test("function calling is denied unless the selected model explicitly declares t
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Auto mode supports approved NEXUS tool-call rounds using only tool-capable candidates", async () => {
+  const originalFetch = globalThis.fetch;
+  const forwarded = [];
+  globalThis.fetch = async (_input, init = {}) => {
+    const body = JSON.parse(init.body);
+    forwarded.push(body);
+    if (!body.messages.some(message => message.role === "tool")) {
+      return Response.json({
+        choices: [{
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [{
+              id: "auto_call_read_1",
+              type: "function",
+              function: { name: "nexus_read_screen", arguments: "{}" },
+            }],
+          },
+          finish_reason: "tool_calls",
+        }],
+      });
+    }
+    return Response.json({
+      choices: [{ message: { role: "assistant", content: "Auto agent completed after reviewing the local screen result." }, finish_reason: "stop" }],
+    });
+  };
+  try {
+    const configured = {
+      ...env,
+      NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+        id: "auto-tools-host",
+        base_url: "https://auto-tools.example/v1",
+        api_key_env: "AUTO_TOOLS_KEY",
+        models: [
+          { id: "general-only", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] },
+          { id: "auto-tools-model", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat", "tools"] },
+        ],
+      }] }),
+      AUTO_TOOLS_KEY: "auto-tools-provider-secret",
+    };
+    const tools = [{
+      type: "function",
+      function: {
+        name: "nexus_read_screen",
+        description: "Read visible UI labels locally after explicit approval.",
+        parameters: { type: "object", properties: {}, additionalProperties: false },
+      },
+    }];
+    const first = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+      model: "nexus-auto",
+      messages: [{ role: "user", content: "Read the current screen." }],
+      tools,
+      stream: false,
+    }), configured);
+    assert.equal(first.status, 200);
+    const firstData = await first.json();
+    const call = firstData.choices[0].message.tool_calls[0];
+    assert.equal(firstData.choices[0].finish_reason, "tool_calls");
+    assert.equal(firstData.headers, undefined);
+    assert.equal(firstData.nexus.selected_model, "auto-tools-model");
+    assert.equal(forwarded.length, 1);
+    assert.equal(forwarded[0].model, "auto-tools-model");
+    assert.equal(forwarded[0].tools[0].function.name, "nexus_read_screen");
+
+    const second = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+      model: "nexus-auto",
+      messages: [
+        { role: "user", content: "Read the current screen." },
+        { role: "assistant", content: null, tool_calls: [call] },
+        { role: "tool", tool_call_id: call.id, content: "Screen labels: Settings, Wi-Fi." },
+      ],
+      tools,
+      stream: false,
+    }), configured);
+    assert.equal(second.status, 200);
+    const secondData = await second.json();
+    assert.equal(secondData.choices[0].message.content, "Auto agent completed after reviewing the local screen result.");
+    assert.equal(forwarded[1].model, "auto-tools-model");
+    assert.equal(forwarded[1].messages[2].role, "tool");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
