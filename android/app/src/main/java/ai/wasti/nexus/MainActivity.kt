@@ -1550,11 +1550,14 @@ private fun NexusScreen(
                                             require(!offlineMode) { "Image understanding requires Online or Auto mode and a configured vision-capable self-hosted model." }
                                             val root = url.trim().trimEnd('/')
                                             val loopback = NexusRuntimePolicy.isLoopbackHttp(root)
+                                            val targetAgent = NexusRuntimePolicy.selectRemoteModelId(
+                                                NexusTask.VISION, remoteModels, agentId, preferGatewayAuto = autoMode
+                                            )
                                             require(key.length >= 32 && (loopback || root.startsWith("https://")) &&
-                                                remoteModels.contains(if (autoMode) "nexus-auto" else agentId)) {
-                                                "Configure and refresh a remote gateway with a vision-capable model before sending images."
+                                                targetAgent != null
+                                            ) {
+                                                "Configure and refresh a remote endpoint with a verified vision-capable model before sending images."
                                             }
-                                            val targetAgent = if (autoMode) "nexus-auto" else agentId
                                             val imageAnalysisContext = buildString {
                                             append(submittedPrompt.ifBlank { "Analyze attached image(s)." })
                                             submittedAttachments.filter { it.imageDataUrl != null && !it.textContent.isNullOrBlank() }.forEach { attachment ->
@@ -1567,7 +1570,7 @@ private fun NexusScreen(
                                             NexusPersonalMemoryStore.relevant(context, imageAnalysisContext)
                                         } else emptyList()
                                         val appAwarePrompt = NexusAppKnowledge.withPersonalMemory(baseImagePrompt, imageMemories)
-                                        val result = onSendRemote(url, key, remoteConversation, appAwarePrompt, false, targetAgent, submittedAttachments, false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                        val result = onSendRemote(url, key, remoteConversation, appAwarePrompt, false, requireNotNull(targetAgent), submittedAttachments, false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                             val displayPrompt = (submittedPrompt.ifBlank { "Analyze attached image(s)." }) +
                                                 submittedAttachments.joinToString(prefix = "\n\n[Attached: ", postfix = "]") { it.name }
                                             val updatedConversation = conversation + (displayPrompt to result)
