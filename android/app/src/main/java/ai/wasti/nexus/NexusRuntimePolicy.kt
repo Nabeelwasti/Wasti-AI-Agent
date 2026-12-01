@@ -91,7 +91,7 @@ internal object NexusRuntimePolicy {
     }
 
     fun hasCompatibleRemoteModel(modelIds: List<String>, task: NexusTask): Boolean =
-        selectRemoteModelId(task, modelIds, preferredId = "", preferGatewayAuto = false) != null
+        modelIds.any { it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it) }
 
     fun selectRemoteModelId(
         task: NexusTask,
@@ -100,7 +100,11 @@ internal object NexusRuntimePolicy {
         preferGatewayAuto: Boolean
     ): String? {
         val compatible = modelIds.filter {
-            it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it)
+            it != "nexus-auto" && it != "nexus-hybrid" &&
+                when (task) {
+                    NexusTask.VISION -> listOf("vision", "-vl", "vl-", "llava", "moondream", "minicpm-v").any(it.lowercase()::contains)
+                    else -> localServerCanHandle(task, it)
+                }
         }
         if (preferGatewayAuto && "nexus-auto" in modelIds && compatible.isNotEmpty()) return "nexus-auto"
         if (preferredId in compatible) return preferredId
@@ -122,7 +126,6 @@ internal object NexusRuntimePolicy {
                 name.contains("qwen2.5-1.5b") ||
                 name.contains("granite") ||
                 name.contains("olmo2")
-            NexusTask.VISION -> listOf("vision", "-vl", "vl-", "llava", "moondream", "minicpm-v").any(name::contains)
             else -> false
         }
     }
