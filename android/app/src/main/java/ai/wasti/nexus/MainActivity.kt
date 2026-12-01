@@ -1559,7 +1559,7 @@ private fun NexusScreen(
                                 Icon(Icons.Default.Stop, contentDescription = "Stop generation")
                             }
                         } else Button(
-                            enabled = !busy && (prompt.isNotBlank() || attachments.isNotEmpty()) && (!offlineMode || attachments.any { it.imageDataUrl != null } || localReady || termuxModels.isNotEmpty() || (autoStartTermux && termuxKey.length >= 32)),
+                            enabled = !busy && (prompt.isNotBlank() || attachments.isNotEmpty()) && (!offlineMode || attachments.any { it.imageDataUrl != null } || localReady || termuxModels.isNotEmpty() || termuxKey.length >= 32),
                             onClick = {
                                 val submittedPrompt = prompt.trim()
                                 val deviceActionDraft = NexusDeviceActionParser.parse(submittedPrompt)
@@ -1655,6 +1655,23 @@ private fun NexusScreen(
                                         val task = NexusRuntimePolicy.classify(textContextPrompt)
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
                                         val termuxLoopback = NexusRuntimePolicy.isLoopbackHttp(termuxUrl)
+                                        if (mode == NexusMode.AUTO && key.length >= 32 && url.startsWith("https://")) {
+                                            // Probe the PC/gateway before choosing it so a powered-off host
+                                            // falls back to the local model or Termux instead of stale routing.
+                                            val refreshed = try {
+                                                onFetchModels(url, key)
+                                            } catch (error: Exception) {
+                                                val message = error.message.orEmpty()
+                                                if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
+                                                emptyList()
+                                            }
+                                            remoteModels = refreshed
+                                            if (agentId !in refreshed) {
+                                                agentId = NexusRuntimePolicy.selectRemoteModelId(
+                                                    task, refreshed, "", preferGatewayAuto = true
+                                                ).orEmpty()
+                                            }
+                                        }
                                         if (termuxKey.length >= 32) {
                                             suspend fun fetchTermuxModels(): List<String>? = try {
                                                 onFetchModels(termuxUrl, termuxKey)
@@ -1675,10 +1692,16 @@ private fun NexusScreen(
                                                     context, localModelPath, localReady && loadedModelPath == localModelPath
                                                 )
                                                 val localDecision = NexusRuntimePolicy.decide(
-                                                    mode, beforeTermux, remoteConfigured = false,
+                                                    mode, beforeTermux,
+                                                    remoteConfigured = NexusRuntimePolicy.selectRemoteModelId(
+                                                        task, remoteModels, agentId, preferGatewayAuto = autoMode
+                                                    ) != null && key.length >= 32 && url.startsWith("https://"),
                                                     localServerAvailable = false, prompt = textContextPrompt
                                                 )
-                                                if (localDecision.route != NexusRoute.LOCAL) {
+                                                val remotePreferredForTask = task in setOf(NexusTask.REASONING, NexusTask.CODING) &&
+                                                    NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = autoMode) != null &&
+                                                    key.length >= 32 && url.startsWith("https://")
+                                                if (localDecision.route != NexusRoute.LOCAL && !remotePreferredForTask) {
                                                     activityStatus = "Starting your approved Termux local inference server…"
                                                     NexusTermuxBridge.startConfiguredServer(context)
                                                     for (attempt in 0 until 45) {
@@ -1701,23 +1724,6 @@ private fun NexusScreen(
                                             }
                                         } else {
                                             termuxModels = emptyList()
-                                        }
-                                        if (mode == NexusMode.AUTO && key.length >= 32 && url.startsWith("https://")) {
-                                            // Probe the PC/gateway before choosing it so a powered-off host
-                                            // falls back to the local model or Termux instead of stale routing.
-                                            val refreshed = try {
-                                                onFetchModels(url, key)
-                                            } catch (error: Exception) {
-                                                val message = error.message.orEmpty()
-                                                if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
-                                                emptyList()
-                                            }
-                                            remoteModels = refreshed
-                                            if (agentId !in refreshed) {
-                                                agentId = NexusRuntimePolicy.selectRemoteModelId(
-                                                    task, refreshed, "", preferGatewayAuto = true
-                                                ).orEmpty()
-                                            }
                                         }
                                         val selectedRemoteForTask = if (mode == NexusMode.OFFLINE) null else
                                             NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = autoMode)
@@ -1806,7 +1812,7 @@ private fun NexusScreen(
                                                 usedRemote = true
                                                 val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, termuxModels, "", preferGatewayAuto = false)
                                                     ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
-                                                onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), agentToolsEnabled && mode == NexusMode.ONLINE && !hybrid && !autoMode, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
                                             }
                                             NexusRoute.REMOTE -> {
                                                 if (localReady) onUnloadLocal()
