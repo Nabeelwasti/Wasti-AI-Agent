@@ -1764,7 +1764,7 @@ private fun NexusScreen(
                                                     localServerAvailable = false, prompt = textContextPrompt
                                                 )
                                                 if (mode != NexusMode.ONLINE &&
-                                                    localDecision.route != NexusRoute.LOCAL
+                                                    (agentToolsEnabled || localDecision.route != NexusRoute.LOCAL)
                                                 ) {
                                                     activityStatus = "Starting your approved Termux local inference server…"
                                                     NexusTermuxBridge.startConfiguredServer(context)
@@ -1842,7 +1842,7 @@ private fun NexusScreen(
                                                 )
                                             }
                                         } else policyDecision
-                                        if (fileSearchRequest && decision.route != NexusRoute.LOCAL && !allowFileContextOnline) {
+                                        if (fileSearchRequest && decision.route == NexusRoute.REMOTE && !allowFileContextOnline) {
                                             throw IllegalStateException(
                                                 "Your file contents stayed on this phone. Switch to Offline mode or explicitly enable online file-context sharing in Settings before using a remote brain."
                                             )
@@ -1866,7 +1866,9 @@ private fun NexusScreen(
                                                     loadedModelPath = ""
                                                     // AUTO may normally fall back to a remote brain, but a local file-search
                                                     // excerpt must never leave the device without the explicit sharing opt-in.
-                                                    if (!NexusFileSearch.maySendFileContextRemotely(fileSearchRequest, allowFileContextOnline)) {
+                                                    if (!localServerAvailable &&
+                                                        !NexusFileSearch.maySendFileContextRemotely(fileSearchRequest, allowFileContextOnline)
+                                                    ) {
                                                         throw localError
                                                     }
                                                     if (mode != NexusMode.AUTO) throw localError
