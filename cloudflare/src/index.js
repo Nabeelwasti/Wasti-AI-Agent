@@ -298,7 +298,9 @@ function validateMessages(body) {
 function messageText(messages) {
   return messages.map(message => typeof message.content === "string"
     ? message.content
-    : message.content.filter(part => part.type === "text").map(part => part.text).join(" ")).join(" ");
+    : Array.isArray(message.content)
+      ? message.content.filter(part => part && part.type === "text" && typeof part.text === "string").map(part => part.text).join(" ")
+      : "").join(" ");
 }
 
 function containsImages(messages) {
@@ -767,7 +769,7 @@ async function hybridBody(body, env, headers, requestSignal) {
   const started = Date.now();
   const firstPass = await Promise.all(selected.map(async id => {
     try {
-      return { ok: true, ...await invoke(env, id, messages, { ...body, signal: requestSignal }) };
+      return { ok: true, ...await invoke(env, id, messages, { ...body, tools: undefined, signal: requestSignal }) };
     } catch (error) {
       return { ok: false, id, error: error.message || "agent_failed" };
     }
