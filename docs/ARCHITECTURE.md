@@ -8,12 +8,12 @@ One repository, one app identity and one reusable brain API. Runtime components 
 
 - Kotlin/Jetpack Compose application.
 - Local inference through Arm AI Chat (`com.arm:ai-chat:0.1.0`), backed by llama.cpp, for compatible GGUF checkpoints.
-- Manual GGUF import through Android's document picker, app-private model storage, load/unload lifecycle and a conservative RAM preflight. The first one-tap catalogue entry copies the pinned Qwen2.5-0.5B-Instruct Q4_K_M file from the owner's selected Google Drive folder, verifies exact byte length and SHA-256, then installs it in app-private storage. The Drive-backed catalogue currently enables the verified Qwen starter file; remaining model families and checksum verification for manual imports remain pending. SAF transfers restart from zero after interruption.
+- Manual GGUF import plus direct, resumable HTTPS downloads from immutable Hugging Face revisions into app-private Android storage. Each download is checked against the catalogue's exact byte length and SHA-256, then validated as GGUF before atomic installation. Google Drive is an optional user-controlled archive/backup, not a prerequisite for obtaining or running a local model. The native app loads one model at a time and enforces catalogue RAM minimums plus a runtime working-set estimate.
 - Local memory snapshots are encrypted client-side with a user passphrase; optional remote snapshots contain ciphertext only.
 - Chat conversations use a separate app-private AES-256-GCM store with a non-exportable Android Keystore key and AtomicFile writes. The store is local-only (100 sessions / 5 MB), supports search, rename, delete and user-selected Markdown export; it is not silently synchronized to GitHub.
 - Assistant output uses a small safe Markdown renderer for headings, emphasis, quotes, lists and code. It does not execute HTML or automatically open model-generated links.
 - Local token streaming and Stop are supported. Remote SSE is supported only for an explicitly selected single model; Auto/Hybrid return completed results so fallback, peer review and synthesis remain truthful. Android cancellation is propagated to the Worker and upstream provider.
-- Default Auto routing is local-first: use the selected installed GGUF model whenever it is ready. Remote inference is an explicit optional fallback/online mode, never a prerequisite for chat. Local turns are not sent to remote conversation history. Offline mode never sends inference prompts to the gateway.
+- Default Auto routing is Android-first: use a compatible installed native GGUF, then the same-phone Termux llama.cpp server, then an explicitly configured hosted HTTPS inference endpoint. A PC/server is a future optional host, never a prerequisite. Remote inference is not virtual RAM; model execution occurs on the remote service. Local turns are not sent to remote conversation history. Offline mode never sends inference prompts to the gateway.
 - The client must remain usable for local chat without an API key, internet permission grant or Cloudflare availability.
 
 ### Universal brain API
@@ -95,7 +95,7 @@ The app imports only the user's selected model. A resumable in-app model downloa
 
 ## Termux integration
 
-An optional Termux CLI exists for developer testing of the same online gateway. Termux is not part of the production Android inference architecture and is not required to download, load or run local GGUF models. The native inference engine runs in the Android app process.
+Termux is the second local inference runtime on the same Android phone. It runs llama.cpp in its own app sandbox, exposes only a loopback authenticated endpoint, and can be started through an opt-in fixed command with explicit Android permission. It uses the phone's same CPU, RAM and battery; it is not additional hardware.
 
 ## Current implementation status
 
