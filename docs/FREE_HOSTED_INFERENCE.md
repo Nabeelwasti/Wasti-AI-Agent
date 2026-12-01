@@ -28,3 +28,24 @@ Use only free model IDs. Do not add credits or select paid model IDs if the goal
 - The key is an authentication credential, not a model weight and not a requirement for offline inference.
 - If the online route is unavailable, NEXUS must report the failure honestly; it must not silently use a paid model or claim that remote compute is virtual RAM.
 - Online inference executes on the provider's servers. It does not add RAM to Android or make a local model run on the phone.
+
+## Other genuinely free compute options — research snapshot
+
+These are useful experiments, not reliable always-on inference servers:
+
+| Service | Free access currently documented | Best use | Why it is not the primary Auto fallback |
+|---|---|---|---|
+| Hugging Face ZeroGPU | Free accounts get a small daily GPU quota (currently 5 minutes); unauthenticated use is lower | Short demo/inference calls through eligible Gradio Spaces | Very small quota, shared queue, Gradio-only hosting constraints |
+| Kaggle Notebooks | Free GPU sessions with account quotas; session time and availability are limited | Manually launch a larger model for a one-off task or evaluation | Notebook sessions are temporary; no dependable always-on API |
+| Google Colab | Free compute with dynamic, unpublished limits; sessions can terminate and GPU access is not guaranteed | Manual experimentation and occasional heavy jobs | No stable uptime or fixed free GPU allocation |
+| Hugging Face Inference Providers | Free accounts currently receive a small monthly credit allocation (listed as $0.10) | Small tests across supported providers | Credit is too small for dependable daily agent operation |
+| Cloudflare Workers AI | Free Workers plans currently include a daily Neurons allocation | Optional Cloudflare-hosted inference if the owner explicitly enables the AI binding | This repository intentionally keeps the Worker as a self-hosted relay and does not enable Workers AI inference |
+
+Official references:
+- Hugging Face ZeroGPU quota and hosting: https://huggingface.co/docs/hub/main/spaces-zerogpu
+- Kaggle Notebooks: https://www.kaggle.com/docs/notebooks
+- Google Colab resource limits: https://research.google.com/colaboratory/faq.html
+- Hugging Face Inference Providers pricing: https://huggingface.co/docs/inference-providers/en/pricing
+- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+
+**Recommendation:** keep local Android and Termux as the dependable offline path. Treat OpenRouter or another explicitly configured HTTPS provider as a best-effort third fallback. Use Kaggle/Colab/ZeroGPU only for user-started experiments and batch jobs; do not build an always-on autonomous agent around notebook sessions or quota-limited demo GPUs. A free GPU service is remote compute, not extra phone RAM.
