@@ -81,4 +81,4 @@ Some Android/HyperOS features can behave differently on physical hardware. A CI 
 
 ## What cannot be completed remotely
 
-No agent can honestly perform the final Redmi/HyperOS acceptance test without the physical phone, and no online model can be enabled without an inference host and its configuration. Those are real external dependencies, not missing code switches. Until these gates pass, describe 0.5.17 as a **signed release candidate**, not a fully production-certified product.
+No agent can honestly perform the final Redmi/HyperOS acceptance test without the physical phone, and no online model can be enabled without an inference host and its configuration. Those are real external dependencies, not missing code switches. Until these gates pass, describe 0.5.20 as a **signed release candidate**, not a fully production-certified product.
