@@ -39,7 +39,7 @@ Stop it when finished:
 nexus server stop
 ```
 
-Default endpoint: `http://localhost:8088/v1`. The server requires a random local pairing token stored in Termux's private state directory; use `nexus server token` to view it. This is local authentication, not a vendor AI API key. The server uses one concurrent request, a conservative context size, bounded CPU threads and CPU-only inference by default. You can tune `NEXUS_SERVER_CTX`, `NEXUS_SERVER_THREADS` and `NEXUS_GPU_LAYERS` after measuring stability. Increasing them can cause heat, memory pressure or Android process termination.
+Default endpoint: `http://localhost:8088/v1`. The server requires a random local pairing token stored in Termux's private state directory; use `nexus server token` to view it. This is local authentication, not a vendor AI API key. The server defaults to a 2048-token context, four CPU threads, one concurrent request and CPU-only inference to reduce memory pressure on phones. Increase context or threads only after device-specific RAM, heat and battery testing. You can tune `NEXUS_SERVER_CTX`, `NEXUS_SERVER_THREADS` and `NEXUS_GPU_LAYERS` after measuring stability. Increasing them can cause heat, memory pressure or Android process termination.
 
 ## Automatic fallback
 
@@ -67,11 +67,11 @@ termux-reload-settings
 ```
 
 4. In Android Settings → Apps → WASTI NEXUS → Permissions → Additional permissions, grant **Run commands in Termux environment** (`com.termux.permission.RUN_COMMAND`). The exact label may vary by Android/HyperOS version.
-5. In WASTI NEXUS → Settings → Termux Local Server, pair the local endpoint independently of your Windows PC endpoint:
+5. In WASTI NEXUS → Settings → Termux Local Server, pair the local endpoint independently of the optional hosted-inference endpoint:
    - URL: `http://localhost:8088`
    - Key: output of `nexus server token`
    - Tap **Refresh online brains** once and confirm the local model appears.
-6. Return to Auto or Offline mode, then enable **Start Termux automatically when needed** in the local model settings. You can now keep a separate Windows PC HTTPS endpoint configured at the same time: Auto uses the PC for heavy reasoning/coding when available, and uses Termux as a local fallback for supported text tasks.
+6. Return to Auto or Offline mode, then enable **Start Termux automatically when needed** in the local model settings. You can optionally configure a separate HTTPS hosted-inference endpoint. Auto uses native Android first, Termux second, and online inference only when both local routes are unsuitable.
 
 When required, NEXUS invokes only the fixed `$PREFIX/bin/nexus server start` command with no user prompt or arbitrary shell string, then polls the authenticated local model catalogue for up to 45 seconds. In Auto mode it checks the Windows PC route first for heavy reasoning/coding and does not wake Termux when the PC is already the preferred route. If the local model is already running, it connects without starting a second instance. If the permission, model, token or server is missing, the request fails with an explanation rather than silently using another provider. If Android keeps stopping the background server, exempt Termux from battery optimization in Android Settings. No "draw over other apps" permission is needed for this background RUN_COMMAND flow.
 
