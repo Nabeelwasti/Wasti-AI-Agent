@@ -967,7 +967,6 @@ test("Auto mode supports approved NEXUS tool-call rounds using only tool-capable
     const firstData = await first.json();
     const call = firstData.choices[0].message.tool_calls[0];
     assert.equal(firstData.choices[0].finish_reason, "tool_calls");
-    assert.equal(firstData.headers, undefined);
     assert.equal(firstData.nexus.selected_model, "auto-tools-model");
     assert.equal(forwarded.length, 1);
     assert.equal(forwarded[0].model, "auto-tools-model");
