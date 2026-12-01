@@ -12,6 +12,12 @@
 - Model-generated Android actions remain limited to a fixed allowlist and require an explicit user approval for each action.
 - The Worker now rejects function calling unless the selected model explicitly declares the tools capability. This prevents a text-only model from being treated as an agent-capable model.
 
+## Windows PC large-model route
+
+See [Windows inference host setup](WINDOWS_INFERENCE_HOST.md). A safe PowerShell hardware diagnostic is included at `scripts/windows/diagnose-host.ps1`. Do not choose or download a 14B/30B/70B model until actual system RAM, GPU and VRAM are known. Recommended private route: LM Studio with API-token authentication on loopback, exposed only to the phone through Tailscale Serve HTTPS. Do not use Funnel or public router port forwarding.
+
+The Android Auto router now selects a compatible actual model ID from a direct OpenAI-compatible PC endpoint when the server does not advertise the NEXUS gateway's `nexus-auto` alias. It prefers the gateway auto alias only when a real compatible provider model is also listed. Termux remains a local loopback fallback when its server is already running; NEXUS does not yet silently start Termux. Starting Termux through its RUN_COMMAND API needs a separate explicit opt-in because the permission allows an external app to execute commands in the Termux environment.
+
 ## Owner actions required before online AI is usable
 
 ### 1. Choose where inference will run
