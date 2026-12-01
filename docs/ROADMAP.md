@@ -12,6 +12,11 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Kotlin/Compose app shell and local-first routing.
 - [x] Native GGUF import, one-model lifecycle, automatic selected-model loading and visible model health.
 - [x] Task-aware local model selection and resource-aware routing.
+- [x] Separate private Windows PC HTTPS and Termux loopback endpoint settings with independent encrypted credentials.
+- [x] Auto-mode PC reachability probe, remote-first heavy reasoning/coding, and local/Termux fallback routing.
+- [x] Opt-in fixed-command Termux RUN_COMMAND auto-start with explicit permission checks and bounded server readiness polling.
+- [x] Prevent vision tasks from routing to the text-only Termux server.
+- [x] Gate Hybrid mode on the actual `nexus-hybrid` gateway alias and two distinct configured models.
 - [x] Local token streaming and Stop action.
 - [x] Remote HTTP cancellation.
 - [x] Copy/select/edit chat message controls.
