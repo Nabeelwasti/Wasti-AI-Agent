@@ -12,21 +12,20 @@
 - Model-generated Android actions remain limited to a fixed allowlist and require an explicit user approval for each action.
 - The Worker now rejects function calling unless the selected model explicitly declares the tools capability. This prevents a text-only model from being treated as an agent-capable model.
 
-## Windows PC large-model route
+## Optional remote compute route (PC is not required)
 
 See [Windows inference host setup](WINDOWS_INFERENCE_HOST.md). A safe PowerShell hardware diagnostic is included at `scripts/windows/diagnose-host.ps1`. Do not choose or download a 14B/30B/70B model until actual system RAM, GPU and VRAM are known. Recommended private route: LM Studio with API-token authentication on loopback, exposed only to the phone through Tailscale Serve HTTPS. Do not use Funnel or public router port forwarding.
 
-The Android Auto router stores the Windows PC HTTPS endpoint and Termux loopback endpoint separately. It probes the PC in Auto mode, prefers it for heavier reasoning/coding, and falls back to a compatible Termux model or the native phone model. Termux auto-start is optional and disabled by default; it invokes only the fixed `nexus server start` command through RUN_COMMAND, requires explicit Android permission and `allow-external-apps`, and is not started when the PC is already the preferred heavy-task route. See [Termux setup](../termux/README.md).
+The Android Auto router prioritizes native Android inference, then the Termux loopback runtime, then a configured HTTPS hosted inference endpoint. A PC may be configured as one optional remote host in the future, but the app does not require one. Termux auto-start is optional and disabled by default; it invokes only the fixed `nexus server start` command through RUN_COMMAND, requires explicit Android permission and `allow-external-apps`, and is not started when the PC is already the preferred heavy-task route. See [Termux setup](../termux/README.md).
 
 ## Owner actions required before online AI is usable
 
-### 1. Choose where inference will run
+### 1. Choose optional hosted inference (only after local routes)
 
 The Worker is only a secure relay. It does not contain model weights and does not run inference. Direct app-to-PC inference over Tailscale does not require the Worker or a paid model-vendor API key; the LM Studio token is only a local-server access credential. The public Worker route for future products still requires a configured provider or a separately secured tunnel.
 
-The app can keep both a private Windows PC endpoint and a local Termux endpoint configured at the same time. Choose the inference host(s) you want to keep available:
+The app's normal operation requires no PC. Native Android is first and Termux is second. A third hosted inference endpoint is optional and only used when local routes cannot safely handle the task. A PC/server can be added as a remote endpoint in the future.
 - **Phone only:** use the app's native/offline GGUF runtime. No Cloudflare provider setup or vendor API key is needed. This is the simplest private option, but the model is limited by phone RAM, thermal and battery constraints.
-- **Your own Windows computer/server:** run LM Studio as an OpenAI-compatible inference server and expose its localhost port only through Tailscale Serve HTTPS. This is the recommended large-model path; the PC must be powered on and reachable.
 - **Hosted GPU/server:** rent or use a server you control. Open-weight models may be free to download, but compute, electricity, storage, network and hosting are not automatically free.
 
 Before selecting a host, record its OS, CPU, RAM, GPU and VRAM (if any), available disk, and whether it can remain online. Choose the model only after matching those resources to the model's documented requirements.
