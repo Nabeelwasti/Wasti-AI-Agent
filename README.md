@@ -26,7 +26,7 @@ Google Drive via Android Storage Access Framework is the sole user-controlled ar
 - Native Kotlin/Jetpack Compose Android app with local GGUF model management, automatic selected-model loading, per-model health state and offline chat.
 - Chat workspace with encrypted local history (Android Keystore AES-256-GCM), conversation search/rename/delete/Markdown export, safe Markdown rendering, selectable/copyable responses, prompt editing, Stop/cancellation and streaming for local plus explicitly selected remote models. Auto/Hybrid remote responses remain non-streaming.
 - Bounded text/code, PDF (first 100 pages), DOCX/XLSX/PPTX and ODT/ODS/ODP attachments are extracted on-device. Scanned PDF pages use on-device OCR for up to 20 pages per import. Images receive local OCR and coarse visual labels, not full semantic captioning; image pixels are sent only to a configured online vision-capable self-hosted model. Legacy binary DOC/XLS/PPT and audio/video transcription are not implemented.
-- Google Drive SAF workspace with persistent folder permission, size/SHA-256 checks and atomic installation.
+- Direct resumable Hugging Face GGUF downloads to Android app storage with pinned revision, exact-size/SHA-256 checks, GGUF validation and atomic installation; Google Drive SAF is optional for archive/backup.
 - Twelve original pinned model entries preserved in `nexus-model-catalog.json`.
 - Task-aware Python orchestrator with `nexus-auto`, provider capability matching, explicit licence gates, task-specific priorities, circuit breakers and sequential fallback.
 - Android runtime policy for network, metering, RAM, heat and battery-aware routing, plus task-aware selection among installed local GGUFs.
