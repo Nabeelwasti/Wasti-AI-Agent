@@ -99,11 +99,12 @@ internal object NexusRuntimePolicy {
         preferredId: String,
         preferGatewayAuto: Boolean
     ): String? {
-        if (preferGatewayAuto && "nexus-auto" in modelIds) return "nexus-auto"
-        if (preferredId in modelIds && preferredId != "nexus-auto" && preferredId != "nexus-hybrid" &&
-            localServerCanHandle(task, preferredId)
-        ) return preferredId
-        return modelIds.firstOrNull { it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it) }
+        val compatible = modelIds.filter {
+            it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it)
+        }
+        if (preferGatewayAuto && "nexus-auto" in modelIds && compatible.isNotEmpty()) return "nexus-auto"
+        if (preferredId in compatible) return preferredId
+        return compatible.firstOrNull()
     }
 
     fun localServerCanHandle(task: NexusTask, modelId: String): Boolean {
