@@ -1617,7 +1617,9 @@ private fun NexusScreen(
                                         val task = NexusRuntimePolicy.classify(textContextPrompt)
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
                                         val loopback = NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/'))
-                                        if (loopback && autoStartTermux) {
+                                        if (loopback && autoStartTermux &&
+                                            task in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING)
+                                        ) {
                                             require(key.length >= 32) {
                                                 "Enter the Termux pairing token in Online settings before enabling automatic Termux startup."
                                             }
