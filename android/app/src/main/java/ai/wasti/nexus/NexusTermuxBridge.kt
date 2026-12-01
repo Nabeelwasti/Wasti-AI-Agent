@@ -44,7 +44,7 @@ internal object NexusTermuxBridge {
         }
         val intent = Intent(ACTION_RUN_COMMAND).apply {
             component = ComponentName(TERMUX_PACKAGE, SERVICE_CLASS)
-            putExtra(EXTRA_COMMAND_PATH, "$PREFIX/bin/nexus")
+            putExtra(EXTRA_COMMAND_PATH, "\$PREFIX/bin/nexus")
             putExtra(EXTRA_ARGUMENTS, arrayOf("server", "start"))
             putExtra(EXTRA_WORKDIR, "~")
             putExtra(EXTRA_BACKGROUND, true)
