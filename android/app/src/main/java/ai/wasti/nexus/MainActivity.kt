@@ -2231,7 +2231,7 @@ private fun NexusScreen(
                             context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
                                 .edit().putBoolean("auto_start_termux", enabled).apply()
                         },
-                        enabled = !busy && NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/'))
+                        enabled = !busy && termuxKey.length >= 32 && NexusTermuxBridge.isInstalled(context)
                     )
                 }
                 if (autoStartTermux) {
