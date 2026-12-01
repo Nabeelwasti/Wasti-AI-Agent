@@ -1699,12 +1699,8 @@ private fun NexusScreen(
                                                         ) != null && key.length >= 32 && url.startsWith("https://"),
                                                     localServerAvailable = false, prompt = textContextPrompt
                                                 )
-                                                val remotePreferredForTask = mode != NexusMode.OFFLINE &&
-                                                    task in setOf(NexusTask.REASONING, NexusTask.CODING) &&
-                                                    NexusRuntimePolicy.selectRemoteModelId(task, remoteModels, agentId, preferGatewayAuto = autoMode) != null &&
-                                                    key.length >= 32 && url.startsWith("https://")
                                                 if (mode != NexusMode.ONLINE &&
-                                                    localDecision.route != NexusRoute.LOCAL && !remotePreferredForTask
+                                                    localDecision.route != NexusRoute.LOCAL
                                                 ) {
                                                     activityStatus = "Starting your approved Termux local inference server…"
                                                     NexusTermuxBridge.startConfiguredServer(context)
@@ -2561,10 +2557,10 @@ private fun NexusScreen(
                 )
             }
             if (!offlineMode) {
-                Text("ONLINE GATEWAY", style = MaterialTheme.typography.titleMedium)
+                Text("ONLINE INFERENCE · THIRD FALLBACK", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
                     url, { url = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Private HTTPS PC / remote gateway endpoint") }, singleLine = true
+                    label = { Text("Optional HTTPS hosted inference endpoint (third fallback)") }, singleLine = true
                 )
                 OutlinedTextField(
                     key, { key = it }, Modifier.fillMaxWidth(),
