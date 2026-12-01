@@ -2096,7 +2096,7 @@ private fun NexusScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    "All twelve open-weight model files have pinned public source revisions, exact sizes and SHA-256 values. NEXUS verifies the checksum before installation. Public-source downloads and offline inference require no AI API key.",
+                    "The catalogue tracks 12 model families, but only the small Qwen starter currently has a pinned GGUF checkpoint and checksum ready for its first device test. Other models remain gated on exact revision, licence, runtime and device-fit checks. Approved public-source downloads and offline inference do not need an AI API key.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text("GOOGLE DRIVE MODEL WORKSPACE", style = MaterialTheme.typography.titleMedium)
