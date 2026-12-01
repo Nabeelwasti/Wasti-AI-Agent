@@ -86,26 +86,56 @@ server_start() {
     echo "NEXUS local server is already running (PID $(cat "$PID_FILE"))."
     exit 0
   fi
-  local model_bytes available_bytes required_bytes threads ctx port
+  local model_bytes available_bytes required_bytes threads ctx port batch ubatch
+  local ctx_bytes kv_args=() template_args=() help_text
   model_bytes="$(stat -c %s "$model")"
-  available_bytes="$(awk '/MemAvailable:/ {print $2 * 1024}' /proc/meminfo)"
-  required_bytes="$(python -c 'import sys; print(int(int(sys.argv[1])*2.5 + 1229*1024*1024))' "$model_bytes")"
+  available_bytes="$(awk '/MemAvailable:/ {print int($2 * 1024)}' /proc/meminfo)"
+  [[ "$available_bytes" =~ ^[0-9]+$ && "$model_bytes" =~ ^[0-9]+$ ]] || { echo "Could not read model or available-memory size."; exit 2; }
+
+  # Select context from current free RAM; disk, zram and cloud storage are not extra physical RAM.
+  if [[ -n "${NEXUS_SERVER_CTX:-}" ]]; then
+    ctx="$NEXUS_SERVER_CTX"
+  elif (( available_bytes >= 3 * 1024 * 1024 * 1024 )); then
+    ctx=4096
+  elif (( available_bytes >= 1500 * 1024 * 1024 )); then
+    ctx=2048
+  else
+    ctx=1024
+  fi
+  [[ "$ctx" =~ ^[0-9]+$ ]] && (( ctx >= 512 && ctx <= 8192 && ctx % 256 == 0 )) || {
+    echo "NEXUS_SERVER_CTX must be 512–8192 and divisible by 256."; exit 2;
+  }
+  # Planning guard: mmap-backed weights + runtime reserve + bounded KV-cache allowance.
+  ctx_bytes=$((ctx * 65536))
+  required_bytes="$(python -c 'import sys; print(int(int(sys.argv[1])*1.20 + 512*1024*1024 + int(sys.argv[2])))' "$model_bytes" "$ctx_bytes")"
   if (( available_bytes < required_bytes )); then
-    echo "Not enough available RAM for a conservative model working-set estimate."
+    echo "Not enough available RAM for this model at the selected context."
     echo "Available: $((available_bytes/1024/1024)) MiB; estimated required: $((required_bytes/1024/1024)) MiB."
+    echo "Close memory-heavy apps, choose a smaller quantized model, or set NEXUS_SERVER_CTX=1024."
     exit 3
   fi
+
   threads="${NEXUS_SERVER_THREADS:-4}"
   (( threads > 6 )) && threads=6
-  ctx="${NEXUS_SERVER_CTX:-2048}"
+  batch="${NEXUS_SERVER_BATCH:-128}"
+  ubatch="${NEXUS_SERVER_UBATCH:-32}"
   port="${NEXUS_SERVER_PORT:-8088}"
-  [[ "$threads" =~ ^[1-9][0-9]*$ && "$ctx" =~ ^[0-9]+$ && "$port" =~ ^[0-9]+$ ]] || { echo "Invalid server resource configuration."; exit 2; }
-  nohup llama-server -m "$model" --alias "$MODEL_ID" --host 127.0.0.1 --port "$port" --ctx-size "$ctx" --batch-size 512 --ubatch-size 128 --threads "$threads" --parallel 1 --n-gpu-layers "${NEXUS_GPU_LAYERS:-0}" --api-key "$LOCAL_API_KEY" --no-webui >"$LOG_FILE" 2>&1 &
+  [[ "$threads" =~ ^[1-9][0-9]*$ && "$batch" =~ ^[1-9][0-9]*$ && "$ubatch" =~ ^[1-9][0-9]*$ && "$port" =~ ^[0-9]+$ ]] || { echo "Invalid server resource configuration."; exit 2; }
+  (( batch > 256 )) && batch=256
+  (( ubatch > batch )) && ubatch="$batch"
+
+  # Feature-detect optional llama-server flags so older Termux builds still work.
+  help_text="$(llama-server --help 2>&1 || true)"
+  if grep -q -- "--cache-type-k" <<< "$help_text"; then kv_args+=(--cache-type-k "${NEXUS_CACHE_TYPE_K:-q8_0}"); fi
+  if grep -q -- "--cache-type-v" <<< "$help_text"; then kv_args+=(--cache-type-v "${NEXUS_CACHE_TYPE_V:-q8_0}"); fi
+  if grep -q -- "--jinja" <<< "$help_text"; then template_args+=(--jinja); fi
+
+  nohup llama-server -m "$model" --alias "$MODEL_ID" --host 127.0.0.1 --port "$port" --ctx-size "$ctx" --batch-size "$batch" --ubatch-size "$ubatch" --threads "$threads" --parallel 1 --n-gpu-layers "${NEXUS_GPU_LAYERS:-0}" --api-key "$LOCAL_API_KEY" --no-webui "${kv_args[@]}" "${template_args[@]}" >"$LOG_FILE" 2>&1 &
   echo $! > "$PID_FILE"
   echo "Started authenticated loopback-only llama.cpp server (PID $(cat "$PID_FILE"))."
   echo "Run nexus server token and enter the pairing token in the app settings."
   echo "Model: $model"
-  echo "Threads: $threads · context: $ctx · parallel requests: 1 · GPU layers: ${NEXUS_GPU_LAYERS:-0}"
+  echo "Threads: $threads · context: $ctx · batch: $batch/$ubatch · quantized KV cache when supported · parallel requests: 1 · GPU layers: ${NEXUS_GPU_LAYERS:-0}"
   echo "Waiting for model initialization…"
   for _ in $(seq 1 60); do
     if curl -fsS --max-time 2 "http://localhost:$port/health" >/dev/null 2>&1; then
