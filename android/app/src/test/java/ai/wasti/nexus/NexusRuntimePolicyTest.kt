@@ -288,4 +288,22 @@ class NexusRuntimePolicyTest {
         )
     }
 
+
+    @Test fun autoPrefersConfiguredRemoteBrainForHeavyReasoningAndCoding() {
+        val localModel = File.createTempFile("qwen3-1.7b", ".gguf")
+        try {
+            localModel.writeBytes(ByteArray(1024 * 1024))
+            val reasoning = NexusRuntimePolicy.decide(
+                NexusMode.AUTO, snapshot(path = localModel.absolutePath, internet = true),
+                remoteConfigured = true, prompt = "Research and compare several technical architectures"
+            )
+            val coding = NexusRuntimePolicy.decide(
+                NexusMode.AUTO, snapshot(path = localModel.absolutePath, internet = true),
+                remoteConfigured = true, prompt = "Debug this Kotlin program and write code"
+            )
+            assertEquals(NexusRoute.REMOTE, reasoning.route)
+            assertEquals(NexusRoute.REMOTE, coding.route)
+        } finally { localModel.delete() }
+    }
+
 }
