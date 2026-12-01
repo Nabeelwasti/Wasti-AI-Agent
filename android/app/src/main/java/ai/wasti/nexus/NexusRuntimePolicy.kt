@@ -188,12 +188,8 @@ internal object NexusRuntimePolicy {
                 else -> NexusRouteDecision(NexusRoute.BLOCKED, task, if (!online) "No validated internet connection or reachable local inference server is available." else "No self-hosted remote model is configured.")
             }
         }
-        if (task in setOf(NexusTask.REASONING, NexusTask.CODING) && online && remoteConfigured) {
-            return NexusRouteDecision(
-                NexusRoute.REMOTE, task,
-                "Auto mode: use the configured remote brain for heavier reasoning/coding and keep intensive inference off the phone."
-            )
-        }
+        // Mobile-first policy: native Android first, Termux second, network inference third.
+        // Do not privilege a PC/remote endpoint merely because a prompt looks complex.
         if (localSafe) return NexusRouteDecision(NexusRoute.LOCAL, task, "Auto mode: local inference is compatible and device RAM, thermal and battery headroom are sufficient.")
         if (termuxSafe) return NexusRouteDecision(NexusRoute.TERMUX, task, "Auto mode: native app inference is unsuitable; use the paired local Termux server.")
         if (online && remoteConfigured) {
