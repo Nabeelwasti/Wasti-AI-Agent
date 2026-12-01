@@ -276,4 +276,16 @@ class NexusRuntimePolicyTest {
         )
     }
 
+
+    @Test fun TermuxTextServerIsNotAdvertisedAsVisionCapable() {
+        assertFalse(NexusRuntimePolicy.hasCompatibleRemoteModel(listOf("Qwen2-VL-7B"), NexusTask.VISION))
+        assertEquals(
+            "Qwen2-VL-7B",
+            NexusRuntimePolicy.selectRemoteModelId(
+                NexusTask.VISION, listOf("Qwen2-VL-7B", "Qwen3-8B"),
+                preferredId = "", preferGatewayAuto = false
+            )
+        )
+    }
+
 }
