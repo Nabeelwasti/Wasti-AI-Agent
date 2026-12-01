@@ -18,12 +18,15 @@ cp termux/nexus "$PREFIX/bin/nexus"
 chmod 700 "$PREFIX/bin/nexus"
 ```
 
-Copy one verified `.gguf` model into `$HOME/models/`. Do not copy a 20B+ model onto the phone expecting it to fit. Start with the smallest quantized model that has passed your device test.
+Copy one verified `.gguf` model into `$HOME/models/` (or enable shared Downloads access with `termux-setup-storage` and place it in `$HOME/storage/downloads/`). Run `nexus models local` to inspect discovered files. If you start the server without a model path or `NEXUS_MODEL_PATH`, NEXUS automatically selects the smallest local GGUF it can find. You can still specify a particular model explicitly. Do not copy a 20B+ model onto the phone expecting it to fit. Start with the smallest quantized model that has passed your device test.
 
 ## Start the local server
 
 ```bash
+nexus models local
 nexus server start "$HOME/models/your-model.gguf"
+# Or auto-select the smallest discovered model:
+# nexus server start
 nexus server status
 nexus models
 nexus server token
