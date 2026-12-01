@@ -165,22 +165,26 @@ class NexusRuntimePolicyTest {
         val qwen = File.createTempFile("qwen2.5-0.5b", ".gguf")
         val smallest = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
         val large = File.createTempFile("qwen3-1.7b", ".gguf")
+        val smollm = File.createTempFile("smollm2-1.7b", ".gguf")
         try {
             java.io.RandomAccessFile(qwen, "rw").use { it.setLength(500L * 1024 * 1024) }
             java.io.RandomAccessFile(smallest, "rw").use { it.setLength(90L * 1024 * 1024) }
             java.io.RandomAccessFile(large, "rw").use { it.setLength(1024L * 1024 * 1024) }
+            java.io.RandomAccessFile(smollm, "rw").use { it.setLength(1024L * 1024 * 1024) }
             val selected = NexusRuntimePolicy.chooseLocalModelPath(
                 NexusTask.GENERAL,
-                listOf(large.absolutePath, smallest.absolutePath, qwen.absolutePath),
+                listOf(large.absolutePath, smollm.absolutePath, smallest.absolutePath, qwen.absolutePath),
                 3L * 1024 * 1024 * 1024,
                 large.absolutePath
             )
             assertEquals(qwen.absolutePath, selected)
             assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(large.absolutePath) > 3L * 1024 * 1024 * 1024)
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(smollm.absolutePath) > 3L * 1024 * 1024 * 1024)
         } finally {
             qwen.delete()
             smallest.delete()
             large.delete()
+            smollm.delete()
         }
     }
 
