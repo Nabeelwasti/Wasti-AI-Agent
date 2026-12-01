@@ -50,6 +50,7 @@ WASTI NEXUS self-hosted Termux companion
   nexus server stop
   nexus health
   nexus models
+  nexus models local
   nexus chat [MODEL] "prompt"
   nexus auto "prompt"
   nexus hybrid "prompt"        (remote NEXUS orchestrator only)
@@ -64,9 +65,43 @@ server_install() {
   command -v llama-server >/dev/null || { echo "llama-server was not installed by the Termux package."; exit 1; }
   echo "Installed llama.cpp: $(llama-server --version 2>&1 | head -n 1)"
 }
+list_local_models() {
+  local dir file bytes
+  local found=0
+  for dir in "$HOME/models" "$HOME/storage/downloads"; do
+    [[ -d "$dir" ]] || continue
+    while IFS= read -r -d '' file; do
+      bytes="$(stat -c %s "$file" 2>/dev/null || echo 0)"
+      printf '%12s  %s\n' "$((bytes/1024/1024)) MiB" "$file"
+      found=1
+    done < <(find "$dir" -maxdepth 3 -type f -iname '*.gguf' -print0 2>/dev/null)
+  done
+  (( found == 1 )) || echo "No GGUF models found. Place a model in ~/models or ~/storage/downloads."
+}
+
+discover_smallest_model() {
+  local dir file bytes best_bytes=0 best_file=""
+  for dir in "$HOME/models" "$HOME/storage/downloads"; do
+    [[ -d "$dir" ]] || continue
+    while IFS= read -r -d '' file; do
+      bytes="$(stat -c %s "$file" 2>/dev/null || echo 0)"
+      if [[ "$bytes" =~ ^[0-9]+$ ]] && (( bytes > 0 )) && { (( best_bytes == 0 )) || (( bytes < best_bytes )); }; then
+        best_bytes="$bytes"
+        best_file="$file"
+      fi
+    done < <(find "$dir" -maxdepth 3 -type f -iname '*.gguf' -print0 2>/dev/null)
+  done
+  printf '%s' "$best_file"
+}
+
 server_start() {
   local model="${1:-$MODEL_PATH}"
-  [[ -n "$model" && -f "$model" ]] || { echo "Provide a valid GGUF path or set NEXUS_MODEL_PATH."; exit 2; }
+  if [[ -z "$model" ]]; then
+    model="$(discover_smallest_model)"
+    [[ -n "$model" ]] || { echo "No GGUF model found. Place one in ~/models or ~/storage/downloads, or set NEXUS_MODEL_PATH."; exit 2; }
+    echo "Auto-discovered smallest local GGUF: $model"
+  fi
+  [[ -f "$model" ]] || { echo "The configured GGUF path does not exist: $model"; exit 2; }
   [[ "${model,,}" == *.gguf ]] || { echo "Only GGUF models are supported by this llama.cpp server."; exit 2; }
   if [[ -z "${NEXUS_MODEL_ID:-}" ]]; then
     MODEL_ID="$(basename "$model" .gguf | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9._-')"
@@ -208,6 +243,10 @@ case "${1:-}" in
     echo
     ;;
   models)
+    if [[ "${2:-}" == "local" ]]; then
+      list_local_models
+      exit 0
+    fi
     require_key
     if is_loopback "$BASE"; then
       curl --fail-with-body --silent --show-error -H "Authorization: Bearer $LOCAL_API_KEY" "$BASE/v1/models"
