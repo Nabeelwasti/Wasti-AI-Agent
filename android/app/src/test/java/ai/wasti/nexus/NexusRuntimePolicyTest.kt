@@ -248,23 +248,21 @@ class NexusRuntimePolicyTest {
     }
 
     @Test fun noCompatibleRemoteModelReturnsNull() {
-        assertEquals(
-            null,
+        assertTrue(
             NexusRuntimePolicy.selectRemoteModelId(
                 NexusTask.CODING, listOf("Llama-3.2-1B", "Gemma-2B"),
                 preferredId = "Gemma-2B", preferGatewayAuto = false
-            )
+            ) == null
         )
     }
 
 
     @Test fun gatewayAliasAloneDoesNotCountAsAConfiguredInferenceModel() {
-        assertEquals(
-            null,
+        assertTrue(
             NexusRuntimePolicy.selectRemoteModelId(
                 NexusTask.GENERAL, listOf("nexus-auto", "nexus-hybrid"),
                 preferredId = "", preferGatewayAuto = true
-            )
+            ) == null
         )
     }
 
