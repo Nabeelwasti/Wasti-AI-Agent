@@ -55,7 +55,7 @@ See [the owner-facing production handoff checklist](docs/PRODUCTION_HANDOFF.md) 
 ## Current release and remaining gates
 
 - Current source candidate: **0.5.20 / versionCode 25**. Previous signed release artifacts are not equivalent to this new source candidate; check [STATUS.md](docs/STATUS.md) for exact workflow evidence. See [Release signing and artifacts](docs/RELEASE.md).
-- The deployed Worker is a relay, not an inference host. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the public multi-product Worker inference route is not live. The Android app can connect directly to a self-hosted Windows PC over Tailscale after the owner configures LM Studio.
+- The deployed Worker is a relay, not an inference host. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the optional public multi-product inference route is not live. Normal Android and Termux inference do not require a PC or online provider.
 - Do not label the whole product production-certified until the provider round-trip, Redmi device regression, CodeQL alert triage, operational controls and remaining roadmap items are evidenced.
 
 ## Chat workspace details
@@ -79,7 +79,7 @@ nexus models
 nexus chat MODEL_ID "Hello in Urdu and English"
 ```
 
-Replace `MODEL_ID` with the ID printed by `nexus models`. Paste the generated local pairing token into **Settings → Termux Local Server → Termux pairing token**. The Termux endpoint is stored separately from the Windows PC HTTPS endpoint. This is local authentication, not an AI provider API key. See [termux/README.md](termux/README.md).
+Replace `MODEL_ID` with the ID printed by `nexus models`. Paste the generated local pairing token into **Settings → Termux Local Server → Termux pairing token**. The Termux endpoint is stored separately from the optional HTTPS hosted-inference endpoint. This is local authentication, not an AI provider API key. See [termux/README.md](termux/README.md).
 
 ## Important limits
 
