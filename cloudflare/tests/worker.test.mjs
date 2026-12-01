@@ -982,8 +982,9 @@ test("Auto mode supports approved NEXUS tool-call rounds using only tool-capable
       tools,
       stream: false,
     }), configured);
-    assert.equal(second.status, 200);
-    const secondData = await second.json();
+    const secondBody = await second.text();
+    assert.equal(second.status, 200, secondBody);
+    const secondData = JSON.parse(secondBody);
     assert.equal(secondData.choices[0].message.content, "Auto agent completed after reviewing the local screen result.");
     assert.equal(forwarded[1].model, "auto-tools-model");
     assert.equal(forwarded[1].messages[2].role, "tool");
