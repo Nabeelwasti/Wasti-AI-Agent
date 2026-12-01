@@ -102,7 +102,7 @@ internal object NexusRuntimePolicy {
         val compatible = modelIds.filter {
             it != "nexus-auto" && it != "nexus-hybrid" &&
                 when (task) {
-                    NexusTask.VISION -> listOf("vision", "-vl", "vl-", "llava", "moondream", "minicpm-v").any(it.lowercase()::contains)
+                    NexusTask.VISION -> listOf("vision", "-vl", "vl-", "llava", "moondream", "minicpm-v").any { marker -> it.lowercase().contains(marker) }
                     else -> localServerCanHandle(task, it)
                 }
         }
