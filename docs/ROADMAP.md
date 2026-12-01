@@ -14,6 +14,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Task-aware local model selection and resource-aware routing.
 - [x] Separate optional HTTPS remote-host and Termux loopback endpoint settings with independent encrypted credentials.
 - [x] Auto-mode local-first routing with native Android → Termux → hosted inference priority; PC/server endpoints are optional future remote hosts.
+- [x] When agent tools are enabled, route local requests to the Termux function-call runtime where available; preserve Offline mode's no-internet guarantee.
 - [x] Opt-in fixed-command Termux RUN_COMMAND auto-start with explicit permission checks and bounded server readiness polling.
 - [x] Prevent vision tasks from routing to the text-only Termux server.
 - [x] Gate Hybrid mode on the actual `nexus-hybrid` gateway alias and two distinct configured models.
@@ -37,8 +38,10 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] One-shot foreground approximate location with explicit permission, timeout/cancellation and Maps handoff; no background tracking.
 - [x] Read-only Health Connect steps/heart-rate summaries and foreground-only TYPE_STEP_COUNTER integration with explicit permissions.
 - [x] User-selected APK staging through Android PackageInstaller with install-source permission handoff and mandatory system confirmation.
-- [x] Bounded model-generated tool calls for one explicitly selected online model: sequential approval, four rounds, eight calls per turn, cancellation and tool-result feedback.
-- [ ] Formal postcondition verification for each action and tool support for local/offline, Auto and Hybrid modes.
+- [x] Bounded model-generated tool calls for explicitly selected online models, Auto fallback and Hybrid synthesis: sequential approval, four rounds, eight calls per turn, cancellation and tool-result feedback.
+- [x] Termux tool-call path with llama-server `--jinja` feature detection; tool-enabled local requests prefer Termux rather than claiming the native Arm wrapper can call tools.
+- [ ] Native Android GGUF function calling (the current Arm wrapper exposes text generation only).
+- [ ] Formal postcondition verification for each action; accepted clicks/scrolls and system handoffs must not be reported as completed business outcomes.
 - [x] Local persistent reminder manager with notification permission, inexact alarms, reboot/time-change restoration and delete/cancel.
 - [x] Deterministic, strict natural-language reminder intents (relative minutes/hours/days; today/tomorrow with AM/PM) with an explicit confirmation dialog and local persistence.
 - [x] Fixed remote agent tool executor for screen/notification access, contacts, shared files, reminders, safe accessibility actions, and user-confirmed system dialer/SMS handoffs.
@@ -70,9 +73,12 @@ A checkbox is complete only when the implementation exists and evidence is recor
 
 - [x] Preserve the original twelve pinned GGUF archive entries and their manifests.
 - [x] Extended candidate registry and explicit licence/usage review status.
-- [x] Per-model direct Android GGUF downloads from pinned Hugging Face revisions with resumable transfers, exact-size/SHA-256 verification, GGUF metadata validation and atomic install; Google Drive remains optional archive/backup.
+- [x] Per-model direct Android GGUF downloads for all twelve in-app catalogue entries from pinned Hugging Face revisions with resumable transfers, exact-size/SHA-256 verification, GGUF metadata validation and atomic install; Google Drive remains optional archive/backup.
+- [x] Termux smallest-model auto-discovery from its private model folder and shared Downloads; adaptive 1K/2K/4K context, small batch defaults, and Q8_0 KV cache when supported by the installed llama-server.
+- [ ] Configurable native Android context length, batch size and K/V cache quantization; the current Arm AI Chat JNI wrapper hard-codes an 8192-token context and does not expose these controls.
 - [ ] Exact checkpoint, immutable revision, licence evidence, checksum and runtime adapter for every additional model.
-- [ ] Per-model task quality, memory, speed, thermal and battery benchmarks.
+- [ ] Per-model task quality, memory, speed, thermal and battery benchmarks on the Redmi Note 14 Pro.
+- [ ] Device acceptance for all twelve catalogue downloads and each model tier; only the smallest entries are plausible on a 3 GB device.
 - [ ] Verified vision, speech, image-generation and fine-tuning models/runtimes before enabling those tasks.
 - [ ] Restore/interruption/retry/checksum-rejection tests for the Drive model archive on a physical device.
 
