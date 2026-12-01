@@ -1,4 +1,6 @@
-# WASTI NEXUS — Windows inference host
+# WASTI NEXUS — optional future Windows inference host
+
+> **This is an optional future guide only. WASTI NEXUS does not require a PC for development, installation, local inference or normal operation. Current Auto priority is Android native → Termux on the phone → hosted HTTPS inference.**
 
 This is the recommended way to use genuinely larger models from the Android app without trying to force them into phone RAM. The Windows PC runs inference; the Android app is the secure chat client.
 
@@ -110,10 +112,9 @@ The upstream llama.cpp Android JNI binding uses an 8192-token default context, a
 ## What Auto mode should do
 
 - Small, compatible GGUF installed and enough memory/thermal/battery headroom: use the phone.
-- Complex reasoning or coding with a configured private PC endpoint: Auto prefers the remote brain to keep sustained inference and heat off the phone.
 - Phone model does not fit, local model errors, or the phone is too hot/low on battery: use a compatible configured remote model if internet and the private endpoint are reachable.
-- Termux is configured separately at `http://localhost:8088`: Auto can use it as a local same-phone fallback when its model supports the task and device headroom is safe.
-- The Windows PC HTTPS endpoint and Termux loopback endpoint are stored separately, so both can be available at once.
+- Termux at `http://localhost:8088` is the second local runtime and is preferred before any online endpoint.
+- A PC/server endpoint is optional and used only after native Android and Termux are unsuitable.
 - Offline mode: never send prompts to the PC or internet.
 - No suitable route: stop with a clear error rather than silently switching to a paid/public service.
 
