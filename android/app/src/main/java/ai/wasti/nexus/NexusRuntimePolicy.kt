@@ -68,10 +68,28 @@ internal object NexusRuntimePolicy {
         return if (normalized.endsWith("/v1", ignoreCase = true)) normalized else "$normalized/v1"
     }
 
+    private fun catalogueMinimumRamBytes(modelPath: String): Long {
+        val name = modelPath.substringAfterLast('/').lowercase()
+        val minimumGiB = when {
+            "qwen2.5-0.5b" in name || "qwen3-0.6b" in name ||
+                "smollm2-135m" in name || "smollm2-360m" in name -> 2.5
+            "tinyllama-1.1b" in name -> 3.2
+            "qwen2.5-coder-1.5b" in name || "olmo2-1b" in name -> 4.0
+            "qwen2.5-1.5b" in name -> 4.2
+            "deepseek-r1" in name -> 4.5
+            "qwen3-1.7b" in name -> 4.8
+            "granite" in name -> 5.5
+            else -> 0.0
+        }
+        return (minimumGiB * GIB).toLong()
+    }
+
     fun estimatedLocalWorkingSet(modelPath: String): Long {
         val modelBytes = runCatching { File(modelPath).takeIf { it.isFile }?.length() ?: 0L }.getOrDefault(0L)
         if (modelBytes <= 0L) return Long.MAX_VALUE
-        return (modelBytes.toDouble() * 1.2).toLong() + LOCAL_RESERVE_BYTES
+        val estimated = (modelBytes.toDouble() * 1.2).toLong() + LOCAL_RESERVE_BYTES
+        // Enforce the published model-catalogue minimums as well as the file-size estimate.
+        return maxOf(estimated, catalogueMinimumRamBytes(modelPath))
     }
 
     fun localCanHandle(task: NexusTask, modelPath: String): Boolean {
