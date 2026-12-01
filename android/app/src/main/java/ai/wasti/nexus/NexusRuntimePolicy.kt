@@ -86,12 +86,24 @@ internal object NexusRuntimePolicy {
                 name.contains("qwen2.5-1.5b") ||
                 name.contains("granite") ||
                 name.contains("olmo2")
+            NexusTask.VISION -> listOf("vision", "-vl", "vl-", "llava", "moondream", "minicpm-v").any(name::contains)
             else -> false
         }
     }
 
     fun hasCompatibleRemoteModel(modelIds: List<String>, task: NexusTask): Boolean =
-        modelIds.any { it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it) }
+        selectRemoteModelId(task, modelIds, preferredId = "", preferGatewayAuto = false) != null
+
+    fun selectRemoteModelId(
+        task: NexusTask,
+        modelIds: List<String>,
+        preferredId: String,
+        preferGatewayAuto: Boolean
+    ): String? {
+        if (preferGatewayAuto && "nexus-auto" in modelIds) return "nexus-auto"
+        if (preferredId in modelIds && localServerCanHandle(task, preferredId)) return preferredId
+        return modelIds.firstOrNull { it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it) }
+    }
 
     fun localServerCanHandle(task: NexusTask, modelId: String): Boolean {
         val name = modelId.lowercase()
