@@ -1617,32 +1617,33 @@ private fun NexusScreen(
                                         val task = NexusRuntimePolicy.classify(textContextPrompt)
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
                                         val loopback = NexusRuntimePolicy.isLoopbackHttp(url.trim().trimEnd('/'))
-                                        if (loopback && autoStartTermux &&
-                                            !NexusRuntimePolicy.hasCompatibleRemoteModel(remoteModels, task)
-                                        ) {
+                                        if (loopback && autoStartTermux) {
                                             require(key.length >= 32) {
                                                 "Enter the Termux pairing token in Online settings before enabling automatic Termux startup."
                                             }
-                                            val beforeTermux = NexusRuntimeProbe.read(
-                                                context, localModelPath, localReady && loadedModelPath == localModelPath
-                                            )
-                                            val localDecision = NexusRuntimePolicy.decide(
-                                                mode, beforeTermux, remoteConfigured = false,
-                                                localServerAvailable = false, prompt = textContextPrompt
-                                            )
-                                            if (localDecision.route != NexusRoute.LOCAL) {
-                                                activityStatus = "Starting your approved Termux local inference server…"
-                                                suspend fun fetchTermuxModels(): List<String>? = try {
-                                                    onFetchModels(url, key)
-                                                } catch (error: Exception) {
-                                                    val message = error.message.orEmpty()
-                                                    if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
-                                                    null
-                                                }
-                                                var discovered = fetchTermuxModels()
-                                                if (discovered == null ||
-                                                    !NexusRuntimePolicy.hasCompatibleRemoteModel(discovered, task)
-                                                ) {
+                                            suspend fun fetchTermuxModels(): List<String>? = try {
+                                                onFetchModels(url, key)
+                                            } catch (error: Exception) {
+                                                val message = error.message.orEmpty()
+                                                if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
+                                                null
+                                            }
+                                            // Refresh reachability on every request so a stale model list cannot
+                                            // make a stopped Termux server look healthy.
+                                            var discovered = fetchTermuxModels()
+                                            remoteModels = discovered.orEmpty()
+                                            if (discovered == null ||
+                                                !NexusRuntimePolicy.hasCompatibleRemoteModel(discovered, task)
+                                            ) {
+                                                val beforeTermux = NexusRuntimeProbe.read(
+                                                    context, localModelPath, localReady && loadedModelPath == localModelPath
+                                                )
+                                                val localDecision = NexusRuntimePolicy.decide(
+                                                    mode, beforeTermux, remoteConfigured = false,
+                                                    localServerAvailable = false, prompt = textContextPrompt
+                                                )
+                                                if (localDecision.route != NexusRoute.LOCAL) {
+                                                    activityStatus = "Starting your approved Termux local inference server…"
                                                     NexusTermuxBridge.startConfiguredServer(context)
                                                     for (attempt in 0 until 45) {
                                                         delay(1_000)
@@ -1654,17 +1655,17 @@ private fun NexusScreen(
                                                             break
                                                         }
                                                     }
-                                                }
-                                                val readyModels = discovered?.takeIf {
-                                                    NexusRuntimePolicy.hasCompatibleRemoteModel(it, task)
-                                                } ?: throw IllegalStateException(
-                                                    "Termux did not expose a compatible model within 45 seconds. Check that the NEXUS Termux script is installed, a GGUF model is configured, and the local server log has no startup error."
-                                                )
-                                                remoteModels = readyModels
-                                                if (agentId !in readyModels) {
-                                                    agentId = NexusRuntimePolicy.selectRemoteModelId(
-                                                        task, readyModels, "", preferGatewayAuto = false
-                                                    ).orEmpty()
+                                                    val readyModels = discovered?.takeIf {
+                                                        NexusRuntimePolicy.hasCompatibleRemoteModel(it, task)
+                                                    } ?: throw IllegalStateException(
+                                                        "Termux did not expose a compatible model within 45 seconds. Check that the NEXUS Termux script is installed, a GGUF model is configured, and the local server log has no startup error."
+                                                    )
+                                                    remoteModels = readyModels
+                                                    if (agentId !in readyModels) {
+                                                        agentId = NexusRuntimePolicy.selectRemoteModelId(
+                                                            task, readyModels, "", preferGatewayAuto = false
+                                                        ).orEmpty()
+                                                    }
                                                 }
                                             }
                                         }
