@@ -2302,7 +2302,7 @@ private fun NexusScreen(
                     "The catalogue contains 12 pinned GGUF entries with checksums and licence metadata. Auto selection respects each model's minimum-RAM tier and favours the smallest compatible model; having enough storage does not mean every model should be loaded or run together. Approved public-source downloads and offline inference do not need an AI API key.",
                     style = MaterialTheme.typography.bodySmall
                 )
-                Text("GOOGLE DRIVE MODEL WORKSPACE", style = MaterialTheme.typography.titleMedium)
+                Text("OPTIONAL GOOGLE DRIVE ARCHIVE / BACKUP", style = MaterialTheme.typography.titleMedium)
                 OutlinedButton(
                     enabled = !busy,
                     onClick = { driveWorkspacePicker.launch(null) },
@@ -2345,7 +2345,7 @@ private fun NexusScreen(
                                 Text("ON THIS DEVICE: $deviceStatus", style = MaterialTheme.typography.labelSmall, color = if (onDevicePath != null && localReady && loadedModelPath == onDevicePath) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("File: ${model.fileName}", style = MaterialTheme.typography.bodySmall)
                                 if (model.downloadable) {
-                                    Text("Pinned source · ${model.sizeBytes?.div(1_000_000)} MB · device runtime test pending", style = MaterialTheme.typography.bodySmall)
+                                    Text("Pinned source · ${model.sizeBytes?.div(1_000_000)} MB · minimum free RAM ~${model.minimumAvailableRamGb} GB · device runtime test pending", style = MaterialTheme.typography.bodySmall)
                                     Button(
                                         enabled = !busy,
                                         onClick = {
