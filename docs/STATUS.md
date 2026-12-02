@@ -1,6 +1,6 @@
 # Latest verified snapshot — 2026-12-02
 
-**Current main HEAD:** `bc89823b447a53b32f6c4594cfd3c83842f9078a`. **Current Android source version:** 0.5.22 (`versionCode 27`); no Android application source has changed since its signed release candidate.
+**Current main content:** includes the optional Workers AI binding, updated CI configuration, production-status documentation and curated ECC skill integration. **Current Android source version:** 0.5.22 (`versionCode 27`); no Android application source has changed since its signed release candidate.
 
 **Latest fully green CI and CodeQL source commit:** `185f5370be9dcdf4dbbf0da81ecedf1c8c6cfc87`.
 - [CI run 46849120774](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46849120774): all jobs passed — Cloudflare Worker syntax and **38 Worker tests**, Python/orchestrator/schema validation, Android debug assembly and JVM tests, ephemeral signing validation, and live gateway policy smoke test.
