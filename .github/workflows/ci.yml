@@ -73,6 +73,8 @@ jobs:
           assert binding is not None, "NEXUS_RATE_LIMIT binding is required in customer mode"
           assert binding.get("simple") == {"limit": 60, "period": 60}, binding
           assert str(binding.get("namespace_id", "")).isdigit(), binding
+          ai = config.get("ai", {})
+          assert ai.get("binding") == "AI", ai
           PY
       - name: Audit public Hugging Face GGUF metadata (report only)
         continue-on-error: true
