@@ -78,6 +78,14 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusRoute.TERMUX, decision.route)
     }
 
+    @Test fun onlyAutoModeCanFallBackFromTermuxToAConfiguredOnlineProvider() {
+        assertTrue(NexusRuntimePolicy.mayFallbackFromTermux(NexusMode.AUTO, true, true))
+        assertFalse(NexusRuntimePolicy.mayFallbackFromTermux(NexusMode.OFFLINE, true, true))
+        assertFalse(NexusRuntimePolicy.mayFallbackFromTermux(NexusMode.ONLINE, true, true))
+        assertFalse(NexusRuntimePolicy.mayFallbackFromTermux(NexusMode.AUTO, false, true))
+        assertFalse(NexusRuntimePolicy.mayFallbackFromTermux(NexusMode.AUTO, true, false))
+    }
+
     @Test fun modalityTasksAreNotPretendedToBeSupportedByTextOnlyLocalModel() {
         val decision = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(internet = false), false, prompt = "Generate image of a red car")
         assertEquals(NexusTask.IMAGE_GENERATION, decision.task)
