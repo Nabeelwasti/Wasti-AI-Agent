@@ -121,6 +121,9 @@ internal object NexusRuntimePolicy {
     fun hasCompatibleRemoteModel(modelIds: List<String>, task: NexusTask): Boolean =
         modelIds.any { it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it) }
 
+    fun mayFallbackFromTermux(mode: NexusMode, internetValidated: Boolean, remoteConfigured: Boolean): Boolean =
+        mode == NexusMode.AUTO && internetValidated && remoteConfigured
+
     fun selectRemoteModelId(
         task: NexusTask,
         modelIds: List<String>,
