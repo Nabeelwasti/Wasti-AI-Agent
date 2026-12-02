@@ -4,6 +4,8 @@
 
 WASTI NEXUS is a personal AI workspace with native Android GGUF inference, an optional Termux llama.cpp server, a self-hosted model orchestration API and an extended model/licence registry. It does not depend on Cloudflare Workers AI or any paid model-provider API for local inference.
 
+The repository also includes a small ECC skill integration for compatible coding-agent runtimes. See [AGENTS.md](AGENTS.md) for the project agent workflow and [.agents/README.md](.agents/README.md) for the scope and attribution. These skills do not themselves provide model inference or automatically run subagents.
+
 > **Current signed Android release candidate: 0.5.22 (`versionCode 27`).** Android CI, JVM tests, Python/orchestrator checks, Cloudflare Worker tests, the deployed gateway policy smoke test, all three CodeQL language analyses and the owner-signed APK verification completed successfully. [Download the signed-release artifact from GitHub Actions run 46739103230](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46739103230). This is a signed release candidate, not a physical-device or customer-production certification: Redmi/HyperOS acceptance, CodeQL alert triage, provider configuration/live inference and operational recovery checks remain open.
 
 ## Runtime hierarchy — Android first, no PC dependency
