@@ -58,7 +58,8 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Truthful collaboration metadata and failure reporting.
 - [x] Authentication, request size limits, provider timeouts and CORS allowlist.
 - [x] Vision payload validation, capability-gated routing and bounded base64/image-size checks in Worker source.
-- [x] Propagate client cancellation to upstream provider requests.
+- [x] Propagate client cancellation to self-hosted provider streams; Workers AI streaming source now also cancels its upstream reader when the client aborts (regression test added, pending CI confirmation).
+- [ ] Verify the optional Workers AI binding and adapter against a real Cloudflare account, model availability, quotas and billing before any enablement.
 - [x] Single-model SSE stream proxy and Android incremental rendering.
 - [x] Reject private/reserved provider endpoint addresses; require HTTPS and reject credential-bearing URLs.
 - [x] Default customer-mode rate limiting and master-only personal-memory access.
