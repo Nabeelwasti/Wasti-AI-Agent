@@ -185,8 +185,8 @@ test("Workers AI can stream a single selected model but never streams NEXUS tool
         assert.equal(options.stream, true);
         return new ReadableStream({
           start(controller) {
-            controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Hosted stream"}}]}\\n\\n'));
-            controller.enqueue(encoder.encode("data: [DONE]\\n\\n"));
+            controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Hosted stream"}}]}\n\n'));
+            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
             controller.close();
           },
         });
@@ -199,7 +199,7 @@ test("Workers AI can stream a single selected model but never streams NEXUS tool
     stream: true,
   }), configured);
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type"), /text\\/event-stream/i);
+  assert.match(response.headers.get("content-type"), /text\/event-stream/i);
   assert.match(await response.text(), /Hosted stream/);
 
   const toolResponse = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
