@@ -6,7 +6,7 @@ WASTI NEXUS is a personal AI workspace with native Android GGUF inference, an op
 
 The repository also includes a small ECC skill integration for compatible coding-agent runtimes. See [AGENTS.md](AGENTS.md) for the project agent workflow and [.agents/README.md](.agents/README.md) for the scope and attribution. These skills do not themselves provide model inference or automatically run subagents.
 
-> **Current signed Android release candidate: 0.5.22 (`versionCode 27`).** Android CI, JVM tests, Python/orchestrator checks, Cloudflare Worker tests, the deployed gateway policy smoke test, all three CodeQL language analyses and the owner-signed APK verification completed successfully. [Download the signed-release artifact from GitHub Actions run 46739103230](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46739103230). This is a signed release candidate, not a physical-device or customer-production certification: Redmi/HyperOS acceptance, CodeQL alert triage, provider configuration/live inference and operational recovery checks remain open.
+> **Current Android source candidate: 0.5.23 (`versionCode 28`).** The Termux-to-online Auto fallback, OpenRouter free-model filter and release version bump are in `main`. CI ([run 46962708963](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708963)), CodeQL ([run 46962708741](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708741)) and signed APK generation ([run 46962708839](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708839)) are still running/queued. The previous signed 0.5.22 (`versionCode 27`) artifact is available from [run 46739103230](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46739103230), but it does not contain the new 0.5.23 changes. Physical-device and customer-production certification remain separate gates.
 
 ## Runtime hierarchy — Android first, no PC dependency
 
@@ -56,7 +56,7 @@ See [the owner-facing production handoff checklist](docs/PRODUCTION_HANDOFF.md) 
 
 ## Current release and remaining gates
 
-- Current source candidate: **0.5.22 / versionCode 27**. Previous signed release artifacts are not equivalent to this new source candidate; check [STATUS.md](docs/STATUS.md) for exact workflow evidence. See [Release signing and artifacts](docs/RELEASE.md).
+- Current source candidate: **0.5.23 / versionCode 28**. Previous signed release artifacts are not equivalent to this new source candidate; check [STATUS.md](docs/STATUS.md) for exact workflow evidence. See [Release signing and artifacts](docs/RELEASE.md).
 - The deployed Worker currently operates as a self-hosted-provider relay. The source includes an optional Workers AI adapter and Wrangler binding, but runtime use remains disabled by default and has not been deployed or live-tested. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the public online inference route is not live. Normal Android and Termux inference do not require a PC or online provider.
 - Do not label the whole product production-certified until the provider round-trip, Redmi device regression, CodeQL alert triage, operational controls and remaining roadmap items are evidenced.
 
