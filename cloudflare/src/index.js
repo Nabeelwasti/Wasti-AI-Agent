@@ -44,8 +44,48 @@ function modelAllowed(model, env) {
     (model.commercial_allowed === true && ["approved", "verified"].includes(licenseStatus));
 }
 
+function workersAiEnabled(env) {
+  return env.NEXUS_WORKERS_AI_ENABLED === "true" && env.AI && typeof env.AI.run === "function";
+}
+
+function workersAiProviders(env) {
+  if (!workersAiEnabled(env)) return [];
+  return [{
+    id: "cloudflare-workers-ai",
+    kind: "workers-ai",
+    models: [
+      {
+        id: "nexus-glm-4.7-flash",
+        upstream_model: "@cf/zai-org/glm-4.7-flash",
+        agent: "generalist",
+        enabled: true,
+        license: "MIT",
+        license_status: "verified",
+        commercial_allowed: true,
+        context_window: 131072,
+        capabilities: ["chat", "coding", "reasoning", "tools"],
+      },
+      {
+        id: "nexus-granite-4.0-h-micro",
+        upstream_model: "@cf/ibm-granite/granite-4.0-h-micro",
+        agent: "generalist",
+        enabled: true,
+        license: "Apache-2.0",
+        license_status: "verified",
+        commercial_allowed: true,
+        context_window: 131000,
+        capabilities: ["chat", "coding", "reasoning"],
+      },
+    ],
+  }];
+}
+
+function allProviders(env) {
+  return [...configuredProviders(env), ...workersAiProviders(env)];
+}
+
 function modelCatalog(env) {
-  return configuredProviders(env).flatMap(provider =>
+  return allProviders(env).flatMap(provider =>
     provider.models
       .filter(model => model && model.enabled === true && typeof model.id === "string" && modelAllowed(model, env))
       .map(model => ({
@@ -57,7 +97,10 @@ function modelCatalog(env) {
         license: model.license || "review-required",
         license_status: model.license_status || "unknown",
         commercial_allowed: model.commercial_allowed === true,
-        inference: "Self-hosted OpenAI-compatible endpoint; no Cloudflare AI inference",
+        ...(Number.isInteger(model.context_window) ? { context_window: model.context_window } : {}),
+        inference: provider.kind === "workers-ai"
+          ? "Cloudflare Workers AI hosted open-weight model; no separate model-provider API key"
+          : "Self-hosted OpenAI-compatible endpoint",
       }))
   );
 }
@@ -331,7 +374,7 @@ function isPublicProviderHostname(hostname) {
 }
 
 function findModel(env, modelId) {
-  for (const provider of configuredProviders(env)) {
+  for (const provider of allProviders(env)) {
     const model = provider.models.find(item =>
       item && item.id === modelId && item.enabled === true && modelAllowed(item, env)
     );
@@ -344,6 +387,37 @@ async function invoke(env, modelId, messages, options = {}) {
   if (!selected) throw new GatewayError(`Model '${modelId}' is not configured`, 404);
 
   const { provider, model } = selected;
+  if (provider.kind === "workers-ai") {
+    if (!workersAiEnabled(env)) throw new GatewayError("Cloudflare Workers AI is not enabled on this gateway", 503);
+    if (options.signal?.aborted) throw new GatewayError("Request cancelled", 499);
+    try {
+      const result = await env.AI.run(model.upstream_model, {
+        messages,
+        temperature: options.temperature ?? 0.3,
+        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), 1024)),
+        stream: false,
+        ...(Array.isArray(options.tools) ? { tools: options.tools, tool_choice: "auto" } : {}),
+      });
+      const message = result?.choices?.[0]?.message || {
+        content: typeof result?.response === "string" ? result.response : "",
+        ...(Array.isArray(result?.tool_calls) ? { tool_calls: result.tool_calls } : {}),
+      };
+      const content = typeof message.content === "string" ? message.content.trim() : "";
+      const toolCalls = message.tool_calls === undefined ? undefined : validateToolCalls(message.tool_calls);
+      if (!content && !toolCalls) throw new GatewayError("Workers AI returned neither text nor supported tool calls", 502);
+      if (toolCalls && !Array.isArray(options.tools)) throw new GatewayError("Workers AI attempted a tool call when no NEXUS tools were enabled", 502);
+      const allowedNames = new Set((options.tools || []).map(tool => tool.function.name));
+      if (toolCalls?.some(call => !allowedNames.has(call.function.name))) {
+        throw new GatewayError("Workers AI attempted to call a tool that was not offered by NEXUS", 502);
+      }
+      if (options.signal?.aborted) throw new GatewayError("Request cancelled", 499);
+      return { id: model.id, provider: provider.id, content, ...(toolCalls ? { tool_calls: toolCalls } : {}), usage: result.usage || null };
+    } catch (error) {
+      if (error instanceof GatewayError) throw error;
+      if (error?.name === "AbortError") throw new GatewayError("Request cancelled", 499);
+      throw new GatewayError("Cloudflare Workers AI request failed", 502);
+    }
+  }
   const baseUrl = String(provider.base_url || "").replace(/\/$/, "");
   const apiKeyName = provider.api_key_env;
   const apiKey = typeof apiKeyName === "string" ? env[apiKeyName] : "";
@@ -421,6 +495,34 @@ async function invokeStream(env, modelId, messages, options = {}) {
   const selected = findModel(env, modelId);
   if (!selected) throw new GatewayError(`Model '${modelId}' is not configured`, 404);
   const { provider, model } = selected;
+  if (provider.kind === "workers-ai") {
+    if (!workersAiEnabled(env)) throw new GatewayError("Cloudflare Workers AI is not enabled on this gateway", 503);
+    if (options.tools) throw new GatewayError("NEXUS tool calls require stream=false so every action can be reviewed before execution.", 400);
+    if (options.signal?.aborted) throw new GatewayError("Request cancelled", 499);
+    try {
+      const stream = await env.AI.run(model.upstream_model, {
+        messages,
+        temperature: options.temperature ?? 0.3,
+        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), 1024)),
+        stream: true,
+      });
+      if (!stream || typeof stream.getReader !== "function") throw new GatewayError("Workers AI did not return a streaming body", 502);
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache, no-transform",
+          "x-accel-buffering": "no",
+          "x-nexus-model": model.id,
+          "x-nexus-provider": provider.id,
+        },
+      });
+    } catch (error) {
+      if (error instanceof GatewayError) throw error;
+      if (error?.name === "AbortError") throw new GatewayError("Request cancelled", 499);
+      throw new GatewayError("Cloudflare Workers AI streaming request failed", 502);
+    }
+  }
   const baseUrl = String(provider.base_url || "").replace(/\/$/, "");
   const apiKeyName = provider.api_key_env;
   const apiKey = typeof apiKeyName === "string" ? env[apiKeyName] : "";
@@ -1130,8 +1232,10 @@ export default {
         service: "wasti-nexus-gateway",
         configured_models: models.length,
         model_ids: models.map(model => model.id),
-        inference_backend: "self-hosted-provider-relay-only",
-        cloudflare_ai_enabled: false,
+        inference_backend: workersAiEnabled(env)
+          ? "cloudflare-workers-ai-plus-self-hosted-provider-relay"
+          : "self-hosted-provider-relay-only",
+        cloudflare_ai_enabled: workersAiEnabled(env),
         storage_backend: "google-drive-only-client-managed",
       }, 200, headers);
     }
