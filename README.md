@@ -33,7 +33,7 @@ Google Drive via Android Storage Access Framework is the sole user-controlled ar
 - Termux `llama-cpp` server setup and CLI, bound to loopback, authenticated with a generated local pairing token, one concurrent request and conservative defaults.
 - In-app 50-entry model governance catalogue with creator, capability, licence, hosting, commercial status and source links.
 - In-app third-party notices and full Apache-2.0/MIT licence texts.
-- Optional Cloudflare Worker relay with Workers AI inference disabled, HTTPS-only self-hosted provider routing, licence/capability gates, request limits, customer-mode rate limiting, personal-memory isolation, provider-address SSRF checks, cancellable single-model SSE and validated OpenAI-compatible NEXUS function-call transport.
+- Optional Cloudflare Worker gateway with HTTPS-only self-hosted provider routing and an opt-in Workers AI adapter. Workers AI remains disabled unless the owner explicitly sets `NEXUS_WORKERS_AI_ENABLED=true`; its free daily allocation is limited and overage/plan restrictions apply, so it is not a guaranteed free or unlimited brain, licence/capability gates, request limits, customer-mode rate limiting, personal-memory isolation, provider-address SSRF checks, cancellable single-model SSE and validated OpenAI-compatible NEXUS function-call transport.
 - Optional remote single-model agent loop with a fixed allowlist of 15 Android tools, explicit per-call approval, a four-round/eight-call cap, cancellation and encrypted local action audit. It includes one-time approximate location and seven-day Health Connect summary tools, both requiring per-call approval. Offline models and Auto/Hybrid do not execute model-generated tools; arbitrary shell, password entry, direct SMS sending, direct calling, payments and permission changes are blocked.
 - Contact-based calling and SMS use Android dialer/composer handoffs. SMS inbox and call history open their system apps but are not read by NEXUS.
 - User-managed personal memory notes are AES-GCM encrypted with Android Keystore, explicitly saved/deleted by the user and retrieved by relevance. They are added to local prompts; online sharing is separately opt-in. This is retrieval memory, not autonomous model training.
@@ -55,7 +55,7 @@ See [the owner-facing production handoff checklist](docs/PRODUCTION_HANDOFF.md) 
 ## Current release and remaining gates
 
 - Current source candidate: **0.5.22 / versionCode 27**. Previous signed release artifacts are not equivalent to this new source candidate; check [STATUS.md](docs/STATUS.md) for exact workflow evidence. See [Release signing and artifacts](docs/RELEASE.md).
-- The deployed Worker is a relay, not an inference host. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the optional public multi-product inference route is not live. Normal Android and Termux inference do not require a PC or online provider.
+- The deployed Worker currently operates as a self-hosted-provider relay. The source includes an optional Workers AI adapter and Wrangler binding, but runtime use remains disabled by default and has not been deployed or live-tested. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the public online inference route is not live. Normal Android and Termux inference do not require a PC or online provider.
 - Do not label the whole product production-certified until the provider round-trip, Redmi device regression, CodeQL alert triage, operational controls and remaining roadmap items are evidenced.
 
 ## Chat workspace details
@@ -91,4 +91,4 @@ Replace `MODEL_ID` with the ID printed by `nexus models`. Paste the generated lo
 - Android sandbox and Termux:API permissions remain in force. No unrestricted shell, root bypass or silent device control is claimed.
 - Passing CI does not certify real-device inference quality, sustained thermals, battery life, Urdu quality or server uptime.
 
-See [docs/STATUS.md](docs/STATUS.md), [docs/PROVIDER_SETUP.md](docs/PROVIDER_SETUP.md), [docs/FREE_HOSTED_INFERENCE.md](docs/FREE_HOSTED_INFERENCE.md) for the optional free online fallback, [docs/ORCHESTRATION_AND_COMPUTE.md](docs/ORCHESTRATION_AND_COMPUTE.md), and [docs/SECURITY.md](docs/SECURITY.md).
+See [docs/STATUS.md](docs/STATUS.md), [docs/PROVIDER_SETUP.md](docs/PROVIDER_SETUP.md), [docs/FREE_HOSTED_INFERENCE.md](docs/FREE_HOSTED_INFERENCE.md) for quota-limited online fallback options, [docs/ORCHESTRATION_AND_COMPUTE.md](docs/ORCHESTRATION_AND_COMPUTE.md), and [docs/SECURITY.md](docs/SECURITY.md).
