@@ -78,6 +78,20 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusRoute.TERMUX, decision.route)
     }
 
+    @Test fun openRouterFreeOnlyGuardRejectsPaidModelsButLeavesOtherProvidersConfigurable() {
+        val openRouter = NexusRuntimePolicy.filterKnownProviderFreeModels(
+            "https://openrouter.ai/api/v1",
+            listOf("qwen/qwen3:free", "openai/gpt-4o", "deepseek/deepseek-r1:free")
+        )
+        assertEquals(listOf("qwen/qwen3:free", "deepseek/deepseek-r1:free"), openRouter)
+        assertEquals(
+            listOf("qwen/qwen3:free", "openai/gpt-4o"),
+            NexusRuntimePolicy.filterKnownProviderFreeModels(
+                "https://api.example/v1", listOf("qwen/qwen3:free", "openai/gpt-4o")
+            )
+        )
+    }
+
     @Test fun onlyAutoModeCanFallBackFromTermuxToAConfiguredOnlineProvider() {
         assertTrue(NexusRuntimePolicy.mayFallbackFromTermux(NexusMode.AUTO, true, true))
         assertFalse(NexusRuntimePolicy.mayFallbackFromTermux(NexusMode.OFFLINE, true, true))

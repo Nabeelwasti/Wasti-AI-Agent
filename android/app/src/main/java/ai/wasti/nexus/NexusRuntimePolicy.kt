@@ -121,6 +121,13 @@ internal object NexusRuntimePolicy {
     fun hasCompatibleRemoteModel(modelIds: List<String>, task: NexusTask): Boolean =
         modelIds.any { it != "nexus-auto" && it != "nexus-hybrid" && localServerCanHandle(task, it) }
 
+    fun filterKnownProviderFreeModels(apiRoot: String, modelIds: List<String>): List<String> {
+        val host = runCatching { java.net.URI(apiRoot.trim()).host?.lowercase() }.getOrNull()
+        return if (host == "openrouter.ai") {
+            modelIds.filter { it.equals("openrouter/free", ignoreCase = true) || it.endsWith(":free", ignoreCase = true) }
+        } else modelIds
+    }
+
     fun mayFallbackFromTermux(mode: NexusMode, internetValidated: Boolean, remoteConfigured: Boolean): Boolean =
         mode == NexusMode.AUTO && internetValidated && remoteConfigured
 

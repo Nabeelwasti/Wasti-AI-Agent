@@ -1732,16 +1732,19 @@ private fun NexusScreen(
                                                 if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
                                                 emptyList()
                                             }
-                                            remoteModels = refreshed
-                                            if (agentId !in refreshed) {
+                                            val eligibleRemoteModels = NexusRuntimePolicy.filterKnownProviderFreeModels(url, refreshed)
+                                            remoteModels = eligibleRemoteModels
+                                            if (agentId !in eligibleRemoteModels) {
                                                 agentId = NexusRuntimePolicy.selectRemoteModelId(
-                                                    task, refreshed, "", preferGatewayAuto = true
+                                                    task, eligibleRemoteModels, "", preferGatewayAuto = true
                                                 ).orEmpty()
                                             }
                                         }
                                         if (termuxKey.length >= 32) {
                                             suspend fun fetchTermuxModels(): List<String>? = try {
                                                 onFetchModels(termuxUrl, termuxKey)
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
                                             } catch (_: Exception) {
                                                 // A stale/unreachable local endpoint must not prevent Auto from
                                                 // checking native inference and then the configured online fallback.
@@ -2779,9 +2782,10 @@ private fun NexusScreen(
                             answer = try {
                                 onSave(url, key)
                                 val fetchedModels = onFetchModels(url, key)
-                                remoteModels = fetchedModels
-                                if (agentId !in fetchedModels) agentId = fetchedModels.firstOrNull().orEmpty()
-                                val fetchedBrainCount = NexusRuntimePolicy.configuredRemoteBrainCount(fetchedModels)
+                                val eligibleModels = NexusRuntimePolicy.filterKnownProviderFreeModels(url, fetchedModels)
+                                remoteModels = eligibleModels
+                                if (agentId !in eligibleModels) agentId = eligibleModels.firstOrNull().orEmpty()
+                                val fetchedBrainCount = NexusRuntimePolicy.configuredRemoteBrainCount(eligibleModels)
                                 if (!NexusRuntimePolicy.supportsHybrid(fetchedModels)) hybrid = false
                                 if (!NexusRuntimePolicy.supportsHybrid(fetchedModels)) {
                                     "Loaded $fetchedBrainCount configured online brain(s). Hybrid stays disabled until the gateway exposes nexus-hybrid and at least two distinct models are configured."

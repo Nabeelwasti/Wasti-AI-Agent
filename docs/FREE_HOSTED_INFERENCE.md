@@ -21,7 +21,7 @@ A free account and API key are required for the online route. This is an authent
 5. Refresh the model list and select a model ID ending in `:free`.
 6. Keep the app in **Auto** mode. It should prefer native Android, then Termux, and use this online endpoint only when local inference is unsuitable.
 
-**Important:** do not select paid model IDs. The current client relies on the selected provider/model configuration; it does not have a universal price oracle for every third-party endpoint. For OpenRouter, choose only `:free` model IDs and do not add credits. If the app later adds a strict free-only switch, it must enforce provider-specific model allowlists rather than trusting model names or labels.
+**Free-only protection:** the Android client now filters the OpenRouter catalogue to `:free` model IDs (and its explicit `openrouter/free` alias) before model selection, so paid OpenRouter models are not offered through that endpoint. For other providers, the client cannot independently verify pricing; only configure endpoints and model IDs that are explicitly free. Do not add OpenRouter credits.
 
 Online prompts are sent to the provider's servers. Review its data policy before sending private files, personal information or secrets. File-search content remains local unless online file-context sharing is explicitly enabled in app settings.
 
