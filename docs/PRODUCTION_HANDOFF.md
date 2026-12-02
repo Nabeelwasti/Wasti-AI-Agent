@@ -22,7 +22,7 @@ The Android Auto router prioritizes native Android inference, then the Termux lo
 
 ### 1. Choose optional hosted inference (only after local routes)
 
-The Worker is only a secure relay. It does not contain model weights and does not run inference. Direct app-to-PC inference over Tailscale does not require the Worker or a paid model-vendor API key; the LM Studio token is only a local-server access credential. The public Worker route for future products still requires a configured provider or a separately secured tunnel.
+The live Worker currently acts as a secure relay to owner-configured providers. The repository source also contains an optional Cloudflare Workers AI adapter and `[ai]` binding, but the runtime flag is off by default and that source has not been deployed or live-tested. Workers AI is hosted inference with a limited free daily allocation and metered/paid usage beyond it; it is not an unlimited free model host. Direct app-to-phone native/Termux inference does not require the Worker or a model-provider API key. The public Worker route for future products still requires a configured and tested provider.
 
 The app's normal operation requires no PC. Native Android is first and Termux is second. A third hosted inference endpoint is optional and only used when local routes cannot safely handle the task. A PC/server can be added as a remote endpoint in the future.
 - **Phone only:** use the app's native/offline GGUF runtime. No Cloudflare provider setup or vendor API key is needed. This is the simplest private option, but the model is limited by phone RAM, thermal and battery constraints.
@@ -41,7 +41,7 @@ For each provider, the configuration needs:
 - Exact model checkpoint/revision and licence evidence.
 - Confirmed capabilities: chat, and only when actually supported, vision and/or tools.
 
-In Cloudflare Worker settings, add the non-secret NEXUS_PROVIDERS_JSON variable using the schema in [Provider setup](PROVIDER_SETUP.md). Add the provider token as the Worker secret named by that provider's api_key_env. Keep the existing NEXUS_API_KEY, NEXUS_GITHUB_TOKEN, NEXUS_RATE_LIMIT, customer deployment mode and memory settings. Do not replace or remove them.
+In Cloudflare Worker settings, add the non-secret NEXUS_PROVIDERS_JSON variable using the schema in [Provider setup](PROVIDER_SETUP.md). Add the provider token as the Worker secret named by that provider's api_key_env. Keep the existing NEXUS_API_KEY, NEXUS_GITHUB_TOKEN, NEXUS_RATE_LIMIT, customer deployment mode and memory settings. Do not replace or remove them. If considering Workers AI, first review the current Cloudflare pricing and model restrictions; only enable `NEXUS_WORKERS_AI_ENABLED=true` after an explicit billing/quota decision and a tested deployment.
 
 Do not paste the provider token, master NEXUS key, GitHub token or keystore passwords into a public issue, repository file or chat. The provider endpoint and model ID are safe to share; secrets belong in Cloudflare's secret manager.
 
