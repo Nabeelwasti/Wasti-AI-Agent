@@ -211,6 +211,38 @@ test("Workers AI can stream a single selected model but never streams NEXUS tool
   assert.equal(toolResponse.status, 400);
 });
 
+test("Workers AI streaming rejects an already-aborted request before invoking inference", async () => {
+  let calls = 0;
+  const abort = new AbortController();
+  abort.abort();
+  const configured = {
+    ...env,
+    NEXUS_WORKERS_AI_ENABLED: "true",
+    AI: {
+      async run() {
+        calls += 1;
+        return new ReadableStream();
+      },
+    },
+  };
+  const request = new Request("https://nexus.example/v1/chat/completions", {
+    method: "POST",
+    signal: abort.signal,
+    headers: {
+      Authorization: "Bearer " + apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "nexus-glm-4.7-flash",
+      messages: [{ role: "user", content: "This request was cancelled." }],
+      stream: true,
+    }),
+  });
+  const response = await worker.fetch(request, configured);
+  assert.equal(response.status, 499);
+  assert.equal(calls, 0);
+});
+
 test("Workers AI streaming cancellation cancels the upstream reader", async () => {
   let cancelled = false;
   const abort = new AbortController();
