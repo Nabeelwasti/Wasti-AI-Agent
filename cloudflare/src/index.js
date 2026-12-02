@@ -507,7 +507,46 @@ async function invokeStream(env, modelId, messages, options = {}) {
         stream: true,
       });
       if (!stream || typeof stream.getReader !== "function") throw new GatewayError("Workers AI did not return a streaming body", 502);
-      return new Response(stream, {
+      const reader = stream.getReader();
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        options.signal?.removeEventListener("abort", abortStream);
+      };
+      const abortStream = () => {
+        reader.cancel().catch(() => {}).finally(cleanup);
+      };
+      if (options.signal?.aborted) {
+        await reader.cancel();
+        cleanup();
+        throw new GatewayError("Request cancelled", 499);
+      }
+      options.signal?.addEventListener("abort", abortStream, { once: true });
+      const responseBody = new ReadableStream({
+        async pull(target) {
+          try {
+            const { done, value } = await reader.read();
+            if (done) {
+              target.close();
+              cleanup();
+            } else {
+              target.enqueue(value);
+            }
+          } catch (error) {
+            cleanup();
+            target.error(error);
+          }
+        },
+        async cancel(reason) {
+          try {
+            await reader.cancel(reason);
+          } finally {
+            cleanup();
+          }
+        },
+      });
+      return new Response(responseBody, {
         status: 200,
         headers: {
           "content-type": "text/event-stream; charset=utf-8",
