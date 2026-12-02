@@ -1,56 +1,76 @@
-# Optional free hosted inference fallback
+# Optional no-cost hosted inference fallback
 
-WASTI NEXUS does not need an online provider for native Android or Termux inference. This guide is only for the third Auto fallback when both local runtimes cannot safely handle a task.
+WASTI NEXUS is an Android-first product. Native GGUF inference and the optional Termux llama.cpp server work without an online AI provider, payment account or model-provider API key. The hosted route is only the third Auto fallback, after native Android and Termux are unavailable or unsuitable.
 
-## Free option: OpenRouter free models
+## Recommended open-weight online option: OpenRouter free models
 
-OpenRouter currently lists a free plan with 25+ free models and API access. Free model variants (model IDs ending in `:free`) are rate-limited; the current published limits are 20 requests per minute and 50 requests per day. Model availability and limits can change, and free providers may be busy or unavailable. This is useful as a best-effort personal fallback, not an uptime guarantee.
+OpenRouter currently lists 25+ free models. Use only model IDs ending in `:free`: these free variants do not require buying credits. The published free-variant limits are 20 requests per minute and 50 requests per day. Limits, model availability and provider capacity can change.
 
-- Free model catalogue: https://openrouter.ai/collections/free-models/
-- Free plan and current limits: https://openrouter.ai/pricing/
-- API reference: https://openrouter.ai/docs/api-reference/overview
+- [Free model catalogue](https://openrouter.ai/collections/free-models/)
+- [Free plan and limits](https://openrouter.ai/pricing/)
+- [API reference](https://openrouter.ai/docs/api-reference/overview)
 
-## Configure in the Android app
+A free account and API key are required for the online route. This is an authentication key, not a paid subscription and not a requirement for offline inference.
 
-1. Create an OpenRouter account and an API key. This key is only for the optional online route; it is not needed for downloading, installing or running local GGUF models.
-2. In WASTI NEXUS, open Models & settings and choose Auto or Online.
+### Configure it in the Android app
+
+1. Create an OpenRouter account and generate an API key. Do not buy credits.
+2. Open WASTI NEXUS → Models & settings.
 3. Set the hosted inference endpoint to `https://openrouter.ai/api/v1`.
-4. Paste the OpenRouter key into the remote bearer-token field. The app encrypts the value with Android Keystore.
-5. Refresh online brains and choose a model whose ID ends in `:free`. For coding/reasoning, choose a free model whose published capabilities and model ID match the task; do not assume every chat model supports vision or tools.
-6. Return to Auto. The router still prefers native Android, then Termux. OpenRouter is used only when both local routes are unavailable or unsuitable.
+4. Enter the API key in the remote bearer-token field. The app stores this credential using Android Keystore encryption.
+5. Refresh the model list and select a model ID ending in `:free`.
+6. Keep the app in **Auto** mode. It should prefer native Android, then Termux, and use this online endpoint only when local inference is unsuitable.
 
-Use only free model IDs. Do not add credits or select paid model IDs if the goal is zero-cost inference. A free endpoint is still an external service: prompts sent to it leave the phone, so do not send private files, personal data or secrets unless you have reviewed the provider's data policy and explicitly chosen to share them.
+**Important:** do not select paid model IDs. The current client relies on the selected provider/model configuration; it does not have a universal price oracle for every third-party endpoint. For OpenRouter, choose only `:free` model IDs and do not add credits. If the app later adds a strict free-only switch, it must enforce provider-specific model allowlists rather than trusting model names or labels.
 
-## Important limits
+Online prompts are sent to the provider's servers. Review its data policy before sending private files, personal information or secrets. File-search content remains local unless online file-context sharing is explicitly enabled in app settings.
 
-- The free tier is not unlimited and has no guaranteed GPU allocation or SLA.
-- Model IDs, providers, rate limits and availability can change without notice.
-- The key is an authentication credential, not a model weight and not a requirement for offline inference.
-- If the online route is unavailable, NEXUS must report the failure honestly; it must not silently use a paid model or claim that remote compute is virtual RAM.
-- Online inference executes on the provider's servers. It does not add RAM to Android or make a local model run on the phone.
+## Other free services — useful, but not dependable Auto fallbacks
 
-## Other genuinely free compute options — research snapshot
-
-These are useful experiments, not reliable always-on inference servers:
-
-| Service | Free access currently documented | Best use | Why it is not the primary Auto fallback |
+| Service | What is free | Appropriate use | Why it is not the primary fallback |
 |---|---|---|---|
-| Hugging Face ZeroGPU | Free accounts get a small daily GPU quota (currently 5 minutes); unauthenticated use is lower | Short demo/inference calls through eligible Gradio Spaces | Very small quota, shared queue, Gradio-only hosting constraints |
-| Kaggle Notebooks | Free GPU sessions with account quotas; session time and availability are limited | Manually launch a larger model for a one-off task or evaluation | Notebook sessions are temporary; no dependable always-on API |
-| Google Colab | Free compute with dynamic, unpublished limits; sessions can terminate and GPU access is not guaranteed | Manual experimentation and occasional heavy jobs | No stable uptime or fixed free GPU allocation |
-| Hugging Face Inference Providers | Free accounts currently receive a small monthly credit allocation (listed as $0.10) | Small tests across supported providers | Credit is too small for dependable daily agent operation |
-| Cloudflare Workers AI | 10,000 Neurons/day free allocation on Workers Free; paid usage above that is $0.011 per 1,000 Neurons on Workers Paid, subject to model-specific restrictions | Optional Cloudflare-hosted open-weight inference; this repository includes an opt-in adapter and binding | Not unlimited or guaranteed free; the runtime flag is off by default. Check current account billing, model eligibility and quotas before enabling. |
+| Google AI Studio / Gemini API | A limited free tier for selected Gemini models; not open-weight models | Optional non-open-weight text/vision experiments if the user accepts Google's terms and data policy | Model access, rate limits and data terms vary; it is not a source of downloadable open model weights |
+| Hugging Face Spaces / ZeroGPU | Small, shared demo quotas for eligible Spaces | Manually testing a model or a short experiment | Queue-based demo hosting is not a stable OpenAI-compatible production endpoint |
+| Kaggle Notebooks | Limited free notebook and accelerator sessions, subject to account quotas | Manually running a benchmark or one-off batch task | Sessions are temporary and are not an always-on inference API |
+| Google Colab | Free compute with dynamic resource limits and no guaranteed GPU | Manual experimentation and occasional model evaluation | Runtime can disconnect or terminate; no reliable always-on endpoint |
+| Hugging Face Inference Providers | Free accounts currently have no included monthly inference credits; paid credits or a provider key may be required | Model discovery and occasional user-funded testing | Do not count it as a guaranteed free online route |
+| Cloudflare Workers AI | A limited free daily allocation on eligible plans; usage and model restrictions apply | Optional experiment only after reviewing current quotas and billing | It is not unlimited or guaranteed free, and WASTI NEXUS does not need it for mobile releases or local inference |
 
 Official references:
-- Hugging Face ZeroGPU quota and hosting: https://huggingface.co/docs/hub/main/spaces-zerogpu
-- Kaggle Notebooks: https://www.kaggle.com/docs/notebooks
-- Google Colab resource limits: https://research.google.com/colaboratory/faq.html
-- Hugging Face Inference Providers pricing: https://huggingface.co/docs/inference-providers/en/pricing
-- Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
+- [Hugging Face ZeroGPU](https://huggingface.co/docs/hub/main/spaces-zerogpu)
+- [Kaggle Notebooks](https://www.kaggle.com/docs/notebooks)
+- [Google Colab resource limits](https://research.google.com/colaboratory/faq.html)
+- [Hugging Face Inference Providers pricing](https://huggingface.co/docs/inference-providers/en/pricing)
+- [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
 
-**Recommendation:** keep local Android and Termux as the dependable offline path. Treat OpenRouter or another explicitly configured HTTPS provider as a best-effort third fallback. Use Kaggle/Colab/ZeroGPU only for user-started experiments and batch jobs; do not build an always-on autonomous agent around notebook sessions or quota-limited demo GPUs. A free GPU service is remote compute, not extra phone RAM.
+## How the free-first stack fits together
 
+| Component | Job | Required for the Android app? | AI inference? |
+|---|---|---:|---:|
+| GitHub Releases | Distribute signed APKs and source | Yes, for the chosen download channel | No |
+| Android native GGUF runtime | Private offline chat | Core | Yes, on the phone |
+| Termux + llama.cpp | Optional second local runtime and local tool-capable server | No | Yes, on the same phone |
+| Google Drive via Android Storage Access Framework | User-controlled archive for verified model files and exports | No | No |
+| OpenRouter free models | Optional online fallback | No | Yes, on provider infrastructure |
+| Python NEXUS orchestrator | Optional multi-provider routing, capability matching and sequential fallback | No | Routes requests; providers run models |
+| Cloudflare Worker | Optional authenticated relay for future apps | No | Not by itself; it forwards to configured providers |
+| Cloudflare Workers AI | Optional hosted inference experiment | No | Yes, but not a zero-cost guarantee |
 
-## Cloudflare Workers AI is optional, not a zero-cost guarantee
+GitHub is not an inference server. Google Drive is storage, not compute. Termux is local compute, not extra hardware or RAM. A Cloudflare Worker relay is not an AI model. These roles must not be confused.
 
-The Worker source contains a Workers AI adapter for selected open-weight models. It is not active unless the owner explicitly configures `NEXUS_WORKERS_AI_ENABLED=true` and deploys the Worker with the `[ai]` binding. The current live deployment remains self-hosted-relay-only. Cloudflare documents a 10,000 Neurons/day free allocation; on Workers Paid, usage above the allocation is billed at $0.011 per 1,000 Neurons, and some models require paid billing. Availability and model restrictions can change. Review [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) before enabling it. Never enable it automatically or claim unlimited free inference.
+## Rules for safe automatic fallback
+
+- **Offline mode:** native Android → Termux → stop with a clear error. Never use the internet.
+- **Auto mode:** native Android → Termux → configured online endpoint. A failed Termux start or request may continue to the online route only when a valid endpoint is configured.
+- **Online mode:** use the explicitly selected online endpoint.
+- Never silently switch to a paid model or start a paid service.
+- Match capabilities before routing: a text-only model must not be used for vision, speech, image generation or training.
+- Do not upload local files unless the user has explicitly enabled online file-context sharing.
+- If all eligible routes fail, preserve the conversation and explain the failure instead of pretending the task completed.
+
+## Cloudflare is optional
+
+The Worker can protect a reusable API endpoint for future products, but it is not required to build, install, update or run the Android app. Its live deployment currently has no configured model-provider catalogue, and the Workers AI adapter remains disabled. Do not deploy or enable Workers AI just to make the Android app work.
+
+If the owner later wants one shared endpoint for multiple apps, the Worker can relay to an approved OpenAI-compatible provider. Provider credentials belong in server-side secrets, never in the public Android APK or Git repository. This is a separate optional integration and must be tested for quotas, privacy, authentication and billing before use.
