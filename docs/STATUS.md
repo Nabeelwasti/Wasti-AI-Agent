@@ -1,24 +1,49 @@
-# Latest verified snapshot — 2026-12-02
+# Latest verified snapshot — 2026-12-03
 
-**Current main content:** includes the optional Workers AI binding, updated CI configuration, production-status documentation and curated ECC skill integration. **Current Android source version:** 0.5.22 (`versionCode 27`); no Android application source has changed since its signed release candidate.
+**Current Android source:** 0.5.23 (`versionCode 28`), source commit `f87406512ab9f7fcd9220282c3c187eda4c18f63e`. The Android app remains the primary product and is distributed through GitHub Releases. No Cloudflare deployment is required for Android build, installation, updates, native inference or Termux inference.
 
-**Latest fully green CI and CodeQL source commit:** `185f5370be9dcdf4dbbf0da81ecedf1c8c6cfc87`.
-- [CI run 46849120774](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46849120774): all jobs passed — Cloudflare Worker syntax and **38 Worker tests**, Python/orchestrator/schema validation, Android debug assembly and JVM tests, ephemeral signing validation, and live gateway policy smoke test.
-- [Security analysis run 46849120771](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46849120771): Java/Kotlin, Python and JavaScript/TypeScript CodeQL jobs completed successfully. This confirms scans ran; it does not mean alerts are absent or triaged.
+## Changes in the current source candidate
 
-**Changes after that verified CI commit:** `f30a6b992a901c0114f83ab8899df02699c008e8` adds the optional Wrangler Workers AI binding; `751ff5787b1f997cd47909d8b6a654a5f376e999` adds a CI assertion for that binding. Documentation and the curated ECC skill integration were subsequently committed to `main`. Worker streaming cancellation was also hardened in source commit `6662a409d7f3bdfa55b8909d0d0279960d28893b`; regression tests were added in commits `db2a141da93e39db809f7965bd891094de2cfb02` and `e86b51786e9f8a01b2dcef8484df3c2432555f75`. These later commits have not received a recorded CI run, so run 46849120774 must not be presented as validating them. The Wrangler TOML was independently parsed and its AI/rate-limit binding values checked, but this is not a replacement for full CI. PR [#36](https://github.com/Nabeelwasti/Wasti-AI-Agent/pull/36) adds coverage for an already-aborted Workers AI request; no GitHub check runs have appeared for that PR yet, so it remains unmerged.
+- Auto routing remains native Android → Termux → configured online provider.
+- If Termux cannot start, its model catalogue cannot be reached, or its inference request fails, Auto can continue to a configured online provider when internet is validated. Offline mode never uses the internet.
+- Cancellation is rethrown rather than swallowed during Termux model discovery.
+- The online file-context privacy gate is retained before any Termux-to-online fallback.
+- For a direct `https://openrouter.ai` endpoint, the Android client now filters the model catalogue to `:free` variants and the explicit `openrouter/free` alias. Paid OpenRouter model IDs are not offered through this route. Other provider endpoints still require the owner to verify that their selected models are genuinely free.
+- Added JVM tests for Termux fallback eligibility and OpenRouter free-model filtering.
+- Android version bumped to 0.5.23 / code 28 for the new source candidate.
+- Updated [free-first inference guide](FREE_HOSTED_INFERENCE.md) to distinguish GitHub distribution, Android/Termux compute, Drive storage, optional OpenRouter inference and the optional Cloudflare relay.
 
-**ECC integration:** the repository now contains a curated, MIT-licensed set of ECC skills for compatible OpenAI Codex-style agent runtimes: TDD, security review, coding standards and E2E testing. See [AGENTS.md](../AGENTS.md) and [.agents/README.md](../.agents/README.md). These are agent instructions/skills, not model weights or an agent runtime; they do not make ChatGPT spawn ECC subagents automatically.
+## Automated verification
 
-**Workers AI status:** the Worker source includes an opt-in adapter for selected open-weight models. Runtime use remains disabled unless `NEXUS_WORKERS_AI_ENABLED=true`; the live Worker has not been redeployed with the new binding or tested against a real account. Cloudflare currently documents 10,000 free Neurons/day; on Workers Paid, usage above that allocation is billed at $0.011 per 1,000 Neurons, and some models require paid billing. Check [current pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) and model restrictions before enabling. This is not unlimited free inference.
+- Previous fully green source baseline: [CI run 46947266214](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46947266214) and [CodeQL run 46947266138](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46947266138) on commit `e86b51786e9f8a01b2dcef8484df3c2432555f75).
+- Current source candidate CI: [run 46962708963](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708963) — pending at the time of this snapshot.
+- Current source candidate CodeQL: [run 46962708741](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708741) — pending at the time of this snapshot.
+- Current signed Android APK workflow: [run 46962708839](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708839) — pending at the time of this snapshot.
+- An earlier CI run for the intermediate fallback change was still in progress when this snapshot was recorded. Do not treat it as a completed check.
+- The previous signed APK is 0.5.22 / code 27 from [release run 46739103230](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46739103230); it is not the new 0.5.23 candidate.
 
-**Live gateway:** the latest verified deployed policy smoke test confirms the existing `wasti-nexus-gateway` is self-hosted-provider-relay-only, with Cloudflare AI disabled. No deployment was performed during this work. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so authenticated online model inference is not live.
+## Free-first runtime and service boundaries
 
-**Android signed artifact:** version 0.5.22 (`versionCode 27`) was signed and verified in [release run 46739103230](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46739103230), from Android source commit `5283ee9e2243708a1d9257ee8287e72e3aa6554c`. Later commits did not modify Android application sources. No new signed APK was generated for the latest gateway/test changes.
+- Native Android GGUF inference is the first route and requires no provider key.
+- Termux llama.cpp is an optional second local route on the same phone; its pairing token is local authentication, not a paid AI API key.
+- Google Drive is an optional archive through Android Storage Access Framework, not an inference host.
+- OpenRouter free models are an optional third route and require an account/key. Current published free-variant limits are 20 requests/minute and 50 requests/day; this is best-effort access, not an uptime guarantee.
+- GitHub stores source and distributes signed APKs; it does not run model inference.
+- Cloudflare Worker is an optional relay/control plane. The live Worker remains self-hosted-provider-relay-only, Workers AI remains disabled, and no provider catalogue is configured. No Cloudflare deployment was performed in this work.
 
-**Still blocked on owner/device evidence:** Redmi Note 14 Pro/HyperOS install and upgrade, model download/resume, one-by-one model load, native/Termux memory, heat, battery, offline operation, network switching, background survival and data recovery tests. A real authenticated text/vision provider round-trip, CodeQL alert-by-alert triage, encrypted memory recovery drill, and customer operational controls also remain open. Native Android function calling is not implemented; tool-enabled local inference currently relies on Termux where supported.
+## Still required before production certification
 
-**Release status:** automated checks are green for commit `185f537`, but later binding/config/stream-cancellation/skill/documentation commits still need CI confirmation. The live gateway remains unchanged. The product is **not yet certified production-ready**; do not advertise production certification until the open device, live-provider, security-triage and recovery gates have evidence.
+- Install and upgrade 0.5.23 on the target Android/HyperOS device without uninstalling or clearing data.
+- Test model download/resume, SHA-256/GGUF verification, one-model-at-a-time inference, RAM, thermal, battery, airplane mode, Wi-Fi/mobile switching and background survival.
+- Test Termux startup failure, inference failure and successful Auto online fallback on the phone; verify Offline mode never sends a request.
+- Configure a genuinely free provider only if desired, then test an authenticated live text request and verify quota/privacy behavior. No live provider is currently configured.
+- Review CodeQL alerts individually; successful CodeQL workflow completion does not prove all alerts are resolved.
+- Perform encrypted memory export/restore and device recovery drills.
+- Native Android GGUF function calling is still not implemented. Tool-enabled local inference uses Termux where the model/chat template supports it.
+- Define and test customer-facing quotas, monitoring, retention, incident response and backup operations before offering the gateway as a production customer service.
+
+**Release status:** 0.5.23 is a source candidate, not yet a verified signed release or device-certified production build. Do not claim full production readiness until the pending workflows and physical-device gates pass.
+
 
 ---
 
