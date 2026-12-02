@@ -6,7 +6,7 @@
 ## What is already verified
 
 - Android source builds and its JVM tests pass in GitHub Actions for the app-code commit.
-- The owner-signed 0.5.21 APK was built and its APK signature was verified by CI: [release run 46735062040](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46735062040).
+- The owner-signed 0.5.22 APK (`versionCode 27`) was built and its APK signature was verified by CI: [release run 46739103230](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46739103230). Artifact SHA-256: `ea2447d26c78bbbfed2f0f5e6851c7fb4446bdfefff7cb85ec9d986d105b44e1`.
 - The Cloudflare Worker has authentication, customer-mode rate limiting, encrypted-memory integration and a self-hosted-provider relay. Its current settings and bindings were inspected without reading secret values.
 - Worker tests cover request validation, auth, rate limiting, provider endpoint checks, image handling, cancellation, memory boundaries and the NEXUS function-call protocol.
 - Model-generated Android actions remain limited to a fixed allowlist and require an explicit user approval for each action.
@@ -55,7 +55,7 @@ After configuration, test in this order:
 
 ### 3. Test on the actual Redmi Note 14 Pro
 
-Download the signed APK from the [0.5.17 signed release workflow](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46123389034). Download the wasti-nexus-signed-release-apk artifact ZIP and extract the APK. Install it as an upgrade over the existing NEXUS installation; do not uninstall first or clear app data. The app now stores the PC bearer token and Termux pairing token separately, both encrypted with Android Keystore.
+Download the signed APK from the [0.5.22 signed release workflow](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46739103230). Download the wasti-nexus-signed-release-apk artifact ZIP and extract the APK. Install it as an upgrade over the existing NEXUS installation; do not uninstall first or clear app data. The app now stores the PC bearer token and Termux pairing token separately, both encrypted with Android Keystore.
 
 Run this checklist and report any failure with the screen recording or exact error text:
 - App opens; existing chat history and settings remain present.
@@ -80,4 +80,4 @@ Some Android/HyperOS features can behave differently on physical hardware. A CI 
 
 ## What cannot be completed remotely
 
-No agent can honestly perform the final Redmi/HyperOS acceptance test without the physical phone, and no online model can be enabled without an inference host and its configuration. Those are real external dependencies, not missing code switches. Until these gates pass, describe 0.5.20 as a **signed release candidate**, not a fully production-certified product.
+No agent can honestly perform the final Redmi/HyperOS acceptance test without the physical phone, and no online model can be enabled without an inference host and its configuration. Those are real external dependencies, not missing code switches. Until these gates pass, describe 0.5.22 as a **signed release candidate**, not a fully production-certified product.
