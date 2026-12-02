@@ -1,6 +1,6 @@
 # WASTI NEXUS — optional Cloudflare edge relay
 
-Cloudflare is **not an AI inference host, GPU provider or model archive** in the WASTI NEXUS architecture. Workers AI has been removed from the source and deployment configuration. The Android app defaults to the local Termux llama.cpp endpoint (`http://localhost:8088`) and can connect directly to an HTTPS inference server that you own.
+Cloudflare is primarily the optional gateway/relay in the WASTI NEXUS architecture. The Worker source includes an opt-in Workers AI adapter and Wrangler binding, but inference remains disabled unless `NEXUS_WORKERS_AI_ENABLED=true` is explicitly set. The live deployment remains self-hosted-provider-relay-only. Workers AI is metered: review the [current pricing and model restrictions](https://developers.cloudflare.com/workers-ai/platform/pricing/) before enabling it. The Android app defaults to native local inference and can use the optional Termux llama.cpp endpoint (`http://localhost:8088`).
 
 ## What this Worker is allowed to do
 
@@ -12,7 +12,7 @@ Cloudflare is **not an AI inference host, GPU provider or model archive** in the
 
 ## What this Worker does not do
 
-- No Cloudflare Workers AI inference or GPU calls. The `AI` binding is not used by source code.
+- Workers AI is never enabled by default. The source requires the explicit `NEXUS_WORKERS_AI_ENABLED=true` runtime flag and an `AI` binding; do not enable or deploy it without an owner-approved billing/quota review.
 - No R2, KV, D1, Durable Objects, Vectorize or other Cloudflare object/model storage.
 - No model download, model conversion, fine-tuning or training.
 - No promise of unlimited compute or zero request/CPU/memory limits.
@@ -21,7 +21,7 @@ Cloudflare Workers still has platform request, CPU, memory, concurrency and plan
 
 ## API
 
-- `GET /healthz` — public health; reports `cloudflare_ai_enabled: false` and `inference_backend: self-hosted-provider-relay-only`.
+- `GET /healthz` — public health; reports whether the opt-in Workers AI runtime flag and binding are active, and identifies the active inference backend.
 - `GET /v1/models` — authenticated list of configured, enabled and licence-approved self-hosted provider models, plus a synthetic `nexus-auto` router when at least one eligible model exists.
 - `POST /v1/chat/completions` — explicit model requests or task-aware `nexus-auto` routing (general, coding, reasoning and capability-gated vision) across configured self-hosted OpenAI-compatible providers. Image inputs are inline JPEG/PNG/WebP data URLs only, at most two per request and 1 MB each. Unsupported image/audio/training tasks are rejected.
 - `POST /v1/hybrid/chat/completions` — bounded multi-model review using at least two distinct configured self-hosted model IDs.
