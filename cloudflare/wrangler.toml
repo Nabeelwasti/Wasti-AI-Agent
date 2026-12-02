@@ -18,3 +18,8 @@ namespace_id = "672845319"
   [ratelimits.simple]
   limit = 60
   period = 60
+
+# Optional hosted inference binding. Runtime use remains disabled unless
+# NEXUS_WORKERS_AI_ENABLED=true is explicitly configured in the Worker environment.
+[ai]
+binding = "AI"
