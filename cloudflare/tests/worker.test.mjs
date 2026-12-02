@@ -73,6 +73,144 @@ test("Cloudflare AI bindings are ignored and no first-party hosted inference mod
   assert.equal(response.status, 404);
   assert.equal(calls, 0);
 });
+test("opt-in Cloudflare Workers AI exposes two licence-verified hosted models without a provider API key", async () => {
+  const calls = [];
+  const configured = {
+    ...env,
+    NEXUS_WORKERS_AI_ENABLED: "true",
+    AI: {
+      async run(model, options) {
+        calls.push({ model, options });
+        return { choices: [{ message: { role: "assistant", content: "Hosted model is working." } }], usage: { neurons: 1.25 } };
+      },
+    },
+  };
+  const health = await worker.fetch(new Request("https://nexus.example/healthz"), configured);
+  const healthData = await health.json();
+  assert.equal(healthData.cloudflare_ai_enabled, true);
+  assert.equal(healthData.configured_models, 2);
+  assert.equal(healthData.inference_backend, "cloudflare-workers-ai-plus-self-hosted-provider-relay");
+
+  const catalogue = await worker.fetch(authedRequest("/v1/models"), configured);
+  const models = (await catalogue.json()).data;
+  assert.ok(models.some(model => model.id === "nexus-glm-4.7-flash" && model.capabilities.includes("tools")));
+  assert.ok(models.some(model => model.id === "nexus-granite-4.0-h-micro" && model.license === "Apache-2.0"));
+
+  const response = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+    model: "nexus-glm-4.7-flash",
+    messages: [{ role: "user", content: "Say hello." }],
+    max_tokens: 1500,
+    stream: false,
+  }), configured);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.choices[0].message.content, "Hosted model is working.");
+  assert.equal(data.nexus.provider, "cloudflare-workers-ai");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, "@cf/zai-org/glm-4.7-flash");
+  assert.equal(calls[0].options.max_completion_tokens, 1024);
+  assert.equal(calls[0].options.stream, false);
+  assert.equal("Authorization" in calls[0].options, false);
+});
+
+test("Workers AI function calls are schema-validated and tool results continue through the same model", async () => {
+  const calls = [];
+  const configured = {
+    ...env,
+    NEXUS_WORKERS_AI_ENABLED: "true",
+    AI: {
+      async run(model, options) {
+        calls.push({ model, options });
+        if (options.messages.some(message => message.role === "tool")) {
+          return { choices: [{ message: { role: "assistant", content: "I used the approved tool result." } }] };
+        }
+        return { choices: [{
+          message: {
+            role: "assistant",
+            content: "",
+            tool_calls: [{
+              id: "cf_tool_call_1",
+              type: "function",
+              function: { name: "nexus_read_screen", arguments: "{}" },
+            }],
+          },
+        }] };
+      },
+    },
+  };
+  const tools = [{
+    type: "function",
+    function: {
+      name: "nexus_read_screen",
+      description: "Read visible screen labels after user approval.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  }];
+  const first = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+    model: "nexus-glm-4.7-flash",
+    messages: [{ role: "user", content: "Read the screen." }],
+    tools,
+    stream: false,
+  }), configured);
+  assert.equal(first.status, 200);
+  const firstData = await first.json();
+  const call = firstData.choices[0].message.tool_calls[0];
+  assert.equal(firstData.choices[0].finish_reason, "tool_calls");
+  assert.equal(call.function.name, "nexus_read_screen");
+  assert.equal(calls[0].options.tools[0].function.name, "nexus_read_screen");
+
+  const second = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+    model: "nexus-glm-4.7-flash",
+    messages: [
+      { role: "user", content: "Read the screen." },
+      { role: "assistant", content: null, tool_calls: [call] },
+      { role: "tool", tool_call_id: call.id, content: "Visible labels: Settings, Wi-Fi." },
+    ],
+    tools,
+    stream: false,
+  }), configured);
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).choices[0].message.content, "I used the approved tool result.");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].options.messages.at(-1).role, "tool");
+});
+
+test("Workers AI can stream a single selected model but never streams NEXUS tool calls", async () => {
+  const encoder = new TextEncoder();
+  const configured = {
+    ...env,
+    NEXUS_WORKERS_AI_ENABLED: "true",
+    AI: {
+      async run(_model, options) {
+        assert.equal(options.stream, true);
+        return new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Hosted stream"}}]}\\n\\n'));
+            controller.enqueue(encoder.encode("data: [DONE]\\n\\n"));
+            controller.close();
+          },
+        });
+      },
+    },
+  };
+  const response = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+    model: "nexus-glm-4.7-flash",
+    messages: [{ role: "user", content: "Stream a short reply." }],
+    stream: true,
+  }), configured);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /text\\/event-stream/i);
+  assert.match(await response.text(), /Hosted stream/);
+
+  const toolResponse = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+    model: "nexus-glm-4.7-flash",
+    messages: [{ role: "user", content: "Read the screen." }],
+    tools: [{ type: "function", function: { name: "nexus_read_screen", parameters: { type: "object", properties: {} } } }],
+    stream: true,
+  }), configured);
+  assert.equal(toolResponse.status, 400);
+});
+
 test("single-model chat streams OpenAI-compatible SSE and asks the provider to stream", async () => {
   const originalFetch = globalThis.fetch;
   const providerChunks = [
