@@ -1742,9 +1742,9 @@ private fun NexusScreen(
                                         if (termuxKey.length >= 32) {
                                             suspend fun fetchTermuxModels(): List<String>? = try {
                                                 onFetchModels(termuxUrl, termuxKey)
-                                            } catch (error: Exception) {
-                                                val message = error.message.orEmpty()
-                                                if (message.contains("HTTP 401") || message.contains("HTTP 403")) throw error
+                                            } catch (_: Exception) {
+                                                // A stale/unreachable local endpoint must not prevent Auto from
+                                                // checking native inference and then the configured online fallback.
                                                 null
                                             }
                                             // Verify the local server on every request; never trust a stale catalogue.
@@ -1770,23 +1770,32 @@ private fun NexusScreen(
                                                     (agentToolsEnabled || localDecision.route != NexusRoute.LOCAL)
                                                 ) {
                                                     activityStatus = "Starting your approved Termux local inference server…"
-                                                    NexusTermuxBridge.startConfiguredServer(context)
-                                                    for (attempt in 0 until 45) {
-                                                        delay(1_000)
-                                                        val candidate = fetchTermuxModels()
-                                                        if (candidate != null &&
-                                                            NexusRuntimePolicy.hasCompatibleRemoteModel(candidate, task)
-                                                        ) {
-                                                            discovered = candidate
-                                                            break
+                                                    val started = runCatching {
+                                                        NexusTermuxBridge.startConfiguredServer(context)
+                                                    }.isSuccess
+                                                    if (started) {
+                                                        for (attempt in 0 until 45) {
+                                                            delay(1_000)
+                                                            val candidate = fetchTermuxModels()
+                                                            if (candidate != null &&
+                                                                NexusRuntimePolicy.hasCompatibleRemoteModel(candidate, task)
+                                                            ) {
+                                                                discovered = candidate
+                                                                break
+                                                            }
                                                         }
                                                     }
                                                     val readyModels = discovered?.takeIf {
                                                         NexusRuntimePolicy.hasCompatibleRemoteModel(it, task)
-                                                    } ?: throw IllegalStateException(
-                                                        "Termux did not expose a compatible model within 45 seconds. Check the NEXUS Termux script, configured GGUF path and local server log."
-                                                    )
-                                                    termuxModels = readyModels
+                                                    }
+                                                    if (readyModels != null) {
+                                                        termuxModels = readyModels
+                                                    } else {
+                                                        // Keep going: Auto may still use a safe native model or
+                                                        // a configured online provider. Offline mode will fail closed.
+                                                        termuxModels = emptyList()
+                                                        activityStatus = "Termux is unavailable; checking the next safe route…"
+                                                    }
                                                 }
                                             }
                                         } else {
@@ -1850,6 +1859,59 @@ private fun NexusScreen(
                                                 "Your file contents stayed on this phone. Switch to Offline mode or explicitly enable online file-context sharing in Settings before using a remote brain."
                                             )
                                         }
+                                        suspend fun sendTermuxWithAutoFallback(): String {
+                                            try {
+                                                val termuxModel = NexusRuntimePolicy.selectRemoteModelId(
+                                                    task, termuxModels, "", preferGatewayAuto = false
+                                                ) ?: throw IllegalStateException(
+                                                    "The running Termux server has no model compatible with this task."
+                                                )
+                                                val response = onSendRemote(
+                                                    termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false,
+                                                    termuxModel, emptyList(), agentToolsEnabled, allowFileContextOnline,
+                                                    { draft -> requestAgentToolApproval(draft) },
+                                                    { collaborationTrace = it },
+                                                    { token -> queueStreamToken(token) }
+                                                )
+                                                usedRemote = true
+                                                return response
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (termuxError: Exception) {
+                                                if (!NexusRuntimePolicy.mayFallbackFromTermux(
+                                                        mode, snapshot.internetValidated, remoteConfigured
+                                                    )
+                                                ) throw termuxError
+                                                if (fileSearchRequest &&
+                                                    !NexusFileSearch.maySendFileContextRemotely(
+                                                        fileSearchRequest, allowFileContextOnline
+                                                    )
+                                                ) {
+                                                    throw IllegalStateException(
+                                                        "Your file contents stayed on this phone. Enable online file-context sharing before Auto can send them to an online fallback.",
+                                                        termuxError
+                                                    )
+                                                }
+                                                val fallbackModel = NexusRuntimePolicy.selectRemoteModelId(
+                                                    task, remoteModels, agentId, preferGatewayAuto = autoMode
+                                                ) ?: throw IllegalStateException(
+                                                    "Termux failed and no compatible online fallback model is available.",
+                                                    termuxError
+                                                )
+                                                activityStatus = "Termux failed; trying the configured online provider…"
+                                                onSave(url, key)
+                                                val response = onSendRemote(
+                                                    url, key, remoteConversation, appAwarePrompt, false,
+                                                    fallbackModel, emptyList(), false, allowFileContextOnline,
+                                                    { draft -> requestAgentToolApproval(draft) },
+                                                    { collaborationTrace = it },
+                                                    { token -> queueStreamToken(token) }
+                                                )
+                                                usedRemote = true
+                                                return response
+                                            }
+                                        }
+
                                         val result = when (decision.route) {
                                             NexusRoute.LOCAL -> {
                                                 try {
@@ -1876,12 +1938,7 @@ private fun NexusScreen(
                                                     }
                                                     if (mode != NexusMode.AUTO) throw localError
                                                     when {
-                                                        localServerAvailable -> {
-                                                            usedRemote = true
-                                                            val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, termuxModels, "", preferGatewayAuto = false)
-                                                                ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
-                                                            onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), agentToolsEnabled, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
-                                                        }
+                                                        localServerAvailable -> sendTermuxWithAutoFallback()
                                                         snapshot.internetValidated && remoteConfigured -> {
                                                             onSave(url, key)
                                                             usedRemote = true
@@ -1898,10 +1955,7 @@ private fun NexusScreen(
                                                 if (localReady) onUnloadLocal()
                                                 localReady = false
                                                 loadedModelPath = ""
-                                                usedRemote = true
-                                                val termuxModel = NexusRuntimePolicy.selectRemoteModelId(task, termuxModels, "", preferGatewayAuto = false)
-                                                    ?: throw IllegalStateException("The running Termux server has no model compatible with this task.")
-                                                onSendRemote(termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false, termuxModel, emptyList(), agentToolsEnabled, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                sendTermuxWithAutoFallback()
                                             }
                                             NexusRoute.REMOTE -> {
                                                 if (localReady) onUnloadLocal()
