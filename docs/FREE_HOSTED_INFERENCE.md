@@ -39,7 +39,7 @@ These are useful experiments, not reliable always-on inference servers:
 | Kaggle Notebooks | Free GPU sessions with account quotas; session time and availability are limited | Manually launch a larger model for a one-off task or evaluation | Notebook sessions are temporary; no dependable always-on API |
 | Google Colab | Free compute with dynamic, unpublished limits; sessions can terminate and GPU access is not guaranteed | Manual experimentation and occasional heavy jobs | No stable uptime or fixed free GPU allocation |
 | Hugging Face Inference Providers | Free accounts currently receive a small monthly credit allocation (listed as $0.10) | Small tests across supported providers | Credit is too small for dependable daily agent operation |
-| Cloudflare Workers AI | Free Workers plans currently include a daily Neurons allocation | Optional Cloudflare-hosted inference if the owner explicitly enables the AI binding | This repository intentionally keeps the Worker as a self-hosted relay and does not enable Workers AI inference |
+| Cloudflare Workers AI | 10,000 Neurons/day free allocation on Workers Free; paid usage above that is $0.011 per 1,000 Neurons on Workers Paid, subject to model-specific restrictions | Optional Cloudflare-hosted open-weight inference; this repository includes an opt-in adapter and binding | Not unlimited or guaranteed free; the runtime flag is off by default. Check current account billing, model eligibility and quotas before enabling. |
 
 Official references:
 - Hugging Face ZeroGPU quota and hosting: https://huggingface.co/docs/hub/main/spaces-zerogpu
@@ -49,3 +49,8 @@ Official references:
 - Cloudflare Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
 
 **Recommendation:** keep local Android and Termux as the dependable offline path. Treat OpenRouter or another explicitly configured HTTPS provider as a best-effort third fallback. Use Kaggle/Colab/ZeroGPU only for user-started experiments and batch jobs; do not build an always-on autonomous agent around notebook sessions or quota-limited demo GPUs. A free GPU service is remote compute, not extra phone RAM.
+
+
+## Cloudflare Workers AI is optional, not a zero-cost guarantee
+
+The Worker source contains a Workers AI adapter for selected open-weight models. It is not active unless the owner explicitly configures `NEXUS_WORKERS_AI_ENABLED=true` and deploys the Worker with the `[ai]` binding. The current live deployment remains self-hosted-relay-only. Cloudflare documents a 10,000 Neurons/day free allocation; on Workers Paid, usage above the allocation is billed at $0.011 per 1,000 Neurons, and some models require paid billing. Availability and model restrictions can change. Review [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) before enabling it. Never enable it automatically or claim unlimited free inference.
