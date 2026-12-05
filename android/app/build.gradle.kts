@@ -29,6 +29,7 @@ android {
 
     namespace = "ai.wasti.nexus"
     compileSdk = 36
+    // Keep versionCode strictly increasing so Android can update an installed copy in place.
     defaultConfig {
         applicationId = "ai.wasti.nexus"
         minSdk = 33
