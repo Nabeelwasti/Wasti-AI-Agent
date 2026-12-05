@@ -37,7 +37,12 @@ jobs:
         with:
           packages: "platform-tools"
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
+      - name: Checkout previous signed app source for in-place upgrade test
+        uses: actions/checkout@v7
+        with:
+          ref: f87406512ab9f7fcd922028c3c187eda4c18f63e
+          path: previous-source
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.7.0"
@@ -62,6 +67,36 @@ jobs:
           test -n "$NEXUS_RELEASE_KEY_ALIAS"
           test -n "$NEXUS_RELEASE_KEY_PASSWORD"
           gradle -p android --no-daemon assembleRelease
+      - name: Build previous signed APK for upgrade test
+        env:
+          NEXUS_RELEASE_STORE_FILE: ${{ runner.temp }}/wasti-nexus-release.jks
+          NEXUS_RELEASE_STORE_PASSWORD: ${{ secrets.NEXUS_RELEASE_KEYSTORE_PASSWORD }}
+          NEXUS_RELEASE_KEY_ALIAS: ${{ secrets.NEXUS_RELEASE_KEY_ALIAS }}
+          NEXUS_RELEASE_KEY_PASSWORD: ${{ secrets.NEXUS_RELEASE_KEY_PASSWORD }}
+        run: gradle -p previous-source/android --no-daemon assembleRelease
+      - name: Verify in-place update and launch on Android emulator
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          OLD_APK=previous-source/android/app/build/outputs/apk/release/app-release.apk
+          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n nexus-install-test -k "system-images;android-36;google_apis;x86_64" --device "pixel_2"
+          "$ANDROID_HOME/emulator/emulator" -avd nexus-install-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 2 > "$RUNNER_TEMP/nexus-emulator.log" 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 60); do
+            booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')
+            if [ "$booted" = "1" ]; then break; fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1" || { cat "$RUNNER_TEMP/nexus-emulator.log"; exit 1; }
+          test -s "$OLD_APK"
+          test -s "$APK"
+          adb install "$OLD_APK"
+          adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=28"
+          adb install -r "$APK"
+          adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=29"
+          adb shell pm path ai.wasti.nexus
+          adb shell am start -W -n ai.wasti.nexus/.MainActivity
+          sleep 3
+          adb shell pidof ai.wasti.nexus
       - name: Verify APK signature
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
@@ -84,6 +119,7 @@ jobs:
             echo "Version: 0.5.24 (versionCode 29)"
             echo "Minimum Android API: 33 (Android 13)"
             echo "Target Android API: 36"
+            echo "Emulator install, in-place upgrade and launch: PASS"
             grep -E "^(native-code|sdkVersion|targetSdkVersion):" "$BADGING"
             echo "APK SHA-256: $(cut -d ' ' -f 1 "$APK.sha256")"
           } > android/app/build/outputs/apk/release/release-verification.txt
