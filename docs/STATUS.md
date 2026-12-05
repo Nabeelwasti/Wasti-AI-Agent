@@ -1,26 +1,29 @@
-# Latest verified snapshot — 2026-12-03
+# Latest verified snapshot — 2026-12-06
 
-**Current Android source:** 0.5.23 (`versionCode 28`), source commit `f87406512ab9f7fcd9220282c3c187eda4c18f63e`. The Android app remains the primary product and is distributed through GitHub Releases. No Cloudflare deployment is required for Android build, installation, updates, native inference or Termux inference.
+**Current Android source candidate:** 0.5.24 (`versionCode 29`), app-code commit `3e59c00b83b4a4472eee4cad05a5452745c4bc54`. Latest repository commit also includes release-workflow QA checks. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
 
-## Changes in the current source candidate
+## Installability audit and corrective changes
 
-- Auto routing remains native Android → Termux → configured online provider.
-- If Termux cannot start, its model catalogue cannot be reached, or its inference request fails, Auto can continue to a configured online provider when internet is validated. Offline mode never uses the internet.
-- Cancellation is rethrown rather than swallowed during Termux model discovery.
-- The online file-context privacy gate is retained before any Termux-to-online fallback.
-- For a direct `https://openrouter.ai` endpoint, the Android client now filters the model catalogue to `:free` variants and the explicit `openrouter/free` alias. Paid OpenRouter model IDs are not offered through this route. Other provider endpoints still require the owner to verify that their selected models are genuinely free.
-- Added JVM tests for Termux fallback eligibility and OpenRouter free-model filtering.
-- Android version bumped to 0.5.23 / code 28 for the new source candidate.
-- Updated [free-first inference guide](FREE_HOSTED_INFERENCE.md) to distinguish GitHub distribution, Android/Termux compute, Drive storage, optional OpenRouter inference and the optional Cloudflare relay.
+- Confirmed application ID: `ai.wasti.nexus`; minimum Android API: 33 (Android 13); target API: 36.
+- The previous 0.5.23 signed APK passed APK Signature Scheme v2 verification. Its signing certificate SHA-256 was `10a4e2d8278c946c8af3584b01045c8d6405430a9598f873a17a1201544e8636`, matching the previously signed 0.5.22 artifact.
+- The previous APK contained ARM64 native libraries and was a single APK, not an Android App Bundle or a set of split APKs.
+- Removed the deprecated `android:extractNativeLibs` manifest attribute. Native library packaging remains explicitly controlled by Gradle's `jniLibs.useLegacyPackaging = true`.
+- Bumped the app to 0.5.24 / code 29 so Android receives a newer update candidate.
+- Strengthened the signed-release workflow to check package ID, version, minimum/target SDK, ARM64 ABI presence, ZIP alignment, signature and SHA-256. The workflow also places a human-readable verification report beside the APK.
+- These source and CI checks cannot identify an error produced only by the phone's Package Installer. Physical install/upgrade acceptance remains open; do not uninstall the existing app or clear its data to work around this.
 
-## Automated verification
+## Automated verification evidence
 
-- Previous fully green source baseline: [CI run 46947266214](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46947266214) and [CodeQL run 46947266138](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46947266138) on commit `e86b51786e9f8a01b2dcef8484df3c2432555f75).
-- Current source candidate CI: [run 46962708963](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708963) — pending at the time of this snapshot.
-- Current source candidate CodeQL: [run 46962708741](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708741) — pending at the time of this snapshot.
-- Current signed Android APK workflow: [run 46962708839](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708839) — pending at the time of this snapshot.
-- An earlier CI run for the intermediate fallback change was still in progress when this snapshot was recorded. Do not treat it as a completed check.
-- The previous signed APK is 0.5.22 / code 27 from [release run 46739103230](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46739103230); it is not the new 0.5.23 candidate.
+- Previous source candidate CI: [run 46962708963](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708963) — successful.
+- Previous source candidate CodeQL: [run 46962708741](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708741) — all three language jobs successful; this does not mean every alert has been triaged.
+- Previous signed Android APK: [run 46962708839](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708839) — successful; artifact ID `15647864919`.
+- Current 0.5.24 source and strengthened release checks are a new candidate. Wait for the exact-current-commit CI, CodeQL and signed-release workflow results before treating the artifact as verified.
+- The repository has no published GitHub Release. Signed APKs are distributed as workflow artifacts; the artifact ZIP must be extracted to obtain the APK.
+- The repository's `main` branch is not protected. This is recorded as a governance risk, not silently changed, to preserve the established direct-to-main workflow.
+
+## Release decision
+
+**0.5.24 is a candidate, not yet device-certified.** Automated build, test, APK metadata, alignment and signing checks must pass on the exact candidate commit. Then the owner must install it over the existing app and verify that chat history and settings remain intact. No production-readiness claim is made until the target Redmi/HyperOS device passes the regression checklist and the remaining provider, recovery and security gates are evidenced.
 
 ## Free-first runtime and service boundaries
 
