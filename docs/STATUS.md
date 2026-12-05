@@ -1,6 +1,6 @@
 # Latest verified snapshot — 2026-12-06
 
-**Current Android source candidate:** 0.5.24 (`versionCode 29`), app-code commit `decbcabd2451d3e3498386e91b0dc511e51b313e`. Latest repository commit also includes release-workflow QA checks. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
+**Current Android source candidate:** 0.5.24 (`versionCode 29`), app-code commit `551836643e2a605c3163f4fd3aefbbf2d501bbef`. Latest repository commit also includes release-workflow QA checks. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
 
 ## Installability audit and corrective changes
 
@@ -9,7 +9,7 @@
 - The previous APK contained ARM64 native libraries and was a single APK, not an Android App Bundle or a set of split APKs.
 - Removed the deprecated `android:extractNativeLibs` manifest attribute. Native library packaging remains explicitly controlled by Gradle's `jniLibs.useLegacyPackaging = true`.
 - Bumped the app to 0.5.24 / code 29 so Android receives a newer update candidate.
-- Strengthened the signed-release workflow to check package ID, version, minimum/target SDK, ARM64 ABI presence, ZIP alignment, signature and SHA-256. The workflow also places a human-readable verification report beside the APK.
+- Strengthened the signed-release workflow to check package ID, version, minimum/target SDK, ARM64 ABI presence, ZIP alignment, signature and SHA-256. The workflow first installs the previous signed 0.5.23 build in an Android 36 emulator, upgrades it in place to 0.5.24, and launches the app; it also places a human-readable verification report beside the APK.
 - These source and CI checks cannot identify an error produced only by the phone's Package Installer. Physical install/upgrade acceptance remains open; do not uninstall the existing app or clear its data to work around this.
 
 ## Automated verification evidence
