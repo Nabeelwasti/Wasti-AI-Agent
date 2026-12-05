@@ -1,6 +1,6 @@
 # Latest verified snapshot — 2026-12-06
 
-**Current Android source candidate:** 0.5.24 (`versionCode 29`), app-code commit `3e59c00b83b4a4472eee4cad05a5452745c4bc54`. Latest repository commit also includes release-workflow QA checks. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
+**Current Android source candidate:** 0.5.24 (`versionCode 29`), app-code commit `decbcabd2451d3e3498386e91b0dc511e51b313e`. Latest repository commit also includes release-workflow QA checks. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
 
 ## Installability audit and corrective changes
 
