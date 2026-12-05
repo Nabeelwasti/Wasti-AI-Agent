@@ -67,10 +67,33 @@ jobs:
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+      - name: Validate APK install metadata, alignment and device ABI
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          BADGING="$RUNNER_TEMP/wasti-nexus-apk-badging.txt"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" > "$BADGING"
+          grep -F "package: name='ai.wasti.nexus' versionCode='29' versionName='0.5.24'" "$BADGING"
+          grep -F "sdkVersion:'33'" "$BADGING"
+          grep -F "targetSdkVersion:'36'" "$BADGING"
+          grep -E "^native-code:.*'arm64-v8a'" "$BADGING"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          sha256sum "$APK" | tee "$APK.sha256"
+          {
+            echo "Package: ai.wasti.nexus"
+            echo "Version: 0.5.24 (versionCode 29)"
+            echo "Minimum Android API: 33 (Android 13)"
+            echo "Target Android API: 36"
+            grep -E "^(native-code|sdkVersion|targetSdkVersion):" "$BADGING"
+            echo "APK SHA-256: $(cut -d ' ' -f 1 "$APK.sha256")"
+          } > android/app/build/outputs/apk/release/release-verification.txt
       - name: Upload signed APK
         uses: actions/upload-artifact@v7
         with:
           name: wasti-nexus-signed-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/release/app-release.apk.sha256
+            android/app/build/outputs/apk/release/release-verification.txt
           if-no-files-found: error
           retention-days: 30
