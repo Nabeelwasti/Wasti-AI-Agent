@@ -29,13 +29,13 @@ android {
 
     namespace = "ai.wasti.nexus"
     compileSdk = 36
-    // Keep versionCode increasing; release CI verifies a signed in-place upgrade on an Android emulator.
+    // Keep versionCode increasing; CI verifies a signed in-place upgrade on an Android emulator.
     defaultConfig {
         applicationId = "ai.wasti.nexus"
         minSdk = 33
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.5.24"
+        versionCode = 30
+        versionName = "0.5.25"
     }
     buildTypes {
         getByName("release") {

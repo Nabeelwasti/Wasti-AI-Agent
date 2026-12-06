@@ -2,28 +2,29 @@
 
 **Current Android source candidate:** 0.5.24 (`versionCode 29`), app-code commit `551836643e2a605c3163f4fd3aefbbf2d501bbef`. Latest repository commit also includes release-workflow QA checks. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
 
+# Latest verified snapshot — 2026-12-06
+
+**Current Android source candidate:** 0.5.25 (`versionCode 30`), built from the Android-first WASTI NEXUS source. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
+
 ## Installability audit and corrective changes
 
 - Confirmed application ID: `ai.wasti.nexus`; minimum Android API: 33 (Android 13); target API: 36.
-- The previous 0.5.23 signed APK passed APK Signature Scheme v2 verification. Its signing certificate SHA-256 was `10a4e2d8278c946c8af3584b01045c8d6405430a9598f873a17a1201544e8636`, matching the previously signed 0.5.22 artifact.
-- The previous APK contained ARM64 native libraries and was a single APK, not an Android App Bundle or a set of split APKs.
-- Removed the deprecated `android:extractNativeLibs` manifest attribute. Native library packaging remains explicitly controlled by Gradle's `jniLibs.useLegacyPackaging = true`.
-- Bumped the app to 0.5.24 / code 29 so Android receives a newer update candidate.
-- Strengthened the signed-release workflow to check package ID, version, minimum/target SDK, ARM64 ABI presence, ZIP alignment, signature and SHA-256. The workflow first installs the previous signed 0.5.23 build in an Android 36 emulator, upgrades it in place to 0.5.24, and launches the app; it also places a human-readable verification report beside the APK.
-- These source and CI checks cannot identify an error produced only by the phone's Package Installer. Physical install/upgrade acceptance remains open; do not uninstall the existing app or clear its data to work around this.
+- The previous 0.5.23 signed APK passed APK Signature Scheme v2 verification. Its signing certificate SHA-256 was `10a4e2d8278c946c8af3584b01045c8d6405430a9598f873a17a1201544e8636`.
+- The 0.5.24 candidate retained the same package ID, SDK requirements, ARM64 libraries and signing certificate. However, its manifest no longer explicitly declared `android:extractNativeLibs="true"` while Gradle continued using legacy compressed native-library packaging. This was an unsafe compatibility change and is the leading source-level explanation for the installation regression.
+- Restored `android:extractNativeLibs="true"` to match the known 0.5.23 packaging behaviour. The old manifest warning is intentionally accepted; installation compatibility takes priority over suppressing a harmless build warning.
+- Advanced to 0.5.25 / code 30 so Android can update the installed app in place.
+- Release CI now checks package ID, version, SDK levels, ARM64 ABI, ZIP alignment, APK signature, SHA-256 and the merged manifest's native-library extraction flag.
+- Release CI also builds the previous signed 0.5.23 source, installs it in an Android 36 emulator, upgrades it in place to 0.5.25, and launches the app.
+- This diagnosis is a strong hypothesis, not a confirmed phone-side installer error. Physical Redmi/HyperOS acceptance remains required. Do not uninstall the existing app or clear its data as a workaround.
 
 ## Automated verification evidence
 
-- Previous source candidate CI: [run 46962708963](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708963) — successful.
-- Previous source candidate CodeQL: [run 46962708741](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708741) — all three language jobs successful; this does not mean every alert has been triaged.
-- Previous signed Android APK: [run 46962708839](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708839) — successful; artifact ID `15647864919`.
-- Current 0.5.24 source and strengthened release checks are a new candidate. Wait for the exact-current-commit CI, CodeQL and signed-release workflow results before treating the artifact as verified.
-- The repository has no published GitHub Release. Signed APKs are distributed as workflow artifacts; the artifact ZIP must be extracted to obtain the APK.
-- The repository's `main` branch is not protected. This is recorded as a governance risk, not silently changed, to preserve the established direct-to-main workflow.
-
-## Release decision
-
-**0.5.24 is a candidate, not yet device-certified.** Automated build, test, APK metadata, alignment and signing checks must pass on the exact candidate commit. Then the owner must install it over the existing app and verify that chat history and settings remain intact. No production-readiness claim is made until the target Redmi/HyperOS device passes the regression checklist and the remaining provider, recovery and security gates are evidenced.
+- Previous 0.5.23 CI: [run 46962708963](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708963) — successful.
+- Previous 0.5.23 CodeQL: [run 46962708741](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708741) — successful for all three language jobs.
+- 0.5.24 signed APK: [run 47558483488](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/47558483488) — build, signature and metadata checks passed, but it is superseded because the manifest extraction flag was removed.
+- 0.5.25 is the corrected candidate. Wait for exact-commit CI, CodeQL, signature, manifest and emulator upgrade checks before installing it.
+- The repository has no published GitHub Release. Signed APKs are currently distributed as workflow artifacts; extract the APK from the artifact ZIP.
+- The repository's `main` branch is not protected. This remains a governance risk.
 
 ## Free-first runtime and service boundaries
 

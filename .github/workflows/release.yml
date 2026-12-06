@@ -41,7 +41,7 @@ jobs:
       - name: Checkout previous signed app source for in-place upgrade test
         uses: actions/checkout@v7
         with:
-          ref: f87406512ab9f7fcd922028c3c187eda4c18f63e
+          ref: b269cb120437cf21153edd030130fca4ad2710a4
           path: previous-source
       - uses: gradle/actions/setup-gradle@v6
         with:
@@ -92,7 +92,7 @@ jobs:
           adb install "$OLD_APK"
           adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=28"
           adb install -r "$APK"
-          adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=29"
+          adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=30"
           adb shell pm path ai.wasti.nexus
           adb shell am start -W -n ai.wasti.nexus/.MainActivity
           sleep 3
@@ -108,17 +108,21 @@ jobs:
           BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           BADGING="$RUNNER_TEMP/wasti-nexus-apk-badging.txt"
           "$BUILD_TOOLS/aapt" dump badging "$APK" > "$BADGING"
-          grep -F "package: name='ai.wasti.nexus' versionCode='29' versionName='0.5.24'" "$BADGING"
+          grep -F "package: name='ai.wasti.nexus' versionCode='30' versionName='0.5.25'" "$BADGING"
           grep -F "sdkVersion:'33'" "$BADGING"
           grep -F "targetSdkVersion:'36'" "$BADGING"
           grep -E "^native-code:.*'arm64-v8a'" "$BADGING"
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
+          grep -F "android:extractNativeLibs" "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
+          grep -F "0xffffffff" "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
           sha256sum "$APK" | tee "$APK.sha256"
           {
             echo "Package: ai.wasti.nexus"
-            echo "Version: 0.5.24 (versionCode 29)"
+            echo "Version: 0.5.25 (versionCode 30)"
             echo "Minimum Android API: 33 (Android 13)"
             echo "Target Android API: 36"
+            echo "Native library extraction: enabled"
             echo "Emulator install, in-place upgrade and launch: PASS"
             grep -E "^(native-code|sdkVersion|targetSdkVersion):" "$BADGING"
             echo "APK SHA-256: $(cut -d ' ' -f 1 "$APK.sha256")"
