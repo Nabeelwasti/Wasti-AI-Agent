@@ -6,7 +6,7 @@
 ## What is already verified
 
 - Android source builds and its JVM tests pass in GitHub Actions for the app-code commit.
-- The previous owner-signed 0.5.23 APK (`versionCode 28`) was built and its APK signature was verified by CI: [release run 46962708839](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708839), artifact ID `15647864919`. The 0.5.24 candidate is superseded because its manifest omitted the native-library extraction flag while legacy packaging remained enabled. The 0.5.25 candidate restores the previous behaviour and adds package/SDK/ABI/alignment/manifest/SHA-256 checks plus an emulator upgrade test.
+- The previous owner-signed 0.5.23 APK (`versionCode 28`) was built and its APK signature was verified by CI: [release run 46962708839](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708839), artifact ID `15647864919`. Binary inspection confirms 0.5.23 and 0.5.24 both have the same compiled `extractNativeLibs=true` setting and signing certificate. The 0.5.24 manifest edit is not a proven cause. Version 0.5.25 restores the source declaration explicitly and adds package/SDK/ABI/alignment/manifest/SHA-256 checks plus an emulator upgrade test.
 - The Cloudflare Worker has authentication, customer-mode rate limiting, encrypted-memory integration and a self-hosted-provider relay. Its current settings and bindings were inspected without reading secret values.
 - Worker tests cover request validation, auth, rate limiting, provider endpoint checks, image handling, cancellation, memory boundaries and the NEXUS function-call protocol.
 - Model-generated Android actions remain limited to a fixed allowlist and require an explicit user approval for each action.
@@ -55,7 +55,7 @@ After configuration, test in this order:
 
 ### 3. Test on the actual Redmi Note 14 Pro
 
-Download the signed APK from the current 0.5.25 signed release workflow only after its APK metadata, ARM64 ABI, alignment and signature checks all pass. The 0.5.24 artifact is superseded and must not be installed. The 0.5.25 artifact is the corrected candidate, subject to all checks passing. Download the wasti-nexus-signed-release-apk artifact ZIP and extract the APK. Install it as an upgrade over the existing NEXUS installation; do not uninstall first or clear app data. The app now stores the PC bearer token and Termux pairing token separately, both encrypted with Android Keystore.
+Download the signed APK from the current 0.5.25 signed release workflow only after its APK metadata, ARM64 ABI, alignment and signature checks all pass. The 0.5.24 artifact is superseded for a controlled retry. Binary comparison did not identify a package/signature/native-library difference that explains the installation failure. The 0.5.25 artifact is the next candidate, subject to all checks passing. Download the wasti-nexus-signed-release-apk artifact ZIP and extract the APK. Install it as an upgrade over the existing NEXUS installation; do not uninstall first or clear app data. The app now stores the PC bearer token and Termux pairing token separately, both encrypted with Android Keystore.
 
 Run this checklist and report any failure with the screen recording or exact error text:
 - App opens; existing chat history and settings remain present.
