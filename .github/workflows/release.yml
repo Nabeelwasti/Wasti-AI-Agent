@@ -76,28 +76,28 @@ jobs:
           NEXUS_RELEASE_KEY_PASSWORD: ${{ secrets.NEXUS_RELEASE_KEY_PASSWORD }}
         run: gradle -p previous-source/android --no-daemon assembleRelease
       - name: Verify in-place update and launch on Android emulator
-        run: |
-          APK=android/app/build/outputs/apk/release/app-release.apk
-          OLD_APK=previous-source/android/app/build/outputs/apk/release/app-release.apk
-          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n nexus-install-test -k "system-images;android-36;google_apis;x86_64" --device "pixel_2"
-          "$ANDROID_HOME/emulator/emulator" -avd nexus-install-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 2 > "$RUNNER_TEMP/nexus-emulator.log" 2>&1 &
-          adb wait-for-device
-          for attempt in $(seq 1 60); do
-            booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')
-            if [ "$booted" = "1" ]; then break; fi
-            sleep 5
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1" || { cat "$RUNNER_TEMP/nexus-emulator.log"; exit 1; }
-          test -s "$OLD_APK"
-          test -s "$APK"
-          adb install "$OLD_APK"
-          adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=28"
-          adb install -r "$APK"
-          adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=30"
-          adb shell pm path ai.wasti.nexus
-          adb shell am start -W -n ai.wasti.nexus/.MainActivity
-          sleep 3
-          adb shell pidof ai.wasti.nexus
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK=android/app/build/outputs/apk/release/app-release.apk
+            OLD_APK=previous-source/android/app/build/outputs/apk/release/app-release.apk
+            test -s "$OLD_APK"
+            test -s "$APK"
+            adb install "$OLD_APK"
+            adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=28"
+            adb install -r "$APK"
+            adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=30"
+            adb shell pm path ai.wasti.nexus
+            adb shell am start -W -n ai.wasti.nexus/.MainActivity
+            sleep 3
+            adb shell pidof ai.wasti.nexus
       - name: Verify APK signature
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
