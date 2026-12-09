@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nexus-release-${{ github.ref }}
+  group: nexus-release-emulator-v2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
