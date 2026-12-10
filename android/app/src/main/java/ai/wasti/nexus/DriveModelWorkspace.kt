@@ -137,7 +137,7 @@ internal object DriveModelWorkspace {
             throw IllegalStateException("Drive file size does not match the catalogue. Expected ${model.sizeBytes} bytes, found $providerLength.")
         }
 
-        val modelDirectory = File(context.filesDir, "models").apply { mkdirs() }
+        val modelDirectory = NexusModelStorage.directory(context)
         val freeBytes = StatFs(modelDirectory.absolutePath).availableBytes
         val requiredBytes = requireNotNull(model.sizeBytes) + MIN_FREE_RESERVE_BYTES
         require(freeBytes >= requiredBytes) {
