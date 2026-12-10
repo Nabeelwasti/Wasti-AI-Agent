@@ -590,7 +590,7 @@ class MainActivity : ComponentActivity() {
             .build()
             .toString()
 
-        val modelDirectory = NexusModelStorage.directory(this)
+        val modelDirectory = NexusModelStorage.directory(this@MainActivity)
         val target = File(modelDirectory, "${model.id}-${model.fileName}")
         val temporary = File(modelDirectory, "${model.id}-${model.fileName}.part")
         val reserveBytes = 512L * 1024L * 1024L
@@ -778,13 +778,12 @@ class MainActivity : ComponentActivity() {
         require(declaredSize <= maxModelBytes || declaredSize < 0) {
             "This model file is larger than the current 8 GB import limit."
         }
-        val modelDirectory = NexusModelStorage.directory(this)
+        val modelDirectory = NexusModelStorage.directory(this@MainActivity)
         val freeBytes = StatFs(modelDirectory.absolutePath).availableBytes
         require(declaredSize < 0 || freeBytes > declaredSize + 1024L * 1024L * 1024L) {
             "Not enough free storage. Keep at least 1 GB free after importing a model."
         }
 
-        val modelDirectory = NexusModelStorage.directory(this)
         val safeName = displayName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
         val target = File(modelDirectory, "${UUID.randomUUID()}-$safeName")
         try {
