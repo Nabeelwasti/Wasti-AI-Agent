@@ -68,7 +68,7 @@ server_install() {
 list_local_models() {
   local dir file bytes
   local found=0
-  for dir in "$HOME/models" "$HOME/storage/downloads"; do
+  for dir in "$HOME/models" "$HOME/storage/shared/Documents/WASTI-NEXUS-Models" "$HOME/storage/shared/Download" "$HOME/storage/downloads"; do
     [[ -d "$dir" ]] || continue
     while IFS= read -r -d '' file; do
       bytes="$(stat -c %s "$file" 2>/dev/null || echo 0)"
@@ -81,7 +81,7 @@ list_local_models() {
 
 discover_smallest_model() {
   local dir file bytes best_bytes=0 best_file=""
-  for dir in "$HOME/models" "$HOME/storage/downloads"; do
+  for dir in "$HOME/models" "$HOME/storage/shared/Documents/WASTI-NEXUS-Models" "$HOME/storage/shared/Download" "$HOME/storage/downloads"; do
     [[ -d "$dir" ]] || continue
     while IFS= read -r -d '' file; do
       bytes="$(stat -c %s "$file" 2>/dev/null || echo 0)"
