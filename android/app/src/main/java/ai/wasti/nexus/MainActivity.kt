@@ -2407,6 +2407,28 @@ private fun NexusScreen(
 
             if (offlineMode || autoMode) {
                 Text("LOCAL MODEL", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        try {
+                            installedModels = onListModels()
+                            freeStorageBytes = runCatching { onFreeStorage() }.getOrDefault(0L)
+                            if (localModelPath !in installedModels) {
+                                localModelPath = installedModels.firstOrNull().orEmpty()
+                                onSelectModel(localModelPath)
+                                autoLoadAttemptedPath = ""
+                            }
+                            answer = if (installedModels.isEmpty()) {
+                                "No shared GGUF files found. Enable All files access in Settings, then check Documents/WASTI-NEXUS-Models or Downloads."
+                            } else {
+                                "Found ${installedModels.size} GGUF model file(s) in shared phone storage."
+                            }
+                        } catch (error: Exception) {
+                            answer = "Could not refresh shared model files: ${error.message}"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Refresh shared model files") }
                 Text(
                     "Select any installed model directly from its card in the model library below. " +
                         "The selected model loads into the local inference engine; only one model is loaded at a time.",
