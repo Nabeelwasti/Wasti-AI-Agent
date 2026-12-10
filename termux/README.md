@@ -18,7 +18,7 @@ cp termux/nexus "$PREFIX/bin/nexus"
 chmod 700 "$PREFIX/bin/nexus"
 ```
 
-Copy one verified `.gguf` model into `$HOME/models/` (or enable shared Downloads access with `termux-setup-storage` and place it in `$HOME/storage/downloads/`). Run `nexus models local` to inspect discovered files. If you start the server without a model path or `NEXUS_MODEL_PATH`, NEXUS automatically selects the smallest local GGUF it can find. You can still specify a particular model explicitly. Do not copy a 20B+ model onto the phone expecting it to fit. Start with the smallest quantized model that has passed your device test.
+Run `termux-setup-storage` once to let Termux access shared phone storage. WASTI NEXUS stores models in the user-visible `Documents/WASTI-NEXUS-Models/` folder; Termux discovers those files at `$HOME/storage/shared/Documents/WASTI-NEXUS-Models/`. It also checks `$HOME/models/`, shared `Download/`, and the legacy `$HOME/storage/downloads/` path. Run `nexus models local` to inspect discovered files. If you start the server without a model path or `NEXUS_MODEL_PATH`, NEXUS automatically selects the smallest local GGUF it can find. You can still specify a particular model explicitly. Do not copy a 20B+ model onto the phone expecting it to fit. Start with the smallest quantized model that has passed your device test.
 
 ## Start the local server
 
@@ -52,7 +52,7 @@ Default endpoint: `http://localhost:8088/v1`. The server requires a random local
 
 In WASTI NEXUS Settings, the self-hosted endpoint defaults to `http://localhost:8088`. This cleartext exception is restricted to the exact `localhost` hostname. Remote endpoints must use HTTPS and a strong bearer token. The app checks validated internet, Wi-Fi/mobile-data transport, metering, available RAM, thermal state and battery before selecting a route. Offline mode never falls through to an internet provider; it may use the local Termux loopback server if it is running.
 
-Termux and the Android app have separate sandboxes. Put the model in Termux's own `$HOME/models` directory for llama.cpp. Do not expect Termux to read the Android app's private GGUF files automatically.
+The Android app and Termux still have separate private sandboxes, but they now share user-owned model files through `/storage/emulated/0/Documents/WASTI-NEXUS-Models/`. Enable WASTI NEXUS's Android **All files access** permission for persistent model storage, and run `termux-setup-storage` in Termux. Both apps can then use the same GGUF file without keeping duplicate copies. The shared folder is outside WASTI NEXUS's private app data and is not removed when WASTI NEXUS is uninstalled.
 
 ## Optional NEXUS auto-start from the Android app
 

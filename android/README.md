@@ -2,6 +2,16 @@
 
 Native Kotlin + Jetpack Compose app with online single/Hybrid routing and a local GGUF inference path.
 
+## Persistent shared GGUF storage
+
+WASTI NEXUS stores installed model files in the user-owned shared folder:
+
+`/storage/emulated/0/Documents/WASTI-NEXUS-Models/`
+
+Enable Android **All files access** for WASTI NEXUS in Settings → Models & settings → Shared storage. This is required because the native inference runtime loads GGUF files by filesystem path. The folder is outside app-private storage, so uninstalling WASTI NEXUS does not remove the models. File Manager can browse the folder, and Termux can access the same files after running `termux-setup-storage`; the Termux path is `$HOME/storage/shared/Documents/WASTI-NEXUS-Models/`.
+
+The app also discovers GGUF files placed directly in shared `Download/` and `Documents/` folders. Files in those folders are not deleted by the app's model-removal action. Google Drive remains an optional archive source; installing from Drive copies a verified model into the persistent shared folder.
+
 ## Connection modes
 
 - **Auto (default):** tries the online gateway first. If the gateway URL/key is missing, the network request fails, or the gateway returns 408, 429 or a 5xx response, it falls back to the selected local GGUF model when one is loaded.
