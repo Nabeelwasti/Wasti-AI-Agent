@@ -2205,14 +2205,14 @@ private fun NexusScreen(
                 }, modifier = Modifier.fillMaxWidth()) { Text("Security action audit · encrypted on this phone") }
                 OutlinedButton(onClick = {
                     answer = if (NexusSystemAccess.hasAllFilesAccess()) {
-                        "All files access is enabled. NEXUS can now search user-visible shared storage when you ask it to find files."
+                        "All files access is enabled. NEXUS can search shared storage and keep GGUF models in Documents/WASTI-NEXUS-Models, outside app-private storage so Termux and File Manager can use them."
                     } else if (NexusSystemAccess.openAllFilesAccess(context)) {
                         "Review Android's All files access screen and explicitly allow WASTI NEXUS. Android/data and other apps' private storage remain protected."
                     } else {
                         "Android All files access settings are unavailable on this device."
                     }
                 }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (NexusSystemAccess.hasAllFilesAccess()) "Shared storage search · enabled" else "Allow shared-storage file search")
+                    Text(if (NexusSystemAccess.hasAllFilesAccess()) "Persistent shared model storage & file search · enabled" else "Enable persistent shared model storage & file search")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
@@ -2299,7 +2299,7 @@ private fun NexusScreen(
                     else "Location settings are unavailable."
                 }, modifier = Modifier.fillMaxWidth()) { Text("Location settings") }
                 Text(
-                    "SMS inbox and call-log history are not accessed; Android restricts these permissions and NEXUS uses system app handoffs instead. Device-owner privileges and background location are not requested. Shared-storage search excludes Android/data, Android/obb and other apps' private sandboxes. PDF and modern Office/OpenDocument files are extracted locally within size/page limits; scanned PDF pages use bounded OCR. Images receive local OCR and coarse labels, not full semantic captioning. Audio/video transcription is not implemented. Remote file-context sharing is off until you enable it above.",
+                    "GGUF model files are kept in Documents/WASTI-NEXUS-Models so File Manager and Termux can use the same files; this shared folder is not deleted when WASTI NEXUS is uninstalled. Enable All files access to use this location. SMS inbox and call-log history are not accessed; Android restricts these permissions and NEXUS uses system app handoffs instead. Device-owner privileges and background location are not requested. Shared-storage search excludes Android/data, Android/obb and other apps' private sandboxes. PDF and modern Office/OpenDocument files are extracted locally within size/page limits; scanned PDF pages use bounded OCR. Images receive local OCR and coarse labels, not full semantic captioning. Audio/video transcription is not implemented. Remote file-context sharing is off until you enable it above.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
