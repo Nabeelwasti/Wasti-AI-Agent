@@ -8,7 +8,7 @@ import org.junit.Test
 class NexusModelStorageTest {
     @Test
     fun onlyCompleteSizedGgufFilesAreRecognized() {
-        val directory = createTempDir()
+        val directory = java.nio.file.Files.createTempDirectory("nexus-model-storage-test").toFile()
         try {
             val valid = File(directory, "qwen.gguf").apply { writeBytes(ByteArray(1024 * 1024 + 1)) }
             val wrongType = File(directory, "notes.txt").apply { writeBytes(ByteArray(1024 * 1024 + 1)) }
