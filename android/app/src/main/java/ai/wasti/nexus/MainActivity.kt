@@ -2663,11 +2663,11 @@ private fun NexusScreen(
                 } else {
                     Text(if (localReady && loadedModelPath == localModelPath) "Selected model is loaded and ready." else "Selected model will load automatically. No manual Load Model step is required.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (localModelPath.isNotBlank()) {
+                if (localModelPath.isNotBlank() && NexusModelStorage.isManagedModel(context, localModelPath)) {
                     OutlinedButton(
                         enabled = !busy,
                         onClick = { confirmDeleteModel = true }
-                    ) { Text("Remove selected model") }
+                    ) { Text("Remove managed model copy") }
                 }
                 if (confirmDeleteModel) {
                     AlertDialog(
