@@ -18,6 +18,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -238,14 +240,14 @@ class MainActivity : ComponentActivity() {
                     initialModelNotices = NexusModelRegistry.loadNotices(this),
                     initialLicenseTexts = NexusModelRegistry.loadLicenseTexts(this),
                     initialDriveWorkspaceUri = prefs.getString("drive_workspace_uri", "") ?: "",
-                    initialFreeStorageBytes = StatFs(filesDir.absolutePath).availableBytes,
+                    initialFreeStorageBytes = runCatching { NexusModelStorage.availableBytes(this@MainActivity) }.getOrDefault(0L),
                     initialChatSessions = historyResult.getOrDefault(emptyList()),
                     initialChatError = historyResult.exceptionOrNull()?.message.orEmpty(),
                     onPersistChatSessions = { sessions -> withContext(Dispatchers.IO) { chatStore.save(sessions) } },
                     onListModels = { installedModels() },
                     onSelectModel = { path -> prefs.edit().putString("local_model_path", path).apply() },
                     onDeleteModel = { path -> deleteModel(path) },
-                    onFreeStorage = { StatFs(filesDir.absolutePath).availableBytes },
+                    onFreeStorage = { NexusModelStorage.availableBytes(this@MainActivity) },
                     onSave = { url, key ->
                         prefs.edit().putString("url", url).apply()
                         encryptSecret(key)
@@ -588,7 +590,7 @@ class MainActivity : ComponentActivity() {
             .build()
             .toString()
 
-        val modelDirectory = File(filesDir, "models").apply { mkdirs() }
+        val modelDirectory = NexusModelStorage.directory(this)
         val target = File(modelDirectory, "${model.id}-${model.fileName}")
         val temporary = File(modelDirectory, "${model.id}-${model.fileName}.part")
         val reserveBytes = 512L * 1024L * 1024L
@@ -620,7 +622,7 @@ class MainActivity : ComponentActivity() {
 
         if (offset < expectedSize) {
             val remaining = expectedSize - offset
-            val freeBytes = StatFs(filesDir.absolutePath).availableBytes
+            val freeBytes = StatFs(modelDirectory.absolutePath).availableBytes
             require(freeBytes >= remaining + reserveBytes) {
                 "Not enough phone storage. Keep at least 512 MB free after downloading this model."
             }
@@ -722,20 +724,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun installedModels(): List<String> =
-        File(filesDir, "models").listFiles()
-            ?.filter { it.isFile && it.extension.equals("gguf", ignoreCase = true) && it.length() > 1024L * 1024L }
-            ?.sortedBy { it.name.lowercase() }
-            ?.map { it.absolutePath }
-            ?: emptyList()
+    private fun installedModels(): List<String> {
+        // Migrate models from pre-shared-storage app versions before uninstall can remove them.
+        val sharedDirectory = runCatching { NexusModelStorage.directory(this) }.getOrNull()
+        if (sharedDirectory != null) {
+            File(filesDir, "models").listFiles()
+                ?.filter { NexusModelStorage.isUsableGguf(it) }
+                ?.forEach { legacy ->
+                    val destination = File(sharedDirectory, legacy.name)
+                    if (!destination.exists()) {
+                        val temporary = File(sharedDirectory, legacy.name + ".migration")
+                        runCatching {
+                            legacy.copyTo(temporary, overwrite = true)
+                            check(temporary.renameTo(destination)) { "Could not finish model migration." }
+                        }.onFailure { temporary.delete() }
+                    }
+                }
+        }
+        return NexusModelStorage.listModels(this)
+    }
 
     private fun deleteModel(path: String) {
-        val directory = File(filesDir, "models").canonicalFile
-        val target = File(path).canonicalFile
-        require(target.parentFile == directory && target.extension.equals("gguf", ignoreCase = true)) {
-            "Refusing to delete a file outside NEXUS model storage."
+        require(NexusModelStorage.isManagedModel(this, path)) {
+            "Only models inside Documents/WASTI-NEXUS-Models can be removed here. Files in Downloads are left untouched."
         }
-        require(target.delete()) { "Could not delete the selected model file." }
+        require(File(path).delete()) { "Could not delete the selected model file." }
     }
 
     private suspend fun importModel(uri: Uri): String = withContext(Dispatchers.IO) {
@@ -765,12 +778,13 @@ class MainActivity : ComponentActivity() {
         require(declaredSize <= maxModelBytes || declaredSize < 0) {
             "This model file is larger than the current 8 GB import limit."
         }
-        val freeBytes = StatFs(filesDir.absolutePath).availableBytes
+        val modelDirectory = NexusModelStorage.directory(this)
+        val freeBytes = StatFs(modelDirectory.absolutePath).availableBytes
         require(declaredSize < 0 || freeBytes > declaredSize + 1024L * 1024L * 1024L) {
             "Not enough free storage. Keep at least 1 GB free after importing a model."
         }
 
-        val modelDirectory = File(filesDir, "models").apply { mkdirs() }
+        val modelDirectory = NexusModelStorage.directory(this)
         val safeName = displayName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
         val target = File(modelDirectory, "${UUID.randomUUID()}-$safeName")
         try {
@@ -1179,7 +1193,6 @@ private fun NexusScreen(
     var driveWorkspaceUri by remember { mutableStateOf(initialDriveWorkspaceUri) }
     var driveWorkspaceName by remember { mutableStateOf(if (initialDriveWorkspaceUri.isBlank()) "Not connected" else "Google Drive workspace") }
     var freeStorageBytes by remember { mutableLongStateOf(initialFreeStorageBytes) }
-    var modelMenuExpanded by remember { mutableStateOf(false) }
     var confirmDeleteModel by remember { mutableStateOf(false) }
     var prompt by remember { mutableStateOf(initialPrompt) }
     var attachments by remember { mutableStateOf(emptyList<NexusAttachment>()) }
@@ -1253,7 +1266,47 @@ private fun NexusScreen(
     val configuredRemoteModelCount = NexusRuntimePolicy.configuredRemoteBrainCount(remoteModels)
     val remoteHybridAvailable = NexusRuntimePolicy.supportsHybrid(remoteModels)
     val scope = rememberCoroutineScope()
+    BackHandler(enabled = settingsExpanded || drawerState.isOpen) {
+        if (drawerState.isOpen) {
+            scope.launch { drawerState.close() }
+        } else {
+            settingsExpanded = false
+            drawerDestination = "Chat"
+        }
+    }
     val chatScrollState = rememberScrollState()
+    fun selectAndLoadModel(path: String) {
+        if (busy || !File(path).isFile) return
+        offlineMode = true
+        autoMode = false
+        localModelPath = path
+        onSelectModel(path)
+        if (localReady && loadedModelPath == path) {
+            answer = "${File(path).name} is already loaded and ready for offline chat."
+            return
+        }
+        scope.launch {
+            busy = true
+            try {
+                if (localReady && loadedModelPath != path) onUnloadLocal()
+                localReady = false
+                loadedModelPath = ""
+                modelLoadError = ""
+                autoLoadAttemptedPath = path
+                onLoadLocal(path)
+                localReady = true
+                loadedModelPath = path
+                answer = "${File(path).name} selected and loaded. Offline chat is ready."
+            } catch (error: Exception) {
+                localReady = false
+                loadedModelPath = ""
+                modelLoadError = error.message ?: error.javaClass.simpleName
+                answer = "Could not load ${File(path).name}: $modelLoadError"
+            } finally {
+                busy = false
+            }
+        }
+    }
     // Coalesce native token callbacks into one bounded signal. Token text is accumulated
     // separately so a fast model cannot create an unbounded Channel<String> backlog.
     val streamTokens = remember { Channel<Unit>(Channel.CONFLATED) }
@@ -1507,7 +1560,22 @@ private fun NexusScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = { scope.launch { drawerState.open() } }) { Icon(Icons.Default.Menu, contentDescription = "Open navigation") } },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (settingsExpanded) {
+                            settingsExpanded = false
+                            drawerDestination = "Chat"
+                        } else {
+                            scope.launch { drawerState.open() }
+                        }
+                    }) {
+                        if (settingsExpanded) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to chat")
+                        } else {
+                            Icon(Icons.Default.Menu, contentDescription = "Open navigation")
+                        }
+                    }
+                },
                 title = {
                     Column {
                         Text("WASTI NEXUS")
@@ -1626,7 +1694,9 @@ private fun NexusScreen(
                                 Icon(Icons.Default.Stop, contentDescription = "Stop generation")
                             }
                         } else Button(
-                            enabled = !busy && (prompt.isNotBlank() || attachments.isNotEmpty()) && (!offlineMode || attachments.any { it.imageDataUrl != null } || localReady || termuxModels.isNotEmpty() || termuxKey.length >= 32),
+                            enabled = !busy && (prompt.isNotBlank() || attachments.isNotEmpty()) &&
+                                (!offlineMode || attachments.any { it.imageDataUrl != null } ||
+                                    localReady || File(localModelPath).isFile || termuxModels.isNotEmpty() || termuxKey.length >= 32),
                             onClick = {
                                 val submittedPrompt = prompt.trim()
                                 val deviceActionDraft = NexusDeviceActionParser.parse(submittedPrompt)
@@ -2025,6 +2095,16 @@ private fun NexusScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (settingsExpanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("SETTINGS & MODEL LIBRARY", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { settingsExpanded = false; drawerDestination = "Chat" }) {
+                        Text("Back to chat")
+                    }
+                }
                 Text("DEVICE CONTROL", style = MaterialTheme.typography.titleMedium)
                 Text(
                     if (deviceControlEnabled) "Accessibility service is enabled in Android Settings."
@@ -2327,42 +2407,11 @@ private fun NexusScreen(
 
             if (offlineMode || autoMode) {
                 Text("LOCAL MODEL", style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(
-                    onClick = { modelMenuExpanded = true },
-                    enabled = installedModels.isNotEmpty() && !busy
-                ) {
-                    Text(localModelPath.substringAfterLast('/').ifBlank { "Choose an installed GGUF model" })
-                }
-                DropdownMenu(
-                    expanded = modelMenuExpanded,
-                    onDismissRequest = { modelMenuExpanded = false }
-                ) {
-                    installedModels.forEach { modelPath ->
-                        DropdownMenuItem(
-                            text = { Text(modelPath.substringAfterLast('/')) },
-                            onClick = {
-                                modelMenuExpanded = false
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        if (localReady) onUnloadLocal()
-                                        localReady = false
-                                        loadedModelPath = ""
-                                        localModelPath = modelPath
-                                        onSelectModel(modelPath)
-                                        modelLoadError = ""
-                                        autoLoadAttemptedPath = ""
-                                        answer = "Selected model. Loading automatically..."
-                                    } catch (error: Exception) {
-                                        answer = "Could not switch model: ${error.message}"
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
+                Text(
+                    "Select any installed model directly from its card in the model library below. " +
+                        "The selected model loads into the local inference engine; only one model is loaded at a time.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text(
                     "Installed: ${installedModels.size} model(s) · Free storage: ${"%.1f".format(freeStorageBytes / (1024.0 * 1024.0 * 1024.0))} GB",
                     style = MaterialTheme.typography.bodySmall
@@ -2429,19 +2478,42 @@ private fun NexusScreen(
                             val name = File(path).name
                             name.equals(model.fileName, ignoreCase = true) || name.endsWith("-${model.fileName}", ignoreCase = true)
                         }
-                        val partialOnDevice = File(context.filesDir, "models/${model.id}-${model.fileName}.part").exists()
+                        val partialOnDevice = runCatching {
+                            NexusModelStorage.partialFile(context, model.id, model.fileName).exists()
+                        }.getOrDefault(false)
                         val deviceStatus = when {
                             onDevicePath != null && localReady && loadedModelPath == onDevicePath -> "READY · loaded in inference engine"
                             onDevicePath != null -> "INSTALLED · file present, not currently loaded"
                             partialOnDevice -> "INCOMPLETE · partial transfer; resume/reinstall required"
-                            else -> "NOT INSTALLED in app storage"
+                            else -> "NOT FOUND in shared model storage"
                         }
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        val isSelectedModel = onDevicePath != null && onDevicePath == localModelPath
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable(
+                                enabled = onDevicePath != null && !busy
+                            ) {
+                                onDevicePath?.let { selectAndLoadModel(it) }
+                            }
+                        ) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(model.displayName, style = MaterialTheme.typography.titleSmall)
                                 Text("${model.family} · ${model.quantization} · ${model.license}", style = MaterialTheme.typography.bodySmall)
-                                Text("ON THIS DEVICE: $deviceStatus", style = MaterialTheme.typography.labelSmall, color = if (onDevicePath != null && localReady && loadedModelPath == onDevicePath) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "ON THIS DEVICE: $deviceStatus" + if (isSelectedModel) " · SELECTED" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (onDevicePath != null && localReady && loadedModelPath == onDevicePath)
+                                        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Text("File: ${model.fileName}", style = MaterialTheme.typography.bodySmall)
+                                if (onDevicePath != null) {
+                                    Text(
+                                        if (isSelectedModel && localReady && loadedModelPath == onDevicePath)
+                                            "READY · tap card to keep this model selected"
+                                        else "TAP THIS CARD TO SELECT & LOAD",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                                 if (model.downloadable) {
                                     Text("Pinned source · ${model.sizeBytes?.div(1_000_000)} MB · minimum free RAM ~${model.minimumAvailableRamGb} GB · device runtime test pending", style = MaterialTheme.typography.bodySmall)
                                     Button(
@@ -2601,7 +2673,7 @@ private fun NexusScreen(
                     AlertDialog(
                         onDismissRequest = { confirmDeleteModel = false },
                         title = { Text("Remove downloaded model?") },
-                        text = { SelectionContainer { Text("This deletes the selected GGUF file from this app's private storage. The original file is not affected.") } },
+                        text = { SelectionContainer { Text("This removes the managed copy from Documents/WASTI-NEXUS-Models. Files in Downloads and your Google Drive archive are not affected.") } },
                         confirmButton = {
                             TextButton(onClick = {
                                 confirmDeleteModel = false
