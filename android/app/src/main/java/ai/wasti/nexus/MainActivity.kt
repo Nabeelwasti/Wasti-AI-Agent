@@ -1206,6 +1206,11 @@ private fun NexusScreen(
     var renameSessionTitle by remember { mutableStateOf("") }
     var deleteSessionId by remember { mutableStateOf<String?>(null) }
     var exportMarkdown by remember { mutableStateOf("") }
+    var pendingReport by remember { mutableStateOf<NexusReportDocument?>(null) }
+    var selectedReportFormat by remember { mutableStateOf("PDF") }
+    var reportExportMenuIndex by remember { mutableStateOf<Int?>(null) }
+    var lastAnalysisSourceFiles by remember { mutableStateOf(emptyList<String>()) }
+    var lastAnalysisCoverage by remember { mutableStateOf("") }
     var historyNotice by remember { mutableStateOf(initialChatError) }
     var answer by remember { mutableStateOf("Welcome to WASTI NEXUS. Install a local model to begin private offline chat.") }
     var conversation by remember { mutableStateOf(initialChatSessions.firstOrNull()?.turns ?: emptyList()) }
@@ -1396,6 +1401,16 @@ private fun NexusScreen(
                     ?: error("Could not open the selected export destination.")
             }.onSuccess { historyNotice = "Conversation exported successfully." }
                 .onFailure { historyNotice = "Export failed: ${it.message}" }
+        }
+    }
+    val reportExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val report = pendingReport
+        if (uri != null && report != null) {
+            runCatching { NexusReportExporter.write(context, uri, selectedReportFormat, report) }
+                .onSuccess { activityStatus = "Report exported as $selectedReportFormat." }
+                .onFailure { activityStatus = "Report export failed: ${it.message}" }
         }
     }
     LaunchedEffect(conversation.size, busy, settingsExpanded) {
@@ -1776,13 +1791,15 @@ private fun NexusScreen(
                                             }
                                         }
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
+                                        val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
+                                        val fileContextRequest = fileSearchRequest || storageAnalysisRequest
                                         if (NexusRuntimePolicy.shouldRequestSharedStorageAccess(
-                                                fileSearchRequest, NexusFileSearch.hasAccess()
+                                                fileContextRequest, NexusFileSearch.hasAccess()
                                             )
                                         ) {
                                             showSharedStorageAccessDialog = true
                                             activityStatus = "Waiting for shared-storage permission"
-                                            answer = "Android needs your approval before NEXUS can search shared phone storage. Your files are not accessed until you grant it."
+                                            answer = "Android needs your approval before NEXUS can inspect shared phone storage. No files are accessed until you grant it."
                                             return@launch
                                         }
                                         if (fileSearchRequest) {
@@ -1791,6 +1808,20 @@ private fun NexusScreen(
                                                 NexusFileSearch.search(context, submittedPrompt)
                                             }
                                             textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, hits)
+                                        } else if (storageAnalysisRequest) {
+                                            activityStatus = "Scanning supported files on this phone locally…"
+                                            val scan = withContext(Dispatchers.IO) {
+                                                NexusStorageKnowledgeScanner.scan(context)
+                                            }
+                                            lastAnalysisSourceFiles = scan.sources.map { it.path }
+                                            lastAnalysisCoverage = "Visited ${scan.entriesVisited} storage entries; extracted ${scan.filesExtracted} supported files; ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. The model receives a bounded relevant evidence sample."
+                                            val evidence = NexusAnalysisPlan.selectRelevantEvidence(
+                                                submittedPrompt, scan.sources, maxChunks = 8, charsPerChunk = 1_200
+                                            )
+                                            textContextPrompt = NexusAnalysisPlan.buildAnalysisPrompt(
+                                                submittedPrompt, evidence, lastAnalysisCoverage
+                                            )
+                                            activityStatus = "Storage scan complete. Preparing evidence-grounded analysis…"
                                         }
                                         val baseAppAwarePrompt = NexusAppKnowledge.enrich(context, textContextPrompt)
                                         val relevantPersonalMemories = withContext(Dispatchers.IO) {
@@ -1925,7 +1956,7 @@ private fun NexusScreen(
                                             toolsEnabled = agentToolsEnabled && mode != NexusMode.ONLINE,
                                             termuxAvailable = localServerAvailable
                                         )
-                                        if (fileSearchRequest && decision.route == NexusRoute.REMOTE && !allowFileContextOnline) {
+                                        if (fileContextRequest && decision.route == NexusRoute.REMOTE && !allowFileContextOnline) {
                                             throw IllegalStateException(
                                                 "Your file contents stayed on this phone. Switch to Offline mode or explicitly enable online file-context sharing in Settings before using a remote brain."
                                             )
@@ -1953,9 +1984,9 @@ private fun NexusScreen(
                                                         mode, snapshot.internetValidated, remoteConfigured
                                                     )
                                                 ) throw termuxError
-                                                if (fileSearchRequest &&
+                                                if (fileContextRequest &&
                                                     !NexusFileSearch.maySendFileContextRemotely(
-                                                        fileSearchRequest, allowFileContextOnline
+                                                        fileContextRequest, allowFileContextOnline
                                                     )
                                                 ) {
                                                     throw IllegalStateException(
@@ -2003,7 +2034,7 @@ private fun NexusScreen(
                                                     // AUTO may normally fall back to a remote brain, but a local file-search
                                                     // excerpt must never leave the device without the explicit sharing opt-in.
                                                     if (!localServerAvailable &&
-                                                        !NexusFileSearch.maySendFileContextRemotely(fileSearchRequest, allowFileContextOnline)
+                                                        !NexusFileSearch.maySendFileContextRemotely(fileContextRequest, allowFileContextOnline)
                                                     ) {
                                                         throw localError
                                                     }
@@ -3032,35 +3063,35 @@ private fun NexusScreen(
                         ) {
                             Column(Modifier.padding(14.dp)) {
                                 Text(user, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = {
-                                            clipboardManager.setText(AnnotatedString(user))
-                                            activityStatus = "Message copied to clipboard"
-                                        },
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy message")
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            prompt = user
-                                            val editedTurns = conversation.take(conversationIndex)
-                                            conversation = editedTurns
-                                            remoteConversation = emptyList()
-                                            streamingResponse = ""
-                                            scope.launch {
-                                                runCatching { persistConversation(editedTurns, emptyList()) }
-                                                    .onFailure { historyNotice = "Edited conversation could not be saved: ${it.message}" }
-                                            }
-                                            activityStatus = "Message ready to edit. Review it and send again."
-                                        },
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(Icons.Filled.Edit, contentDescription = "Edit and resend message")
-                                    }
-                                }
                             }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(0.88f),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(user))
+                                    activityStatus = "Message copied to clipboard"
+                                },
+                                modifier = Modifier.size(40.dp)
+                            ) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy message") }
+                            IconButton(
+                                onClick = {
+                                    prompt = user
+                                    val editedTurns = conversation.take(conversationIndex)
+                                    conversation = editedTurns
+                                    remoteConversation = emptyList()
+                                    streamingResponse = ""
+                                    scope.launch {
+                                        runCatching { persistConversation(editedTurns, emptyList()) }
+                                            .onFailure { historyNotice = "Edited conversation could not be saved: ${it.message}" }
+                                    }
+                                    activityStatus = "Message ready to edit. Review it and send again."
+                                },
+                                modifier = Modifier.size(40.dp)
+                            ) { Icon(Icons.Filled.Edit, contentDescription = "Edit and resend message") }
                         }
                     }
                     Column(
@@ -3070,15 +3101,38 @@ private fun NexusScreen(
                     ) {
                         Text("WASTI NEXUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Text(parseNexusMarkdown(assistant), Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
                                     clipboardManager.setText(AnnotatedString(assistant))
                                     activityStatus = "Response copied to clipboard"
                                 },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(Icons.Filled.ContentCopy, contentDescription = "Copy response")
+                            }
+                            Box {
+                                TextButton(onClick = { reportExportMenuIndex = conversationIndex }) { Text("Export") }
+                                DropdownMenu(
+                                    expanded = reportExportMenuIndex == conversationIndex,
+                                    onDismissRequest = { reportExportMenuIndex = null }
+                                ) {
+                                    NexusAnalysisPlan.supportedReportFormats().forEach { format ->
+                                        DropdownMenuItem(
+                                            text = { Text(format) },
+                                            onClick = {
+                                                reportExportMenuIndex = null
+                                                pendingReport = NexusReportExporter.fromAssistantResponse(
+                                                    assistant,
+                                                    lastAnalysisSourceFiles,
+                                                    lastAnalysisCoverage.ifBlank { "Chat response; no full storage scan attached." }
+                                                )
+                                                selectedReportFormat = format
+                                                reportExportLauncher.launch("wasti-nexus-report.${format.lowercase()}")
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
