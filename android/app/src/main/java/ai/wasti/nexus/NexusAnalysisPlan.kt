@@ -85,7 +85,7 @@ internal object NexusAnalysisPlan {
 
         val groups = candidates.groupBy { it.sourcePath }
         val representatives = groups.values.map { chunks ->
-            chunks.maxWithOrNull(compareBy<NexusAnalysisChunk> { score(it) }.thenByDescending { it.part })!!
+            chunks.sortedWith(compareByDescending<NexusAnalysisChunk> { score(it) }.thenBy { it.part }).first()
         }
         val rankedRepresentatives = representatives.sortedWith(
             compareByDescending<NexusAnalysisChunk> { score(it) }
