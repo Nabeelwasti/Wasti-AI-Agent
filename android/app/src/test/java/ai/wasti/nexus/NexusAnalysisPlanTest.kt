@@ -10,6 +10,8 @@ class NexusAnalysisPlanTest {
         assertTrue(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Analyze everything in my phone storage and prepare a deep report"))
         assertTrue(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Review all my documents and find patterns"))
         assertTrue(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Give me a complete analysis of files on my device"))
+        assertTrue(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Understand all data on my phone"))
+        assertTrue(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Deeply analyse my photos and gallery"))
     }
 
     @Test fun doesNotTreatOrdinaryQuestionsOrTargetedFileSearchAsWholeWorkspaceAnalysis() {
