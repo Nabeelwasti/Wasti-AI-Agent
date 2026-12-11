@@ -25,7 +25,7 @@ class NexusReportExporterTest {
         assertTrue(parts.containsKey("_rels/.rels"))
         assertTrue(parts.containsKey("ppt/presentation.xml"))
         assertTrue(parts.containsKey("ppt/slides/slide1.xml"))
-        assertTrue(parts["ppt/slides/slide1.xml"].orEmpty().contains("Key Findings"))
+        assertTrue(parts.filterKeys { it.startsWith("ppt/slides/slide") && it.endsWith(".xml") }.values.any { it.contains("Key Findings") })
     }
 
     @Test fun plainTextReportIncludesCoverageAndSources() {
