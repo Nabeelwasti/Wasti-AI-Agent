@@ -3061,7 +3061,7 @@ private fun NexusScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                         ) {
                             Column(Modifier.padding(14.dp)) {
-                                Text(user, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                SelectionContainer { Text(user, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                             }
                         }
                         Row(
@@ -3099,7 +3099,7 @@ private fun NexusScreen(
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text("WASTI NEXUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        Text(parseNexusMarkdown(assistant), Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp))
+                        SelectionContainer { Text(parseNexusMarkdown(assistant), Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
