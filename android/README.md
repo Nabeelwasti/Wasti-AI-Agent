@@ -19,12 +19,28 @@ The app also discovers GGUF files placed directly in shared `Download/` and `Doc
 - **Offline:** uses the local inference engine directly and does not call the gateway.
 - Online conversation context is bounded and contains only prior online turns. Local-only and offline-fallback turns are not sent to the gateway.
 
+## Storage-first model architecture and real memory limits
+
+All catalogue model weights are files on the phone's built-in storage. The current managed location is `/storage/emulated/0/Documents/WASTI-NEXUS-Models/`; it is shared internal phone storage exposed through Android's shared-storage filesystem. It is not RAM, and it is not the same as the app-private `filesDir`. The folder is intentionally user-visible and Termux-accessible. Models remain after uninstall, subject to Android storage permissions. The app can also discover compatible GGUF files in Downloads/Documents and older app-private storage.
+
+**Storage does not replace inference memory.** The runtime must still hold working tensors, compute buffers, tokenizer/context state and a KV cache in RAM (and possibly accelerator memory). A memory-mapped GGUF runtime can map model weights from storage and let Android page the required file-backed regions in as they are accessed; this can reduce eager loading, but it does not eliminate RAM pressure or make a model larger than the device's practical working set run smoothly. Android may reclaim pages, throttle or kill the process under pressure.
+
+NEXUS therefore uses a **12-model library, one active native model at a time** design:
+- Download and retain all compatible model files on storage; do not load all 12 into memory.
+- Load only the selected model for inference; unload the previous model before switching.
+- Keep partial downloads resumable and verify completed catalogue downloads before finalizing.
+- Preflight available RAM and thermal/battery state; report a clear reason when a model is unsafe to load.
+- Prefer small quantized models and modest context/prediction limits on low-memory devices.
+- Treat model-file size as a storage requirement, not a RAM requirement or proof of runtime compatibility.
+
+The current Arm AI Chat wrapper is based on llama.cpp and exposes one loaded GGUF engine with text generation. NEXUS does not currently expose a verified per-model context-size control or a supported way to keep twelve engines resident. We must not claim that internal storage makes RAM irrelevant. Device-specific memory-mapped behavior, context/KV-cache tuning, accelerator offload and performance must be benchmarked on the actual phone before changing the runtime's safety thresholds.
+
 ## Local inference
 
 - Runtime: Arm AI Chat `com.arm:ai-chat:0.1.0`, an Android library built on llama.cpp.
 - Model format: GGUF.
-- Import: Android Storage Access Framework; selected GGUF files are copied into app-private storage and their metadata is parsed before install.
-- One-tap catalogue install: Qwen2.5-0.5B-Instruct Q4_K_M downloads from its pinned public Hugging Face revision without an AI/provider API key. The app supports HTTP Range resume into an app-private `.part` file, bounded size/storage checks, live progress, full-file SHA-256 verification, GGUF metadata validation and safe finalization that preserves an existing installation. Interrupted network transfers retain their partial bytes for retry; checksum- or metadata-invalid files are rejected and deleted.
+- Import: Android Storage Access Framework; selected GGUF files are validated and copied into the persistent on-device shared model folder `Documents/WASTI-NEXUS-Models/` (the phone's built-in shared storage, not RAM and not removable SD-card storage). Older app-private model files remain discoverable as a compatibility fallback.
+- One-tap catalogue install: catalogue GGUF files download from their pinned public Hugging Face revisions without an AI/provider API key. The app supports HTTP Range resume into a `.part` file in the same on-device model folder, bounded size/storage checks, live progress, full-file SHA-256 verification, GGUF metadata validation and safe finalization that preserves an existing installation. Interrupted network transfers retain their partial bytes for retry; checksum- or metadata-invalid files are rejected and deleted.
 - Model manager: multiple installed files can be selected, loaded one at a time, unloaded and removed.
 - Runtime lifecycle: load, chat, unload and release native memory.
 - Preflight: file size/storage checks and a conservative available-RAM estimate before model load.
