@@ -38,6 +38,19 @@ class NexusReportExporterTest {
         }
     }
 
+    @Test fun jsonAndHtmlExportsEscapeUntrustedReportContent() {
+        val hostile = report.copy(
+            title = "Report \"one\"",
+            sections = listOf(NexusReportSection("Findings", "<script>alert(\"x\")</script>\nSecond line"))
+        )
+        val json = NexusReportExporter.toJson(hostile)
+        val html = NexusReportExporter.toHtml(hostile)
+        assertTrue(json.contains("\\\"one\\\""))
+        assertTrue(json.contains("\\n"))
+        assertTrue(html.contains("&lt;script&gt;"))
+        assertTrue(!html.contains("<script>"))
+    }
+
     @Test fun plainTextReportIncludesCoverageAndSources() {
         val text = NexusReportExporter.toPlainText(report)
         assertTrue(text.contains("12 files scanned"))
