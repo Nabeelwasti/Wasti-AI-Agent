@@ -129,8 +129,19 @@ internal object NexusReportExporter {
     }
 
     fun powerPointParts(report: NexusReportDocument): Map<String, String> {
-        val slideContent = (listOf(NexusReportSection(report.title, "Generated: ${report.generatedAt}\nCoverage: ${report.coverage}")) +
-            report.sections).ifEmpty { listOf(NexusReportSection(report.title, report.coverage)) }
+        val slideContent = buildList {
+            add(NexusReportSection(report.title, "Generated: ${report.generatedAt}\nCoverage: ${report.coverage}"))
+            report.sections.forEach { section ->
+                val chunks = section.body.chunked(1_200).ifEmpty { listOf("") }
+                chunks.forEachIndexed { index, chunk ->
+                    val heading = if (chunks.size > 1) "${section.heading} (${index + 1}/${chunks.size})" else section.heading
+                    add(NexusReportSection(heading, chunk))
+                }
+            }
+            report.sourceFiles.chunked(25).forEachIndexed { index, sources ->
+                add(NexusReportSection("Sources ${index + 1}", sources.joinToString("\n")))
+            }
+        }
         val contentTypes = buildString {
             append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
             append("""<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>""")
@@ -166,7 +177,7 @@ internal object NexusReportExporter {
         )
         slideContent.forEachIndexed { index, section ->
             val paragraphs = (listOf(section.heading) + section.body.split('\n')).joinToString("") { line ->
-                """<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t xml:space="preserve">${xmlEscape(line.take(1800))}</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"""
+                """<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t xml:space="preserve">${xmlEscape(line)}</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"""
             }
             parts["ppt/slides/slide${index + 1}.xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvGrpSpPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="2" name="Report text"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="457200"/><a:ext cx="11277600" cy="5943600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="t"/><a:lstStyle/>$paragraphs</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"""
             parts["ppt/slides/_rels/slide${index + 1}.xml.rels"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>"""
