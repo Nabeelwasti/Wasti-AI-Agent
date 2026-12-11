@@ -2237,7 +2237,7 @@ private fun NexusScreen(
                     )
                     Column(Modifier.weight(1f)) {
                         Text("Enable AI-requested phone tools", style = MaterialTheme.typography.bodyMedium)
-                        Text("Optional, off by default. Works with one selected online brain only. Every tool call needs your approval; results are shared with that online model.", style = MaterialTheme.typography.bodySmall)
+                        Text("Optional, off by default. Tool calls use a compatible local Termux server or a selected online brain. Native Android chat is text-only and continues normally when no tool runtime is available. Every tool call needs your approval; results are shared only with the selected runtime.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
