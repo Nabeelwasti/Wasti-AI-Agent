@@ -83,4 +83,11 @@ class NexusFileSearchTest {
         val context = NexusFileSearch.formatForModel("Find missing file", emptyList())
         assertTrue(context.contains("No matching supported files"))
     }
+
+    @Test fun sharedStoragePermissionIsRequestedOnlyForFileSearchWhenMissing() {
+        assertTrue(NexusRuntimePolicy.shouldRequestSharedStorageAccess(true, false))
+        assertFalse(NexusRuntimePolicy.shouldRequestSharedStorageAccess(true, true))
+        assertFalse(NexusRuntimePolicy.shouldRequestSharedStorageAccess(false, false))
+    }
+
 }
