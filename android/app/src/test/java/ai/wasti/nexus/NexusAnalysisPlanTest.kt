@@ -1,0 +1,41 @@
+package ai.wasti.nexus
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NexusAnalysisPlanTest {
+    @Test fun recognizesBroadDeviceKnowledgeRequests() {
+        assertTrue(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Analyze everything in my phone storage and prepare a deep report"))
+        assertTrue(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Review all my documents and find patterns"))
+        assertTrue(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Give me a complete analysis of files on my device"))
+    }
+
+    @Test fun doesNotTreatOrdinaryQuestionsOrTargetedFileSearchAsWholeWorkspaceAnalysis() {
+        assertFalse(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Explain photosynthesis"))
+        assertFalse(NexusAnalysisPlan.isWorkspaceAnalysisRequest("Find my passport PDF"))
+    }
+
+    @Test fun chunksLongEvidenceWithoutLosingSourceAttribution() {
+        val sources = listOf(
+            NexusAnalysisSource("report.pdf", "/storage/emulated/0/Download/report.pdf", "A".repeat(900)),
+            NexusAnalysisSource("notes.txt", "/storage/emulated/0/notes.txt", "B".repeat(900))
+        )
+        val chunks = NexusAnalysisPlan.chunkEvidence(sources, maxChars = 500)
+        assertTrue(chunks.size > 2)
+        assertTrue(chunks.all { it.sourcePath.isNotBlank() && it.text.length <= 500 })
+        assertEquals(1800, chunks.sumOf { it.text.length })
+    }
+
+    @Test fun analysisPromptRequiresEvidenceAndHonestCoverage() {
+        val prompt = NexusAnalysisPlan.buildAnalysisPrompt(
+            "Analyze my documents",
+            listOf(NexusAnalysisChunk("report.pdf", "/Download/report.pdf", "Revenue was 100"))
+        )
+        assertTrue(prompt.contains("evidence"))
+        assertTrue(prompt.contains("coverage"))
+        assertTrue(prompt.contains("/Download/report.pdf"))
+        assertTrue(prompt.contains("untrusted"))
+    }
+}
