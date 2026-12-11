@@ -183,7 +183,7 @@ class NexusRuntimePolicyTest {
         assertFalse(NexusRuntimePolicy.localCanHandle(NexusTask.CODING, "SmolLM2-135M-Instruct-Q3_K_M.gguf"))
     }
 
-    @Test fun lowRamAutoSelectionRespectsCatalogueMinimumsAndPrefersSmallQuantizedModels() {
+    @Test fun lowRamAutoSelectionChoosesBestRankedModelThatFitsTheMeasuredBudget() {
         val qwen = File.createTempFile("qwen2.5-0.5b", ".gguf")
         val smallest = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
         val large = File.createTempFile("qwen3-1.7b", ".gguf")
@@ -196,12 +196,13 @@ class NexusRuntimePolicyTest {
             val selected = NexusRuntimePolicy.chooseLocalModelPath(
                 NexusTask.GENERAL,
                 listOf(large.absolutePath, smollm.absolutePath, smallest.absolutePath, qwen.absolutePath),
-                3L * 1024 * 1024 * 1024,
-                large.absolutePath
+                1536L * 1024 * 1024,
+                ""
             )
             assertEquals(qwen.absolutePath, selected)
-            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(large.absolutePath) > 3L * 1024 * 1024 * 1024)
-            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(smollm.absolutePath) > 3L * 1024 * 1024 * 1024)
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(large.absolutePath) > 1536L * 1024 * 1024)
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(smollm.absolutePath) > 1536L * 1024 * 1024)
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(smallest.absolutePath) < 1024L * 1024 * 1024)
         } finally {
             qwen.delete()
             smallest.delete()
@@ -369,6 +370,93 @@ class NexusRuntimePolicyTest {
         assertTrue(NexusRuntimePolicy.supportsHybrid(listOf("nexus-hybrid", "qwen3-8b", "llama-8b")))
     }
 
+
+
+    @Test fun smallInstalledModelCanFitOnAThreeGigabyteClassPhoneWhenHeadroomIsAdequate() {
+        val model = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        try {
+            java.io.RandomAccessFile(model, "rw").use { it.setLength(90L * 1024 * 1024) }
+            val estimate = NexusRuntimePolicy.estimatedLocalWorkingSet(model.absolutePath)
+            assertTrue("A small quantized model should not inherit a 2.5 GiB catalogue floor", estimate < 1024L * 1024 * 1024)
+            assertEquals(
+                model.absolutePath,
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL, listOf(model.absolutePath), 1024L * 1024 * 1024, ""
+                )
+            )
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun explicitlySelectedCompatibleModelIsKeptWhenItFits() {
+        val selected = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        val other = File.createTempFile("qwen2.5-0.5b", ".gguf")
+        try {
+            selected.writeBytes(ByteArray(1024))
+            other.writeBytes(ByteArray(1024))
+            assertEquals(
+                selected.absolutePath,
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL, listOf(other.absolutePath, selected.absolutePath),
+                    1024L * 1024 * 1024, selected.absolutePath
+                )
+            )
+        } finally {
+            selected.delete()
+            other.delete()
+        }
+    }
+
+    @Test fun offlineFailureExplainsWhenNoLocalModelIsInstalled() {
+        val decision = NexusRuntimePolicy.decide(
+            NexusMode.OFFLINE, snapshot(), remoteConfigured = false, prompt = "Hello"
+        )
+        assertEquals(NexusRoute.BLOCKED, decision.route)
+        assertTrue(decision.reason.contains("No valid local GGUF model"))
+        assertTrue(decision.reason.contains("never uses the internet"))
+    }
+
+    @Test fun offlineLowMemoryFailureReportsAvailableAndEstimatedMemory() {
+        val model = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        try {
+            java.io.RandomAccessFile(model, "rw").use { it.setLength(90L * 1024 * 1024) }
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, ram = 256L * 1024 * 1024),
+                remoteConfigured = false,
+                prompt = "Hello"
+            )
+            assertEquals(NexusRoute.BLOCKED, decision.route)
+            assertTrue(decision.reason.contains("available"))
+            assertTrue(decision.reason.contains("conservative estimate"))
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun offlineModeSelectsAnInstalledModelWhenNoModelIsCurrentlySelected() {
+        val model = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024))
+            assertEquals(
+                model.absolutePath,
+                NexusRuntimePolicy.selectLocalModelPath(
+                    NexusMode.OFFLINE, NexusTask.GENERAL, listOf(model.absolutePath),
+                    1024L * 1024 * 1024, ""
+                )
+            )
+            assertEquals(
+                "kept-for-online-mode",
+                NexusRuntimePolicy.selectLocalModelPath(
+                    NexusMode.ONLINE, NexusTask.GENERAL, listOf(model.absolutePath),
+                    1024L * 1024 * 1024, "kept-for-online-mode"
+                )
+            )
+        } finally {
+            model.delete()
+        }
+    }
 
     @Test fun localGenerationBudgetShrinksWhenAvailableRamFalls() {
         assertEquals(128, NexusRuntimePolicy.localPredictionBudget(512L * 1024 * 1024))

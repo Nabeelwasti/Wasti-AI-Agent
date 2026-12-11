@@ -36,8 +36,12 @@ internal object NexusRuntimePolicy {
         uri.scheme == "http" && uri.host?.lowercase() == "localhost"
     }.getOrDefault(false)
 
-    private const val GIB = 1024L * 1024L * 1024L
-    private const val LOCAL_RESERVE_BYTES = 512L * 1024L * 1024L
+    // The native Arm/llama.cpp runtime allocates more than the GGUF file itself.
+    // Keep a fixed reserve for context, batch buffers and native overhead, then
+    // scale the model-dependent part. This is a conservative admission estimate,
+    // not a promise that Android will never reclaim memory or kill the process.
+    private const val LOCAL_RUNTIME_RESERVE_BYTES = 512L * 1024L * 1024L
+    private const val LOCAL_MODEL_MULTIPLIER = 1.35
     private const val MIN_TERMUX_HEADROOM_BYTES = 768L * 1024L * 1024L
     private const val SEVERE_THERMAL_STATUS = 3
     private const val LOW_BATTERY_PERCENT = 12
@@ -68,20 +72,18 @@ internal object NexusRuntimePolicy {
         return if (normalized.endsWith("/v1", ignoreCase = true)) normalized else "$normalized/v1"
     }
 
-    private fun catalogueMinimumRamBytes(modelPath: String): Long {
-        val name = modelPath.substringAfterLast('/').lowercase()
-        val minimumGiB = when {
-            "qwen2.5-0.5b" in name || "qwen3-0.6b" in name ||
-                "smollm2-135m" in name || "smollm2-360m" in name -> 2.5
-            "tinyllama-1.1b" in name -> 3.2
-            "qwen2.5-coder-1.5b" in name || "olmo2-1b" in name -> 4.0
-            "qwen2.5-1.5b" in name || "smollm2-1.7b" in name -> 4.2
-            "deepseek-r1" in name -> 4.5
-            "qwen3-1.7b" in name -> 4.8
-            "granite" in name -> 5.5
-            else -> 0.0
-        }
-        return (minimumGiB * GIB).toLong()
+    fun shouldSelectLocalModel(mode: NexusMode): Boolean = mode != NexusMode.ONLINE
+
+    fun selectLocalModelPath(
+        mode: NexusMode,
+        task: NexusTask,
+        installedPaths: List<String>,
+        availableRamBytes: Long,
+        selectedPath: String
+    ): String = if (shouldSelectLocalModel(mode)) {
+        chooseLocalModelPath(task, installedPaths, availableRamBytes, selectedPath)
+    } else {
+        selectedPath
     }
 
     fun localPredictionBudget(availableRamBytes: Long): Int = when {
@@ -94,9 +96,8 @@ internal object NexusRuntimePolicy {
     fun estimatedLocalWorkingSet(modelPath: String): Long {
         val modelBytes = runCatching { File(modelPath).takeIf { it.isFile }?.length() ?: 0L }.getOrDefault(0L)
         if (modelBytes <= 0L) return Long.MAX_VALUE
-        val estimated = (modelBytes.toDouble() * 1.2).toLong() + LOCAL_RESERVE_BYTES
-        // Enforce the published model-catalogue minimums as well as the file-size estimate.
-        return maxOf(estimated, catalogueMinimumRamBytes(modelPath))
+        val estimatedModelBytes = (modelBytes.toDouble() * LOCAL_MODEL_MULTIPLIER).toLong()
+        return estimatedModelBytes + LOCAL_RUNTIME_RESERVE_BYTES
     }
 
     fun localCanHandle(task: NexusTask, modelPath: String): Boolean {
@@ -191,13 +192,58 @@ internal object NexusRuntimePolicy {
         val fitting = existing.filter {
             localCanHandle(task, it) && estimatedLocalWorkingSet(it) <= availableRamBytes
         }
+        val selectedFits = selectedPath in fitting
+        val preferredSpecialistMarker = when (task) {
+            NexusTask.CODING -> "coder"
+            NexusTask.REASONING -> "deepseek-r1"
+            else -> null
+        }
+        if (selectedFits) {
+            val specialist = preferredSpecialistMarker?.let { marker ->
+                fitting.firstOrNull { it.substringAfterLast('/').contains(marker, ignoreCase = true) }
+            }
+            // Keep the user's selected model unless this task has a genuinely
+            // more suitable installed specialist (e.g. a coder model for code).
+            if (specialist == null || selectedPath.substringAfterLast('/').contains(
+                    preferredSpecialistMarker.orEmpty(), ignoreCase = true
+                )
+            ) return selectedPath
+            return specialist
+        }
+
         val chosen = fitting.minByOrNull { path ->
             val name = path.substringAfterLast('/').lowercase()
             val index = ranked.indexOfFirst { name.contains(it) }
             if (index < 0) ranked.size else index
         }
-        if (chosen != null) return chosen
-        return selectedPath.takeIf { it in existing && estimatedLocalWorkingSet(it) <= availableRamBytes }.orEmpty()
+        return chosen.orEmpty()
+    }
+
+    private fun offlineBlockedReason(
+        task: NexusTask,
+        snapshot: NexusRuntimeSnapshot,
+        modelExists: Boolean,
+        memoryEnough: Boolean,
+        thermalSafe: Boolean,
+        batterySafe: Boolean
+    ): String {
+        val memoryUnit = 1024L * 1024L
+        return when {
+            task !in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING) ->
+                "Offline chat currently supports text tasks only. This request needs a dedicated ${task.name.lowercase().replace('_', ' ')} runtime; no internet request was made."
+            !modelExists ->
+                "No valid local GGUF model is selected or installed. Install a small text model, then try again. Offline mode never uses the internet."
+            !localCanHandle(task, snapshot.localModelPath) ->
+                "The selected local model is not compatible with this ${task.name.lowercase()} task. Choose a compatible text/coding/reasoning model or change the task."
+            !memoryEnough -> {
+                val requiredMb = estimatedLocalWorkingSet(snapshot.localModelPath) / memoryUnit
+                val availableMb = snapshot.availableRamBytes / memoryUnit
+                "Not enough free RAM for this model right now: Android reports about $availableMb MB available and the conservative estimate is $requiredMb MB. Close memory-heavy apps or select a smaller GGUF. Offline mode did not use the internet."
+            }
+            !thermalSafe -> "The phone is too warm for safe local inference. Let it cool down before trying again."
+            !batterySafe -> "Battery is critically low and the phone is not charging. Charge the phone before local inference."
+            else -> "No compatible local runtime is currently ready. Check the model and runtime status, then try again."
+        }
     }
 
     fun decide(mode: NexusMode, snapshot: NexusRuntimeSnapshot, remoteConfigured: Boolean, localServerAvailable: Boolean = false, prompt: String): NexusRouteDecision {
@@ -213,7 +259,10 @@ internal object NexusRuntimePolicy {
             return when {
                 localSafe -> NexusRouteDecision(NexusRoute.LOCAL, task, "Offline mode: use the installed local text model; internet is never used.")
                 termuxSafe -> NexusRouteDecision(NexusRoute.TERMUX, task, "Offline mode: use the paired loopback Termux inference server.")
-                else -> NexusRouteDecision(NexusRoute.BLOCKED, task, "Offline mode cannot complete this task: no compatible local runtime or sufficient device headroom.")
+                else -> NexusRouteDecision(
+                    NexusRoute.BLOCKED, task,
+                    offlineBlockedReason(task, snapshot, modelExists, memoryEnough, thermalSafe, batterySafe)
+                )
             }
         }
         if (mode == NexusMode.ONLINE) {
