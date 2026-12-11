@@ -3546,5 +3546,4 @@ private fun NexusScreen(
             }
         }
     }
-    }
 }
