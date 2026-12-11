@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
@@ -3033,19 +3035,33 @@ private fun NexusScreen(
                         ) {
                             Column(Modifier.padding(14.dp)) {
                                 Text(user, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(onClick = { clipboardManager.setText(AnnotatedString(user)) }) { Text("Copy") }
-                                    TextButton(onClick = {
-                                        prompt = user
-                                        val editedTurns = conversation.take(conversationIndex)
-                                        conversation = editedTurns
-                                        remoteConversation = emptyList()
-                                        streamingResponse = ""
-                                        scope.launch {
-                                            runCatching { persistConversation(editedTurns, emptyList()) }
-                                                .onFailure { historyNotice = "Edited conversation could not be saved: ${it.message}" }
-                                        }
-                                    }) { Text("Edit") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
+                                            clipboardManager.setText(AnnotatedString(user))
+                                            activityStatus = "Message copied to clipboard"
+                                        },
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy message")
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            prompt = user
+                                            val editedTurns = conversation.take(conversationIndex)
+                                            conversation = editedTurns
+                                            remoteConversation = emptyList()
+                                            streamingResponse = ""
+                                            scope.launch {
+                                                runCatching { persistConversation(editedTurns, emptyList()) }
+                                                    .onFailure { historyNotice = "Edited conversation could not be saved: ${it.message}" }
+                                            }
+                                            activityStatus = "Message ready to edit. Review it and send again."
+                                        },
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Edit, contentDescription = "Edit and resend message")
+                                    }
                                 }
                             }
                         }
@@ -3057,7 +3073,17 @@ private fun NexusScreen(
                     ) {
                         Text("WASTI NEXUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Text(parseNexusMarkdown(assistant), Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp))
-                        TextButton(onClick = { clipboardManager.setText(AnnotatedString(assistant)) }) { Text("Copy response") }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                            IconButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(assistant))
+                                    activityStatus = "Response copied to clipboard"
+                                },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy response")
+                            }
+                        }
                     }
                 }
                 if (collaborationTrace.isNotBlank()) {
@@ -3082,7 +3108,17 @@ private fun NexusScreen(
                     ) {
                         Text("WASTI NEXUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         SelectionContainer { Text(parseNexusMarkdown(streamingResponse), Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) }
-                        TextButton(onClick = { clipboardManager.setText(AnnotatedString(streamingResponse)) }) { Text("Copy response") }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                            IconButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(streamingResponse))
+                                    activityStatus = "Response copied to clipboard"
+                                },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy response")
+                            }
+                        }
                     }
                 }
                 if (answer.startsWith("Request failed:")) {
