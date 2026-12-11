@@ -35,6 +35,7 @@ class NexusAnalysisPlanTest {
         val selected = NexusAnalysisPlan.selectRelevantEvidence("analyse all my files", sources, maxChunks = 5, charsPerChunk = 500)
         assertEquals(5, selected.size)
         assertTrue(selected.all { it.text.length <= 500 && it.sourcePath.startsWith("/docs/") })
+        assertEquals(5, selected.map { it.sourcePath }.distinct().size)
     }
 
     @Test fun analysisPromptRequiresEvidenceAndHonestCoverage() {
