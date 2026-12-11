@@ -58,15 +58,21 @@ object NexusSystemAccess {
         "notification_listener" -> openNotificationListenerSettings(context)
         "health_connect" -> {
             val healthPackage = "com.google.android.apps.healthdata"
-            val healthIntent = Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:$healthPackage")
-            )
-            if (context.packageManager.getLaunchIntentForPackage(healthPackage) != null ||
-                healthIntent.resolveActivity(context.packageManager) != null
-            ) launch(context, healthIntent) else openAppDetails(context)
+            val installed = runCatching {
+                context.packageManager.getApplicationInfo(healthPackage, 0)
+            }.isSuccess
+            if (installed) launch(
+                context,
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$healthPackage"))
+            ) else openAppDetails(context)
         }
-        "contacts", "location", "notifications", "install_packages" -> openAppDetails(context)
+        "install_packages" -> if (android.os.Build.VERSION.SDK_INT >= 26) {
+            launch(
+                context,
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+            )
+        } else true
+        "contacts", "location", "notifications" -> openAppDetails(context)
         else -> false
     }
 
