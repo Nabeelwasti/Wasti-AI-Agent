@@ -240,20 +240,26 @@ internal object NexusReportExporter {
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 20f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = android.graphics.Color.rgb(28, 45, 75) }
         val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = android.graphics.Color.rgb(40, 85, 160) }
         val lines = mutableListOf<Pair<String, Int>>()
-        lines += report.title to 1
-        lines += "Generated: ${report.generatedAt}" to 0
-        lines += "Coverage: ${report.coverage}" to 0
+        wrap(report.title, titlePaint, 520f).forEach { lines += it to 2 }
+        wrap("Generated: ${report.generatedAt}", bodyPaint, 520f).forEach { lines += it to 0 }
+        wrap("Coverage: ${report.coverage}", bodyPaint, 520f).forEach { lines += it to 0 }
         report.sections.forEach { section ->
-            lines += section.heading to 1
+            wrap(section.heading, headingPaint, 520f).forEach { lines += it to 1 }
             wrap(section.body, bodyPaint, 520f).forEach { lines += it to 0 }
+        }
+        if (report.sourceFiles.isNotEmpty()) {
+            lines += "Sources" to 1
+            report.sourceFiles.forEach { source ->
+                wrap(source, bodyPaint, 520f).forEach { lines += it to 0 }
+            }
         }
         var pageNumber = 1
         var page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
         var canvas = page.canvas
         var y = 54f
         lines.forEach { (line, kind) ->
-            val paint = when (kind) { 1 -> if (y == 54f) titlePaint else headingPaint; else -> bodyPaint }
-            val spacing = if (kind == 1) 30f else 17f
+            val paint = when (kind) { 2 -> titlePaint; 1 -> headingPaint; else -> bodyPaint }
+            val spacing = when (kind) { 2 -> 34f; 1 -> 26f; else -> 17f }
             if (y + spacing > 790f) {
                 pdf.finishPage(page)
                 pageNumber++
@@ -261,7 +267,7 @@ internal object NexusReportExporter {
                 canvas = page.canvas
                 y = 54f
             }
-            canvas.drawText(line.take(110), 42f, y, paint)
+            canvas.drawText(line, 42f, y, paint)
             y += spacing
         }
         pdf.finishPage(page)
