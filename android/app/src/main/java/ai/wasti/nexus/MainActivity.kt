@@ -1573,7 +1573,6 @@ private fun NexusScreen(
             }
         }
     ) {
-    SelectionContainer {
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
@@ -3122,10 +3121,11 @@ private fun NexusScreen(
                                             text = { Text(format) },
                                             onClick = {
                                                 reportExportMenuIndex = null
+                                                val isLatestTurn = conversationIndex == conversation.lastIndex
                                                 pendingReport = NexusReportExporter.fromAssistantResponse(
                                                     assistant,
-                                                    lastAnalysisSourceFiles,
-                                                    lastAnalysisCoverage.ifBlank { "Chat response; no full storage scan attached." }
+                                                    if (isLatestTurn) lastAnalysisSourceFiles else emptyList(),
+                                                    if (isLatestTurn) lastAnalysisCoverage.ifBlank { "Chat response; no full storage scan attached." } else "Conversation response; no per-turn storage scan metadata attached."
                                                 )
                                                 selectedReportFormat = format
                                                 reportExportLauncher.launch("wasti-nexus-report.${format.lowercase()}")
@@ -3545,7 +3545,6 @@ private fun NexusScreen(
                 }
             }
         }
-    }
     }
     }
 }
