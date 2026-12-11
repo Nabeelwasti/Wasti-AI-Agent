@@ -48,6 +48,28 @@ object NexusSystemAccess {
     fun openAppDetails(context: Context) =
         launch(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
 
+    /**
+     * Opens the narrowest Android-managed settings surface for an optional feature.
+     * Android still requires the user to review and grant each special access.
+     */
+    fun openFeaturePermissionSettings(context: Context, feature: String): Boolean = when (feature) {
+        "shared_storage" -> openAllFilesAccess(context)
+        "accessibility" -> openAccessibilitySettings(context)
+        "notification_listener" -> openNotificationListenerSettings(context)
+        "health_connect" -> {
+            val healthPackage = "com.google.android.apps.healthdata"
+            val healthIntent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$healthPackage")
+            )
+            if (context.packageManager.getLaunchIntentForPackage(healthPackage) != null ||
+                healthIntent.resolveActivity(context.packageManager) != null
+            ) launch(context, healthIntent) else openAppDetails(context)
+        }
+        "contacts", "location", "notifications", "install_packages" -> openAppDetails(context)
+        else -> false
+    }
+
     fun hasAllFilesAccess(): Boolean =
         android.os.Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager()
 
