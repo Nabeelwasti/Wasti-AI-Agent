@@ -22,7 +22,7 @@ internal object NexusAnalysisPlan {
         "extract insights", "find patterns", "deep dive", "deep analysis"
     )
     private val broadTargets = listOf(
-        "my phone", "whole phone", "entire phone", "my entire phone", "my storage", "all my storage", "phone storage", "shared storage", "device storage",
+        "my phone", "whole phone", "entire phone", "my entire phone", "my device", "device files", "my data", "all my data", "all data", "data on my phone", "my gallery", "my photos", "my pictures", "all images", "my storage", "all my storage", "phone storage", "shared storage", "device storage",
         "all my files", "all files", "all documents", "my files", "my documents",
         "everything", "entire storage", "whole storage", "whole device", "all folders",
         "my downloads", "my folders", "storage"
