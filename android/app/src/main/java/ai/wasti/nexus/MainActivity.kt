@@ -1248,6 +1248,7 @@ private fun NexusScreen(
     var pendingReminderDraft by remember { mutableStateOf<NexusReminderDraft?>(null) }
     var pendingDeviceAction by remember { mutableStateOf<NexusDeviceActionDraft?>(null) }
     var showPermissionDashboard by remember { mutableStateOf(false) }
+    var showSharedStorageAccessDialog by remember { mutableStateOf(false) }
     var showActionAudit by remember { mutableStateOf(false) }
     var pendingAgentToolApproval by remember { mutableStateOf<PendingNexusAgentApproval?>(null) }
     var actionAuditRecords by remember { mutableStateOf(emptyList<NexusActionAuditRecord>()) }
@@ -1775,10 +1776,16 @@ private fun NexusScreen(
                                             }
                                         }
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
+                                        if (NexusRuntimePolicy.shouldRequestSharedStorageAccess(
+                                                fileSearchRequest, NexusFileSearch.hasAccess()
+                                            )
+                                        ) {
+                                            showSharedStorageAccessDialog = true
+                                            activityStatus = "Waiting for shared-storage permission"
+                                            answer = "Android needs your approval before NEXUS can search shared phone storage. Your files are not accessed until you grant it."
+                                            return@launch
+                                        }
                                         if (fileSearchRequest) {
-                                            require(NexusFileSearch.hasAccess()) {
-                                                "To search your shared phone storage, open Settings → Allow shared-storage file search and grant Android's All files access."
-                                            }
                                             activityStatus = "Searching shared storage locally…"
                                             val hits = withContext(Dispatchers.IO) {
                                                 NexusFileSearch.search(context, submittedPrompt)
@@ -1910,26 +1917,14 @@ private fun NexusScreen(
                                             localServerAvailable = localServerAvailable,
                                             prompt = textContextPrompt
                                         )
-                                        // The Arm native GGUF wrapper currently has no function-call API.
-                                        // When tool execution is explicitly enabled, prefer llama-server in
-                                        // Termux (which supports OpenAI tool calls with --jinja) rather than
-                                        // silently pretending native text generation can execute tools.
-                                        val decision = if (
-                                            agentToolsEnabled && mode != NexusMode.ONLINE &&
-                                            policyDecision.route == NexusRoute.LOCAL
-                                        ) {
-                                            if (localServerAvailable) {
-                                                policyDecision.copy(
-                                                    route = NexusRoute.TERMUX,
-                                                    reason = "Agent tools are enabled; using the local Termux tool-capable runtime."
-                                                )
-                                            } else {
-                                                policyDecision.copy(
-                                                    route = NexusRoute.BLOCKED,
-                                                    reason = "Native Android inference does not yet expose function calling. Configure the local Termux server with a tool-capable GGUF model, or turn off Agent tools."
-                                                )
-                                            }
-                                        } else policyDecision
+                                        // Native Android inference is text-only. If a compatible Termux
+                                        // tool server is available, route there; otherwise preserve ordinary
+                                        // local chat and clearly avoid claiming that phone tools ran.
+                                        val decision = NexusRuntimePolicy.resolveAgentToolRoute(
+                                            policyDecision,
+                                            toolsEnabled = agentToolsEnabled && mode != NexusMode.ONLINE,
+                                            termuxAvailable = localServerAvailable
+                                        )
                                         if (fileSearchRequest && decision.route == NexusRoute.REMOTE && !allowFileContextOnline) {
                                             throw IllegalStateException(
                                                 "Your file contents stayed on this phone. Switch to Offline mode or explicitly enable online file-context sharing in Settings before using a remote brain."
@@ -3130,6 +3125,32 @@ private fun NexusScreen(
                 else Text(activityStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                 if (historyNotice.isNotBlank()) {
                     Text(historyNotice, color = if (initialChatError.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                if (showSharedStorageAccessDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showSharedStorageAccessDialog = false },
+                        title = { Text("Allow shared-storage search?") },
+                        text = {
+                            Text(
+                                "Android protects shared phone storage. To find your documents and model files, NEXUS needs the special All files access permission. " +
+                                    "It will search only user-visible shared storage, not Android/data or other apps' private folders. " +
+                                    "File contents stay on this phone unless you separately enable online file-context sharing."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showSharedStorageAccessDialog = false
+                                answer = if (NexusSystemAccess.openAllFilesAccess(context)) {
+                                    "Review Android's All files access screen and explicitly allow WASTI NEXUS. Return here and send your search again."
+                                } else {
+                                    "Android's All files access settings could not be opened on this device."
+                                }
+                            }) { Text("Continue to Android settings") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showSharedStorageAccessDialog = false }) { Text("Not now") }
+                        }
+                    )
                 }
                 if (showPermissionDashboard) {
                     val statuses = NexusSystemAccess.permissionSnapshot(context)
