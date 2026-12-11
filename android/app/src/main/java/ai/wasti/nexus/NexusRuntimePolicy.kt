@@ -189,21 +189,34 @@ internal object NexusRuntimePolicy {
                 "qwen2.5-0.5b", "smollm2-360m", "smollm2-135m"
             )
         }
-        val selectedFits = selectedPath in existing &&
-            localCanHandle(task, selectedPath) &&
-            estimatedLocalWorkingSet(selectedPath) <= availableRamBytes
-        if (selectedFits) return selectedPath
-
         val fitting = existing.filter {
             localCanHandle(task, it) && estimatedLocalWorkingSet(it) <= availableRamBytes
         }
+        val selectedFits = selectedPath in fitting
+        val preferredSpecialistMarker = when (task) {
+            NexusTask.CODING -> "coder"
+            NexusTask.REASONING -> "deepseek-r1"
+            else -> null
+        }
+        if (selectedFits) {
+            val specialist = preferredSpecialistMarker?.let { marker ->
+                fitting.firstOrNull { it.substringAfterLast('/').contains(marker, ignoreCase = true) }
+            }
+            // Keep the user's selected model unless this task has a genuinely
+            // more suitable installed specialist (e.g. a coder model for code).
+            if (specialist == null || selectedPath.substringAfterLast('/').contains(
+                    preferredSpecialistMarker.orEmpty(), ignoreCase = true
+                )
+            ) return selectedPath
+            return specialist
+        }
+
         val chosen = fitting.minByOrNull { path ->
             val name = path.substringAfterLast('/').lowercase()
             val index = ranked.indexOfFirst { name.contains(it) }
             if (index < 0) ranked.size else index
         }
-        if (chosen != null) return chosen
-        return selectedPath.takeIf { it in existing && estimatedLocalWorkingSet(it) <= availableRamBytes }.orEmpty()
+        return chosen.orEmpty()
     }
 
     private fun offlineBlockedReason(
