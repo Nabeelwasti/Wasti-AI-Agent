@@ -1559,6 +1559,7 @@ private fun NexusScreen(
     ) {
     SelectionContainer {
     Scaffold(
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -1614,7 +1615,7 @@ private fun NexusScreen(
             )
         },
         bottomBar = {
-            Surface(modifier = Modifier.imePadding(), tonalElevation = 3.dp) {
+            Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth()) {
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (attachments.isNotEmpty()) {
@@ -1883,19 +1884,22 @@ private fun NexusScreen(
                                         val reclaimableBytes = if (localReady && loadedModelPath.isNotBlank()) {
                                             (NexusRuntimePolicy.estimatedLocalWorkingSet(loadedModelPath).coerceAtMost(beforeSelection.totalRamBytes) * 3L) / 4L
                                         } else 0L
-                                        val preferredLocalPath = if (mode == NexusMode.AUTO) {
+                                        val shouldSelectLocal = NexusRuntimePolicy.shouldSelectLocalModel(mode)
+                                        val preferredLocalPath = if (shouldSelectLocal) {
                                             NexusRuntimePolicy.chooseLocalModelPath(
-                                                task, installedModels, beforeSelection.availableRamBytes + reclaimableBytes, localModelPath
+                                                task, installedModels,
+                                                beforeSelection.availableRamBytes + reclaimableBytes,
+                                                localModelPath
                                             )
                                         } else localModelPath
-                                        if (mode == NexusMode.AUTO && preferredLocalPath.isNotBlank() && preferredLocalPath != loadedModelPath) {
+                                        if (shouldSelectLocal && preferredLocalPath.isNotBlank() && preferredLocalPath != loadedModelPath) {
                                             if (localReady) onUnloadLocal()
                                             localReady = false
                                             loadedModelPath = ""
                                             localModelPath = preferredLocalPath
                                             onSelectModel(preferredLocalPath)
                                         }
-                                        val effectiveLocalPath = if (mode == NexusMode.AUTO) preferredLocalPath else localModelPath
+                                        val effectiveLocalPath = if (shouldSelectLocal) preferredLocalPath else localModelPath
                                         val snapshot = NexusRuntimeProbe.read(
                                             context, effectiveLocalPath, localReady && loadedModelPath == effectiveLocalPath
                                         )
