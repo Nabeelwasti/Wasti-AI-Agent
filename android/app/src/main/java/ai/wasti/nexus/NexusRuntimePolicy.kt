@@ -74,6 +74,18 @@ internal object NexusRuntimePolicy {
 
     fun shouldSelectLocalModel(mode: NexusMode): Boolean = mode != NexusMode.ONLINE
 
+    fun selectLocalModelPath(
+        mode: NexusMode,
+        task: NexusTask,
+        installedPaths: List<String>,
+        availableRamBytes: Long,
+        selectedPath: String
+    ): String = if (shouldSelectLocalModel(mode)) {
+        chooseLocalModelPath(task, installedPaths, availableRamBytes, selectedPath)
+    } else {
+        selectedPath
+    }
+
     fun localPredictionBudget(availableRamBytes: Long): Int = when {
         availableRamBytes < 768L * 1024 * 1024 -> 128
         availableRamBytes < 1536L * 1024 * 1024 -> 256
