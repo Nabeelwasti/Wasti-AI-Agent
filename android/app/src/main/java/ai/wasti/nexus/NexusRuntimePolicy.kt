@@ -74,6 +74,32 @@ internal object NexusRuntimePolicy {
 
     fun shouldSelectLocalModel(mode: NexusMode): Boolean = mode != NexusMode.ONLINE
 
+    /**
+     * The Arm Android binding is text-generation only. Keep ordinary local chat
+     * available when agent tools are enabled, and route to Termux only when its
+     * compatible tool-capable server has actually been discovered.
+     */
+    fun resolveAgentToolRoute(
+        decision: NexusRouteDecision,
+        toolsEnabled: Boolean,
+        termuxAvailable: Boolean
+    ): NexusRouteDecision {
+        if (!toolsEnabled || decision.route != NexusRoute.LOCAL) return decision
+        return if (termuxAvailable) {
+            decision.copy(
+                route = NexusRoute.TERMUX,
+                reason = "Agent tools are enabled; using the compatible local Termux tool runtime."
+            )
+        } else {
+            decision.copy(
+                reason = decision.reason + " Agent tools are unavailable in the native Android runtime; continuing with normal text-only local chat. No phone action will be performed."
+            )
+        }
+    }
+
+    fun shouldRequestSharedStorageAccess(isFileSearchRequest: Boolean, hasAccess: Boolean): Boolean =
+        isFileSearchRequest && !hasAccess
+
     fun selectLocalModelPath(
         mode: NexusMode,
         task: NexusTask,
