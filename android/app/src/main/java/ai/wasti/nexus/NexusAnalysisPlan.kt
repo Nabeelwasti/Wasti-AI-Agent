@@ -135,5 +135,5 @@ internal object NexusAnalysisPlan {
         }
     }
 
-    fun supportedReportFormats(): List<String> = listOf("PDF", "PPTX", "CSV", "PNG", "JPG", "TXT", "MD")
+    fun supportedReportFormats(): List<String> = listOf("PDF", "PPTX", "CSV", "JSON", "HTML", "PNG", "JPG", "TXT", "MD")
 }
