@@ -21,6 +21,37 @@ internal data class NexusReportDocument(
 )
 
 internal object NexusReportExporter {
+
+    fun fromAssistantResponse(
+        response: String,
+        sourceFiles: List<String> = emptyList(),
+        coverage: String = "No local storage scan was attached to this response."
+    ): NexusReportDocument {
+        val sections = mutableListOf<NexusReportSection>()
+        var heading = "Analysis"
+        val body = StringBuilder()
+        response.lines().forEach { line ->
+            val candidate = line.trim().removePrefix("#").trim()
+            val isHeading = line.trimStart().startsWith("#") && candidate.isNotBlank()
+            if (isHeading) {
+                if (body.isNotEmpty()) sections += NexusReportSection(heading, body.toString().trim())
+                heading = candidate.take(160)
+                body.clear()
+            } else {
+                body.appendLine(line)
+            }
+        }
+        if (body.isNotEmpty()) sections += NexusReportSection(heading, body.toString().trim())
+        if (sections.isEmpty()) sections += NexusReportSection("Analysis", response.trim())
+        return NexusReportDocument(
+            title = "WASTI NEXUS Analysis Report",
+            generatedAt = java.text.DateFormat.getDateTimeInstance().format(java.util.Date()),
+            coverage = coverage,
+            sourceFiles = sourceFiles.distinct().take(250),
+            sections = sections
+        )
+    }
+
     fun toPlainText(report: NexusReportDocument): String = buildString {
         appendLine(report.title)
         appendLine("Generated: ${report.generatedAt}")
