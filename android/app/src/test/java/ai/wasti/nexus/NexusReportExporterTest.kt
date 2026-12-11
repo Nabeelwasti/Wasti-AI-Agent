@@ -2,6 +2,8 @@ package ai.wasti.nexus
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import javax.xml.parsers.DocumentBuilderFactory
 
 class NexusReportExporterTest {
     private val report = NexusReportDocument(
@@ -26,6 +28,14 @@ class NexusReportExporterTest {
         assertTrue(parts.containsKey("ppt/presentation.xml"))
         assertTrue(parts.containsKey("ppt/slides/slide1.xml"))
         assertTrue(parts.filterKeys { it.startsWith("ppt/slides/slide") && it.endsWith(".xml") }.values.any { it.contains("Key Findings") })
+    }
+
+    @Test fun allPowerPointXmlPartsAreWellFormed() {
+        val factory = DocumentBuilderFactory.newInstance()
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        NexusReportExporter.powerPointParts(report).filterKeys { it.endsWith(".xml") || it.endsWith(".rels") }.values.forEach { xml ->
+            factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+        }
     }
 
     @Test fun plainTextReportIncludesCoverageAndSources() {
