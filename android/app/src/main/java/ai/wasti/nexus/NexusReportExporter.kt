@@ -1,0 +1,203 @@
+package ai.wasti.nexus
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+internal data class NexusReportSection(val heading: String, val body: String)
+internal data class NexusReportDocument(
+    val title: String,
+    val generatedAt: String,
+    val coverage: String,
+    val sourceFiles: List<String>,
+    val sections: List<NexusReportSection>
+)
+
+internal object NexusReportExporter {
+    fun toPlainText(report: NexusReportDocument): String = buildString {
+        appendLine(report.title)
+        appendLine("Generated: ${report.generatedAt}")
+        appendLine("Coverage: ${report.coverage}")
+        appendLine()
+        appendLine("Sources:")
+        report.sourceFiles.forEach { appendLine("- $it") }
+        report.sections.forEach {
+            appendLine()
+            appendLine(it.heading)
+            appendLine(it.body)
+        }
+    }
+
+    fun toCsv(report: NexusReportDocument): String = buildString {
+        appendLine("\"Section\",\"Content\"")
+        appendCsvRow("Title", report.title)
+        appendCsvRow("Generated", report.generatedAt)
+        appendCsvRow("Coverage", report.coverage)
+        report.sourceFiles.forEach { appendCsvRow("Source", it) }
+        report.sections.forEach { appendCsvRow(it.heading, it.body) }
+    }
+
+    private fun StringBuilder.appendCsvRow(first: String, second: String) {
+        append('"').append(first.replace("\"", "\"\"")).append("\",\"")
+            .append(second.replace("\"", "\"\"")).appendLine("\"")
+    }
+
+    fun powerPointParts(report: NexusReportDocument): Map<String, String> {
+        val slideContent = (listOf(NexusReportSection(report.title, "Generated: ${report.generatedAt}\nCoverage: ${report.coverage}")) +
+            report.sections).ifEmpty { listOf(NexusReportSection(report.title, report.coverage)) }
+        val contentTypes = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
+            append("""<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>""")
+            append("""<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>""")
+            append("""<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>""")
+            append("""<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>""")
+            append("""<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>""")
+            slideContent.indices.forEach { append("""<Override PartName="/ppt/slides/slide${it + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>""") }
+            append("</Types>")
+        }
+        val slideIds = slideContent.indices.joinToString("") { """<p:sldId id="${256 + it}" r:id="rId${it + 2}"/>""" }
+        val presentationRels = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+            append("""<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>""")
+            slideContent.indices.forEach { append("""<Relationship Id="rId${it + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${it + 1}.xml"/>""") }
+            append("</Relationships>")
+        }
+        val slideMaster = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvGrpSpPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld><p:clrMap accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" bg1="lt1" bg2="lt2" folHlink="folHlink" hlink="hlink" tx1="dk1" tx2="dk2"/><p:sldLayoutIdLst><p:sldLayoutId id="1" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>"""
+        val masterRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>"""
+        val slideLayout = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1"><p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvGrpSpPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>"""
+        val layoutRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>"""
+        val theme = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="WASTI NEXUS"><a:themeElements><a:clrScheme name="NEXUS"><a:dk1><a:srgbClr val="172033"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="26364A"/></a:dk2><a:lt2><a:srgbClr val="F2F5FA"/></a:lt2><a:accent1><a:srgbClr val="356AE6"/></a:accent1><a:accent2><a:srgbClr val="18A999"/></a:accent2><a:accent3><a:srgbClr val="E09F3E"/></a:accent3><a:accent4><a:srgbClr val="9B5DE5"/></a:accent4><a:accent5><a:srgbClr val="F15BB5"/></a:accent5><a:accent6><a:srgbClr val="00BBF9"/></a:accent6><a:hlink><a:srgbClr val="0000FF"/></a:hlink><a:folHlink><a:srgbClr val="800080"/></a:folHlink></a:clrScheme><a:fontScheme name="NEXUS"><a:majorFont><a:latin typeface="Aptos Display"/></a:majorFont><a:minorFont><a:latin typeface="Aptos"/></a:minorFont></a:fontScheme><a:fmtScheme name="NEXUS"><a:fillStyleLst/><a:lnStyleLst/><a:effectStyleLst/><a:bgFillStyleLst/></a:fmtScheme></a:themeElements></a:theme>"""
+        val parts = linkedMapOf(
+            "[Content_Types].xml" to contentTypes,
+            "_rels/.rels" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>""",
+            "ppt/presentation.xml" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>$slideIds</p:sldIdLst><p:sldSz cx="12192000" cy="6858000" type="wide"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>""",
+            "ppt/_rels/presentation.xml.rels" to presentationRels,
+            "ppt/slideMasters/slideMaster1.xml" to slideMaster,
+            "ppt/slideMasters/_rels/slideMaster1.xml.rels" to masterRels,
+            "ppt/slideLayouts/slideLayout1.xml" to slideLayout,
+            "ppt/slideLayouts/_rels/slideLayout1.xml.rels" to layoutRels,
+            "ppt/theme/theme1.xml" to theme
+        )
+        slideContent.forEachIndexed { index, section ->
+            val paragraphs = (listOf(section.heading) + section.body.split('\n')).joinToString("") { line ->
+                """<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t xml:space="preserve">${xmlEscape(line.take(1800))}</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"""
+            }
+            parts["ppt/slides/slide${index + 1}.xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvGrpSpPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="2" name="Report text"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="457200"/><a:ext cx="11277600" cy="5943600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="t"/><a:lstStyle/>$paragraphs</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"""
+            parts["ppt/slides/_rels/slide${index + 1}.xml.rels"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>"""
+        }
+        return parts
+    }
+
+    private fun xmlEscape(value: String): String = value
+        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&apos;")
+
+    fun write(context: Context, uri: Uri, format: String, report: NexusReportDocument) {
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Android could not open the report destination.")
+        output.use { stream ->
+            when (format.uppercase()) {
+                "CSV" -> stream.write(toCsv(report).toByteArray(Charsets.UTF_8))
+                "TXT", "MD" -> stream.write(toPlainText(report).toByteArray(Charsets.UTF_8))
+                "PPTX" -> writeZip(stream, powerPointParts(report))
+                "PDF" -> writePdf(stream, report)
+                "PNG", "JPG", "JPEG" -> writeImage(stream, report, format.equals("PNG", true))
+                else -> throw IllegalArgumentException("Unsupported report format: $format")
+            }
+        }
+    }
+
+    private fun writeZip(output: OutputStream, parts: Map<String, String>) {
+        ZipOutputStream(output).use { zip ->
+            parts.forEach { (name, content) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(content.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun wrap(text: String, paint: Paint, width: Float): List<String> {
+        val result = mutableListOf<String>()
+        text.split('\n').forEach { paragraph ->
+            if (paragraph.isEmpty()) {
+                result += ""
+            } else {
+                var current = ""
+                paragraph.split(Regex("\\s+")).forEach { word ->
+                    val candidate = if (current.isEmpty()) word else "$current $word"
+                    if (paint.measureText(candidate) <= width || current.isEmpty()) current = candidate
+                    else { result += current; current = word }
+                }
+                if (current.isNotEmpty()) result += current
+            }
+        }
+        return result
+    }
+
+    private fun writePdf(output: OutputStream, report: NexusReportDocument) {
+        val pdf = PdfDocument()
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = android.graphics.Color.DKGRAY }
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 20f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = android.graphics.Color.rgb(28, 45, 75) }
+        val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); color = android.graphics.Color.rgb(40, 85, 160) }
+        val lines = mutableListOf<Pair<String, Int>>()
+        lines += report.title to 1
+        lines += "Generated: ${report.generatedAt}" to 0
+        lines += "Coverage: ${report.coverage}" to 0
+        report.sections.forEach { section ->
+            lines += section.heading to 1
+            wrap(section.body, bodyPaint, 520f).forEach { lines += it to 0 }
+        }
+        var pageNumber = 1
+        var page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
+        var canvas = page.canvas
+        var y = 54f
+        lines.forEach { (line, kind) ->
+            val paint = when (kind) { 1 -> if (y == 54f) titlePaint else headingPaint; else -> bodyPaint }
+            val spacing = if (kind == 1) 30f else 17f
+            if (y + spacing > 790f) {
+                pdf.finishPage(page)
+                pageNumber++
+                page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
+                canvas = page.canvas
+                y = 54f
+            }
+            canvas.drawText(line.take(110), 42f, y, paint)
+            y += spacing
+        }
+        pdf.finishPage(page)
+        pdf.writeTo(output)
+        pdf.close()
+    }
+
+    private fun writeImage(output: OutputStream, report: NexusReportDocument, png: Boolean) {
+        val bitmap = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(28, 45, 75); textSize = 42f; typeface = Typeface.DEFAULT_BOLD }
+        val heading = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(40, 85, 160); textSize = 30f; typeface = Typeface.DEFAULT_BOLD }
+        val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.DKGRAY; textSize = 23f }
+        var y = 90f
+        wrap(report.title, title, 1060f).forEach { canvas.drawText(it, 70f, y, title); y += 52f }
+        y += 18f
+        wrap("Generated: ${report.generatedAt} · ${report.coverage}", body, 1060f).forEach { canvas.drawText(it, 70f, y, body); y += 34f }
+        report.sections.take(5).forEach { section ->
+            y += 34f
+            if (y > 1450f) return@forEach
+            canvas.drawText(section.heading.take(80), 70f, y, heading)
+            y += 42f
+            wrap(section.body, body, 1060f).take(5).forEach { line ->
+                if (y < 1510f) { canvas.drawText(line.take(120), 70f, y, body); y += 34f }
+            }
+        }
+        bitmap.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, output)
+        bitmap.recycle()
+    }
+}
