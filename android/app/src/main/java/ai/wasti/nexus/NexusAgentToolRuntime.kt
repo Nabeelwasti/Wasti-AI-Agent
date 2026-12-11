@@ -188,9 +188,10 @@ internal object NexusAgentToolRuntime {
                     NexusReminderStore.cancel(context, reminder)
                     throw error
                 }
-                if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                    "Reminder saved and scheduled locally, but Android notifications are disabled. Enable them in App permissions."
-                else "Reminder saved on this phone. Android may delay its inexact alarm."
+                if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    NexusSystemAccess.openFeaturePermissionSettings(context, "notifications")
+                    "Reminder saved and scheduled locally. Android app-permission settings opened so you can optionally enable notifications; the reminder remains saved."
+                } else "Reminder saved on this phone. Android may delay its inexact alarm."
             }
             "nexus_click_visible_control" -> withContext(Dispatchers.Main.immediate) {
                 val label = draft.arguments.getString("label").trim().take(60)
