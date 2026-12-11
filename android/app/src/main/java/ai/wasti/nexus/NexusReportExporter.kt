@@ -66,6 +66,53 @@ internal object NexusReportExporter {
         }
     }
 
+    fun toJson(report: NexusReportDocument): String = buildString {
+        append("{\n")
+        append("  \"title\": \"").append(jsonEscape(report.title)).append("\",\n")
+        append("  \"generatedAt\": \"").append(jsonEscape(report.generatedAt)).append("\",\n")
+        append("  \"coverage\": \"").append(jsonEscape(report.coverage)).append("\",\n")
+        append("  \"sourceFiles\": [")
+        append(report.sourceFiles.joinToString(", ") { "\"\${jsonEscape(it)}\"" })
+        append("],\n  \"sections\": [")
+        append(report.sections.joinToString(",\n") { section ->
+            "{\"heading\": \"\${jsonEscape(section.heading)}\", \"body\": \"\${jsonEscape(section.body)}\"}"
+        })
+        append("]\n}\n")
+    }
+
+    fun toHtml(report: NexusReportDocument): String = buildString {
+        append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>")
+        append(htmlEscape(report.title))
+        append("</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:900px;margin:40px auto;padding:0 22px;color:#1d2939}h1{color:#17345c}h2{color:#285ca8;margin-top:32px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fb;padding:16px;border-radius:10px}.meta{color:#526173}</style></head><body><h1>")
+        append(htmlEscape(report.title)).append("</h1><p class=\"meta\">Generated: ")
+        append(htmlEscape(report.generatedAt)).append("<br>Coverage: ").append(htmlEscape(report.coverage))
+        append("</p><h2>Sources</h2><ul>")
+        report.sourceFiles.forEach { append("<li>").append(htmlEscape(it)).append("</li>") }
+        append("</ul>")
+        report.sections.forEach { section ->
+            append("<h2>").append(htmlEscape(section.heading)).append("</h2><pre>")
+                .append(htmlEscape(section.body)).append("</pre>")
+        }
+        append("</body></html>")
+    }
+
+    private fun jsonEscape(value: String): String = buildString {
+        value.forEach { char ->
+            when (char) {
+                '\\\\' -> append("\\\\\\\\")
+                '"' -> append("\\\\\"")
+                '\\n' -> append("\\\\n")
+                '\\r' -> append("\\\\r")
+                '\\t' -> append("\\\\t")
+                else -> if (char.code < 0x20) append("\\\\u%04x".format(char.code)) else append(char)
+            }
+        }
+    }
+
+    private fun htmlEscape(value: String): String = value
+        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&#39;")
+
     fun toCsv(report: NexusReportDocument): String = buildString {
         appendLine("\"Section\",\"Content\"")
         appendCsvRow("Title", report.title)
@@ -136,6 +183,8 @@ internal object NexusReportExporter {
         output.use { stream ->
             when (format.uppercase()) {
                 "CSV" -> stream.write(toCsv(report).toByteArray(Charsets.UTF_8))
+                "JSON" -> stream.write(toJson(report).toByteArray(Charsets.UTF_8))
+                "HTML" -> stream.write(toHtml(report).toByteArray(Charsets.UTF_8))
                 "TXT", "MD" -> stream.write(toPlainText(report).toByteArray(Charsets.UTF_8))
                 "PPTX" -> writeZip(stream, powerPointParts(report))
                 "PDF" -> writePdf(stream, report)
