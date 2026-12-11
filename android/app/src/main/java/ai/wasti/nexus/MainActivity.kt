@@ -1791,6 +1791,10 @@ private fun NexusScreen(
                                         }
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
                                         val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
+                                        if (!storageAnalysisRequest) {
+                                            lastAnalysisSourceFiles = emptyList()
+                                            lastAnalysisCoverage = ""
+                                        }
                                         val fileContextRequest = fileSearchRequest || storageAnalysisRequest
                                         if (NexusRuntimePolicy.shouldRequestSharedStorageAccess(
                                                 fileContextRequest, NexusFileSearch.hasAccess()
