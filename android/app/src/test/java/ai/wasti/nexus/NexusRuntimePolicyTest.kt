@@ -435,10 +435,27 @@ class NexusRuntimePolicyTest {
         }
     }
 
-    @Test fun offlineModeParticipatesInInstalledLocalModelSelection() {
-        assertTrue(NexusRuntimePolicy.shouldSelectLocalModel(NexusMode.OFFLINE))
-        assertTrue(NexusRuntimePolicy.shouldSelectLocalModel(NexusMode.AUTO))
-        assertFalse(NexusRuntimePolicy.shouldSelectLocalModel(NexusMode.ONLINE))
+    @Test fun offlineModeSelectsAnInstalledModelWhenNoModelIsCurrentlySelected() {
+        val model = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024))
+            assertEquals(
+                model.absolutePath,
+                NexusRuntimePolicy.selectLocalModelPath(
+                    NexusMode.OFFLINE, NexusTask.GENERAL, listOf(model.absolutePath),
+                    1024L * 1024 * 1024, ""
+                )
+            )
+            assertEquals(
+                "kept-for-online-mode",
+                NexusRuntimePolicy.selectLocalModelPath(
+                    NexusMode.ONLINE, NexusTask.GENERAL, listOf(model.absolutePath),
+                    1024L * 1024 * 1024, "kept-for-online-mode"
+                )
+            )
+        } finally {
+            model.delete()
+        }
     }
 
     @Test fun localGenerationBudgetShrinksWhenAvailableRamFalls() {
