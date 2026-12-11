@@ -27,7 +27,7 @@ The scan is intentionally bounded to protect a phone: up to 8,000 visited entrie
 
 ## Report export formats
 
-Assistant responses can be exported as PDF, PPTX, CSV, PNG, JPG, TXT or Markdown. PDF and PPTX contain the structured report. CSV stores report sections and source references. PNG/JPG are visual summary pages, not a substitute for the full multi-page report; use PDF or PPTX for the complete content.
+Assistant responses can be exported as PDF, PPTX, CSV, JSON, HTML, PNG, JPG, TXT or Markdown. PDF and PPTX contain the structured report. CSV stores report sections and source references. PNG/JPG are visual summary pages, not a substitute for the full multi-page report; use PDF or PPTX for the complete content.
 
 ## Learning versus model training
 
