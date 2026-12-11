@@ -2240,7 +2240,7 @@ private fun NexusScreen(
                         "Android All files access settings are unavailable on this device."
                     }
                 }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (NexusSystemAccess.hasAllFilesAccess()) "Persistent shared model storage & file search · enabled" else "Enable persistent shared model storage & file search")
+                    Text(if (NexusSystemAccess.hasAllFilesAccess()) "Persistent shared storage, file search & analysis · enabled" else "Enable shared storage for model files, search & analysis")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
@@ -3186,7 +3186,7 @@ private fun NexusScreen(
                         title = { Text("Allow shared-storage search?") },
                         text = {
                             Text(
-                                "Android protects shared phone storage. To find your documents and model files, NEXUS needs the special All files access permission. " +
+                                "Android protects shared phone storage. To search or analyse supported documents and model files, NEXUS needs the special All files access permission. " +
                                     "It will search only user-visible shared storage, not Android/data or other apps' private folders. " +
                                     "File contents stay on this phone unless you separately enable online file-context sharing."
                             )
@@ -3195,7 +3195,7 @@ private fun NexusScreen(
                             TextButton(onClick = {
                                 showSharedStorageAccessDialog = false
                                 answer = if (NexusSystemAccess.openAllFilesAccess(context)) {
-                                    "Review Android's All files access screen and explicitly allow WASTI NEXUS. Return here and send your search again."
+                                    "Review Android's All files access screen and explicitly allow WASTI NEXUS. Return here and send your search or analysis request again."
                                 } else {
                                     "Android's All files access settings could not be opened on this device."
                                 }
