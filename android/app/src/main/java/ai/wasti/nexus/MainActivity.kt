@@ -3041,7 +3041,7 @@ private fun NexusScreen(
                                             clipboardManager.setText(AnnotatedString(user))
                                             activityStatus = "Message copied to clipboard"
                                         },
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(Icons.Filled.ContentCopy, contentDescription = "Copy message")
                                     }
@@ -3058,7 +3058,7 @@ private fun NexusScreen(
                                             }
                                             activityStatus = "Message ready to edit. Review it and send again."
                                         },
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(Icons.Filled.Edit, contentDescription = "Edit and resend message")
                                     }
@@ -3079,7 +3079,7 @@ private fun NexusScreen(
                                     clipboardManager.setText(AnnotatedString(assistant))
                                     activityStatus = "Response copied to clipboard"
                                 },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Filled.ContentCopy, contentDescription = "Copy response")
                             }
@@ -3114,7 +3114,7 @@ private fun NexusScreen(
                                     clipboardManager.setText(AnnotatedString(streamingResponse))
                                     activityStatus = "Response copied to clipboard"
                                 },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Filled.ContentCopy, contentDescription = "Copy response")
                             }
