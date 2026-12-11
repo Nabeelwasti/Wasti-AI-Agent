@@ -370,6 +370,49 @@ class NexusRuntimePolicyTest {
     }
 
 
+
+    @Test fun smallInstalledModelCanFitOnAThreeGigabyteClassPhoneWhenHeadroomIsAdequate() {
+        val model = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        try {
+            java.io.RandomAccessFile(model, "rw").use { it.setLength(90L * 1024 * 1024) }
+            val estimate = NexusRuntimePolicy.estimatedLocalWorkingSet(model.absolutePath)
+            assertTrue("A small quantized model should not inherit a 2.5 GiB catalogue floor", estimate < 1024L * 1024 * 1024)
+            assertEquals(
+                model.absolutePath,
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL, listOf(model.absolutePath), 1024L * 1024 * 1024, ""
+                )
+            )
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun explicitlySelectedCompatibleModelIsKeptWhenItFits() {
+        val selected = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        val other = File.createTempFile("qwen2.5-0.5b", ".gguf")
+        try {
+            selected.writeBytes(ByteArray(1024))
+            other.writeBytes(ByteArray(1024))
+            assertEquals(
+                selected.absolutePath,
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL, listOf(other.absolutePath, selected.absolutePath),
+                    1024L * 1024 * 1024, selected.absolutePath
+                )
+            )
+        } finally {
+            selected.delete()
+            other.delete()
+        }
+    }
+
+    @Test fun offlineModeParticipatesInInstalledLocalModelSelection() {
+        assertTrue(NexusRuntimePolicy.shouldSelectLocalModel(NexusMode.OFFLINE))
+        assertTrue(NexusRuntimePolicy.shouldSelectLocalModel(NexusMode.AUTO))
+        assertFalse(NexusRuntimePolicy.shouldSelectLocalModel(NexusMode.ONLINE))
+    }
+
     @Test fun localGenerationBudgetShrinksWhenAvailableRamFalls() {
         assertEquals(128, NexusRuntimePolicy.localPredictionBudget(512L * 1024 * 1024))
         assertEquals(256, NexusRuntimePolicy.localPredictionBudget(1024L * 1024 * 1024))
