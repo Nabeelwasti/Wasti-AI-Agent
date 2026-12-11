@@ -22,7 +22,7 @@ internal object NexusAnalysisPlan {
         "extract insights", "find patterns", "deep dive", "deep analysis"
     )
     private val broadTargets = listOf(
-        "my phone", "my storage", "phone storage", "shared storage", "device storage",
+        "my phone", "whole phone", "entire phone", "my entire phone", "my storage", "all my storage", "phone storage", "shared storage", "device storage",
         "all my files", "all files", "all documents", "my files", "my documents",
         "everything", "entire storage", "whole storage", "whole device", "all folders",
         "my downloads", "my folders", "storage"
@@ -46,10 +46,6 @@ internal object NexusAnalysisPlan {
                 var part = 1
                 while (start < source.text.length) {
                     var end = minOf(start + maxChars, source.text.length)
-                    if (end < source.text.length) {
-                        val boundary = source.text.lastIndexOf('\n', end - 1).takeIf { it > start + maxChars / 2 }
-                        if (boundary != null) end = boundary + 1
-                    }
                     add(
                         NexusAnalysisChunk(
                             sourceName = source.name,
