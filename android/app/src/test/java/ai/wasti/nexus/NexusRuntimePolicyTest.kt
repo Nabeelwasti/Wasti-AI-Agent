@@ -183,7 +183,7 @@ class NexusRuntimePolicyTest {
         assertFalse(NexusRuntimePolicy.localCanHandle(NexusTask.CODING, "SmolLM2-135M-Instruct-Q3_K_M.gguf"))
     }
 
-    @Test fun lowRamAutoSelectionRespectsCatalogueMinimumsAndPrefersSmallQuantizedModels() {
+    @Test fun lowRamAutoSelectionChoosesBestRankedModelThatFitsTheMeasuredBudget() {
         val qwen = File.createTempFile("qwen2.5-0.5b", ".gguf")
         val smallest = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
         val large = File.createTempFile("qwen3-1.7b", ".gguf")
@@ -196,12 +196,13 @@ class NexusRuntimePolicyTest {
             val selected = NexusRuntimePolicy.chooseLocalModelPath(
                 NexusTask.GENERAL,
                 listOf(large.absolutePath, smollm.absolutePath, smallest.absolutePath, qwen.absolutePath),
-                3L * 1024 * 1024 * 1024,
-                large.absolutePath
+                1536L * 1024 * 1024,
+                ""
             )
             assertEquals(qwen.absolutePath, selected)
-            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(large.absolutePath) > 3L * 1024 * 1024 * 1024)
-            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(smollm.absolutePath) > 3L * 1024 * 1024 * 1024)
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(large.absolutePath) > 1536L * 1024 * 1024)
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(smollm.absolutePath) > 1536L * 1024 * 1024)
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(smallest.absolutePath) < 1024L * 1024 * 1024)
         } finally {
             qwen.delete()
             smallest.delete()
