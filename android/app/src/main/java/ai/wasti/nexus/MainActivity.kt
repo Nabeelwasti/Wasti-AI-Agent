@@ -1233,7 +1233,7 @@ private fun NexusScreen(
     }
     var localReady by remember { mutableStateOf(false) }
     var loadedModelPath by remember { mutableStateOf("") }
-    var autoLoadAttemptedPath by remember { mutableStateOf("") }
+    var autoLoadAttemptedPath by remember { mutableStateOf(localModelPath) }
     var modelLoadError by remember { mutableStateOf("") }
     var activityStatus by remember { mutableStateOf("Ready") }
     var collaborationTrace by remember { mutableStateOf("") }
@@ -1419,8 +1419,10 @@ private fun NexusScreen(
     // Automatically load the selected model after launch, import or model selection.
     LaunchedEffect(localModelPath, installedModels) {
         androidx.compose.runtime.snapshotFlow { busy }.first { isBusy -> !isBusy }
-        if (localModelPath.isBlank() || localModelPath !in installedModels ||
-            loadedModelPath == localModelPath || autoLoadAttemptedPath == localModelPath) return@LaunchedEffect
+        if (!NexusStartupPolicy.shouldAutoLoadSelectedModel(
+                localModelPath, installedModels, loadedModelPath, autoLoadAttemptedPath
+            )
+        ) return@LaunchedEffect
         autoLoadAttemptedPath = localModelPath
         modelLoadError = ""
         busy = true
@@ -1520,7 +1522,7 @@ private fun NexusScreen(
                     freeStorageBytes = onFreeStorage()
                     modelLoadError = ""
                     autoLoadAttemptedPath = ""
-                    answer = "Model imported and GGUF metadata validated. Loading it automatically..."
+                    answer = "Model imported and GGUF metadata validated. It is ready; load it when you choose from the model library."
                 } catch (error: Exception) {
                     answer = "Model import failed: ${error.message}"
                 } finally {
@@ -2716,7 +2718,7 @@ private fun NexusScreen(
                         }
                     }) { Text("Retry model load") }
                 } else {
-                    Text(if (localReady && loadedModelPath == localModelPath) "Selected model is loaded and ready." else "Selected model will load automatically. No manual Load Model step is required.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (localReady && loadedModelPath == localModelPath) "Selected model is loaded and ready." else "Model loading is manual to keep startup stable and protect phone memory. Tap an installed model card when you are ready to load it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (localModelPath.isNotBlank() && NexusModelStorage.isManagedModel(context, localModelPath)) {
                     OutlinedButton(
