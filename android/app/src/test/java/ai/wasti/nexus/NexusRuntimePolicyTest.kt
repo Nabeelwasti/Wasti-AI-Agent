@@ -407,6 +407,33 @@ class NexusRuntimePolicyTest {
         }
     }
 
+    @Test fun offlineFailureExplainsWhenNoLocalModelIsInstalled() {
+        val decision = NexusRuntimePolicy.decide(
+            NexusMode.OFFLINE, snapshot(), remoteConfigured = false, prompt = "Hello"
+        )
+        assertEquals(NexusRoute.BLOCKED, decision.route)
+        assertTrue(decision.reason.contains("No valid local GGUF model"))
+        assertTrue(decision.reason.contains("never uses the internet"))
+    }
+
+    @Test fun offlineLowMemoryFailureReportsAvailableAndEstimatedMemory() {
+        val model = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        try {
+            java.io.RandomAccessFile(model, "rw").use { it.setLength(90L * 1024 * 1024) }
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, ram = 256L * 1024 * 1024),
+                remoteConfigured = false,
+                prompt = "Hello"
+            )
+            assertEquals(NexusRoute.BLOCKED, decision.route)
+            assertTrue(decision.reason.contains("available"))
+            assertTrue(decision.reason.contains("conservative estimate"))
+        } finally {
+            model.delete()
+        }
+    }
+
     @Test fun offlineModeParticipatesInInstalledLocalModelSelection() {
         assertTrue(NexusRuntimePolicy.shouldSelectLocalModel(NexusMode.OFFLINE))
         assertTrue(NexusRuntimePolicy.shouldSelectLocalModel(NexusMode.AUTO))
