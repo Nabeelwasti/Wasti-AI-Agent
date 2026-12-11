@@ -73,7 +73,7 @@ internal object NexusAnalysisPlan {
         charsPerChunk: Int = 1_200
     ): List<NexusAnalysisChunk> {
         require(maxChunks > 0 && charsPerChunk > 0)
-        val terms = Regex("[\\\\p{L}\\\\p{N}]{3,}")
+        val terms = Regex("[\\p{L}\\p{N}]{3,}")
             .findAll(userRequest.lowercase(Locale.ROOT))
             .map { it.value }
             .filterNot { it in setOf("analyze", "analysis", "everything", "storage", "files", "documents", "phone") }
