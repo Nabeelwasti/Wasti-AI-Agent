@@ -72,19 +72,40 @@ internal object NexusAnalysisPlan {
         val terms = Regex("[\\p{L}\\p{N}]{3,}")
             .findAll(userRequest.lowercase(Locale.ROOT))
             .map { it.value }
-            .filterNot { it in setOf("analyze", "analysis", "everything", "storage", "files", "documents", "phone") }
+            .filterNot { it in setOf("analyze", "analysis", "everything", "storage", "files", "documents", "phone", "analyse") }
             .distinct()
             .toList()
         val candidates = chunkEvidence(sources, charsPerChunk)
         if (candidates.size <= maxChunks) return candidates
-        val ranked = candidates.mapIndexed { index, chunk ->
+
+        fun score(chunk: NexusAnalysisChunk): Int {
             val value = chunk.text.lowercase(Locale.ROOT)
-            val score = terms.sumOf { term -> if (value.contains(term)) 5 else 0 } +
-                if (chunk.part == 1) 1 else 0
-            Triple(score, index, chunk)
-        }.sortedWith(compareByDescending<Triple<Int, Int, NexusAnalysisChunk>> { it.first }.thenBy { it.second })
-        val selected = ranked.take(maxChunks).sortedBy { it.second }.map { it.third }
-        return selected
+            return terms.sumOf { term -> if (value.contains(term)) 5 else 0 }
+        }
+
+        val groups = candidates.groupBy { it.sourcePath }
+        val representatives = groups.values.map { chunks ->
+            chunks.maxWithOrNull(compareBy<NexusAnalysisChunk> { score(it) }.thenByDescending { it.part })!!
+        }
+        val rankedRepresentatives = representatives.sortedWith(
+            compareByDescending<NexusAnalysisChunk> { score(it) }
+                .thenBy { it.sourcePath }
+        )
+        val chosen = if (terms.isEmpty() || rankedRepresentatives.firstOrNull()?.let(::score) == 0) {
+            val ordered = representatives.sortedBy { it.sourcePath }
+            if (ordered.size <= maxChunks) ordered else
+                (0 until maxChunks).map { index -> ordered[(index * ordered.size) / maxChunks] }
+        } else {
+            rankedRepresentatives.take(maxChunks)
+        }.toMutableList()
+
+        if (chosen.size < maxChunks) {
+            val chosenKeys = chosen.map { it.sourcePath to it.part }.toSet()
+            val remaining = candidates.filterNot { (it.sourcePath to it.part) in chosenKeys }
+                .sortedWith(compareByDescending<NexusAnalysisChunk> { score(it) }.thenBy { it.sourcePath }.thenBy { it.part })
+            chosen += remaining.take(maxChunks - chosen.size)
+        }
+        return chosen.take(maxChunks)
     }
 
     fun buildAnalysisPrompt(
