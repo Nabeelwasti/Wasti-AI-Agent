@@ -464,4 +464,24 @@ class NexusRuntimePolicyTest {
         assertEquals(384, NexusRuntimePolicy.localPredictionBudget(2L * 1024 * 1024 * 1024))
         assertEquals(512, NexusRuntimePolicy.localPredictionBudget(3L * 1024 * 1024 * 1024))
     }
+
+    @Test fun nativeTextRuntimeKeepsChatAvailableWhenAgentToolsAreEnabledButTermuxIsUnavailable() {
+        val original = NexusRouteDecision(NexusRoute.LOCAL, NexusTask.GENERAL, "native route")
+        val resolved = NexusRuntimePolicy.resolveAgentToolRoute(original, toolsEnabled = true, termuxAvailable = false)
+        assertEquals(NexusRoute.LOCAL, resolved.route)
+        assertTrue(resolved.reason.contains("text-only", ignoreCase = true))
+    }
+
+    @Test fun toolEnabledLocalChatUsesTermuxOnlyWhenItsCompatibleRuntimeIsAvailable() {
+        val original = NexusRouteDecision(NexusRoute.LOCAL, NexusTask.GENERAL, "native route")
+        val resolved = NexusRuntimePolicy.resolveAgentToolRoute(original, toolsEnabled = true, termuxAvailable = true)
+        assertEquals(NexusRoute.TERMUX, resolved.route)
+    }
+
+    @Test fun disabledAgentToolsDoNotChangeTheSelectedLocalRoute() {
+        val original = NexusRouteDecision(NexusRoute.LOCAL, NexusTask.GENERAL, "native route")
+        val resolved = NexusRuntimePolicy.resolveAgentToolRoute(original, toolsEnabled = false, termuxAvailable = true)
+        assertEquals(original, resolved)
+    }
+
 }

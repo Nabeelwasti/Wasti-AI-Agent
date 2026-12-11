@@ -115,7 +115,7 @@ internal object NexusAgentToolRuntime {
         when (draft.name) {
             "nexus_read_screen" -> withContext(Dispatchers.Main.immediate) {
                 val service = NexusAccessibilityService.current()
-                    ?: return@withContext "Accessibility access is not enabled. Nothing was read."
+                    ?: return@withContext if (NexusSystemAccess.openFeaturePermissionSettings(context, "accessibility")) "Android Accessibility settings opened. Enable WASTI NEXUS only if you want screen-reading or approved device-control tools, then return and retry." else "Accessibility settings could not be opened. Nothing was read."
                 val nodes = service.snapshot(120).filter { it.enabled && (it.text.isNotBlank() || it.contentDescription.isNotBlank()) }
                 if (nodes.isEmpty()) "No readable screen labels are exposed by the foreground app."
                 else buildString {
@@ -127,7 +127,7 @@ internal object NexusAgentToolRuntime {
             }
             "nexus_read_notifications" -> withContext(Dispatchers.Main.immediate) {
                 val listener = NexusNotificationListenerService.current()
-                    ?: return@withContext "Notification access is not enabled. Nothing was read."
+                    ?: return@withContext if (NexusSystemAccess.openFeaturePermissionSettings(context, "notification_listener")) "Android notification-access settings opened. Enable WASTI NEXUS only if you want it to read active notifications after each approved request, then retry." else "Notification access settings could not be opened. Nothing was read."
                 val items = listener.readActiveNotifications(25)
                 if (items.isEmpty()) "No readable active notifications were found."
                 else buildString {
@@ -139,12 +139,14 @@ internal object NexusAgentToolRuntime {
             }
             "nexus_dismiss_notifications" -> withContext(Dispatchers.Main.immediate) {
                 val listener = NexusNotificationListenerService.current()
-                    ?: return@withContext "Notification access is not enabled. No notifications were dismissed."
+                    ?: return@withContext if (NexusSystemAccess.openFeaturePermissionSettings(context, "notification_listener")) "Android notification-access settings opened. Enable WASTI NEXUS only if you want approved notification actions, then retry." else "Notification access settings could not be opened. No notifications were dismissed."
                 "Android received dismissal requests for ${listener.dismissActiveNotifications(25)} active notifications. Protected and ongoing notifications may remain."
             }
             "nexus_search_contacts" -> withContext(Dispatchers.IO) {
-                if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-                    return@withContext "Contacts permission is not granted. No contacts were read."
+                if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                    NexusSystemAccess.openFeaturePermissionSettings(context, "contacts")
+                    return@withContext "Android app-permission settings opened. Allow Contacts only if you want NEXUS to search contact names, then return and retry. No contacts were read."
+                }
                 val query = draft.arguments.getString("query").trim().take(80)
                 require(query.isNotBlank()) { "Enter a contact name to search." }
                 val names = LinkedHashSet<String>()
@@ -163,7 +165,10 @@ internal object NexusAgentToolRuntime {
             }
             "nexus_search_shared_files" -> withContext(Dispatchers.IO) {
                 if (!allowFileContextOnline) return@withContext "Online file sharing is disabled. The user must enable the separate setting before file excerpts can be sent to an online model."
-                if (!NexusFileSearch.hasAccess()) return@withContext "Shared-storage access is not granted. No files were searched."
+                if (!NexusFileSearch.hasAccess()) {
+                    val opened = NexusSystemAccess.openFeaturePermissionSettings(context, "shared_storage")
+                    return@withContext if (opened) "Android All files access settings opened. Grant access only if you want NEXUS to search shared phone storage, then return and retry. No files were searched." else "Android All files access settings could not be opened. No files were searched."
+                }
                 val query = draft.arguments.getString("query").trim().take(200)
                 require(query.isNotBlank()) { "Enter a file name or subject to search." }
                 NexusFileSearch.formatForModel(query, NexusFileSearch.search(context, query)).take(6000)
@@ -183,9 +188,10 @@ internal object NexusAgentToolRuntime {
                     NexusReminderStore.cancel(context, reminder)
                     throw error
                 }
-                if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                    "Reminder saved and scheduled locally, but Android notifications are disabled. Enable them in App permissions."
-                else "Reminder saved on this phone. Android may delay its inexact alarm."
+                if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    NexusSystemAccess.openFeaturePermissionSettings(context, "notifications")
+                    "Reminder saved and scheduled locally. Android app-permission settings opened so you can optionally enable notifications; the reminder remains saved."
+                } else "Reminder saved on this phone. Android may delay its inexact alarm."
             }
             "nexus_click_visible_control" -> withContext(Dispatchers.Main.immediate) {
                 val label = draft.arguments.getString("label").trim().take(60)
@@ -236,8 +242,10 @@ internal object NexusAgentToolRuntime {
 
     @Suppress("MissingPermission")
     private suspend fun readOneShotLocation(context: Context): String = withContext(Dispatchers.IO) {
-        if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)
-            return@withContext "Approximate location permission is not granted. No location was accessed."
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            NexusSystemAccess.openFeaturePermissionSettings(context, "location")
+            return@withContext "Android app-permission settings opened. Allow approximate location only for this one-time location feature, then return and retry. No location was accessed."
+        }
         val manager = context.getSystemService(LocationManager::class.java)
             ?: return@withContext "Android location service is unavailable."
         val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
@@ -268,8 +276,10 @@ internal object NexusAgentToolRuntime {
             HealthPermission.getReadPermission(HeartRateRecord::class)
         )
         val granted = client.permissionController.getGrantedPermissions()
-        if (!granted.containsAll(required))
-            return@withContext "Health Connect read permissions are not granted. Open Health & sensors and grant Steps and Heart Rate access before asking again."
+        if (!granted.containsAll(required)) {
+            NexusSystemAccess.openFeaturePermissionSettings(context, "health_connect")
+            return@withContext "Health Connect settings opened. Grant Steps and Heart Rate read access only if you want this health-summary feature, then return and retry. No health data was read."
+        }
         val end = Instant.now()
         val start = end.minus(Duration.ofDays(7))
         val range = TimeRangeFilter.between(start, end)
@@ -285,8 +295,10 @@ internal object NexusAgentToolRuntime {
 
     private suspend fun launchContactHandoff(context: Context, draft: NexusAgentToolDraft, composeSms: Boolean): String =
         withContext(Dispatchers.IO) {
-            if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-                return@withContext "Contacts permission is not granted. No contact was accessed."
+            if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                NexusSystemAccess.openFeaturePermissionSettings(context, "contacts")
+                return@withContext "Android app-permission settings opened. Allow Contacts only if you want NEXUS to find this contact, then return and retry. No contact was accessed."
+            }
             val name = draft.arguments.getString("contact_name").trim().take(80)
             require(name.isNotBlank()) { "Enter a contact name." }
             val matches = LinkedHashMap<String, Pair<String, String>>()
