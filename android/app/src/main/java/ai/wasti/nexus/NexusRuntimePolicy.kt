@@ -194,6 +194,33 @@ internal object NexusRuntimePolicy {
         return selectedPath.takeIf { it in existing && estimatedLocalWorkingSet(it) <= availableRamBytes }.orEmpty()
     }
 
+    private fun offlineBlockedReason(
+        task: NexusTask,
+        snapshot: NexusRuntimeSnapshot,
+        modelExists: Boolean,
+        memoryEnough: Boolean,
+        thermalSafe: Boolean,
+        batterySafe: Boolean
+    ): String {
+        val memoryUnit = 1024L * 1024L
+        return when {
+            task !in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING) ->
+                "Offline chat currently supports text tasks only. This request needs a dedicated ${task.name.lowercase().replace('_', ' ')} runtime; no internet request was made."
+            !modelExists ->
+                "No valid local GGUF model is selected or installed. Install a small text model, then try again. Offline mode never uses the internet."
+            !localCanHandle(task, snapshot.localModelPath) ->
+                "The selected local model is not compatible with this ${task.name.lowercase()} task. Choose a compatible text/coding/reasoning model or change the task."
+            !memoryEnough -> {
+                val requiredMb = estimatedLocalWorkingSet(snapshot.localModelPath) / memoryUnit
+                val availableMb = snapshot.availableRamBytes / memoryUnit
+                "Not enough free RAM for this model right now: Android reports about $availableMb MB available and the conservative estimate is $requiredMb MB. Close memory-heavy apps or select a smaller GGUF. Offline mode did not use the internet."
+            }
+            !thermalSafe -> "The phone is too warm for safe local inference. Let it cool down before trying again."
+            !batterySafe -> "Battery is critically low and the phone is not charging. Charge the phone before local inference."
+            else -> "No compatible local runtime is currently ready. Check the model and runtime status, then try again."
+        }
+    }
+
     fun decide(mode: NexusMode, snapshot: NexusRuntimeSnapshot, remoteConfigured: Boolean, localServerAvailable: Boolean = false, prompt: String): NexusRouteDecision {
         val task = classify(prompt)
         val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
@@ -207,7 +234,10 @@ internal object NexusRuntimePolicy {
             return when {
                 localSafe -> NexusRouteDecision(NexusRoute.LOCAL, task, "Offline mode: use the installed local text model; internet is never used.")
                 termuxSafe -> NexusRouteDecision(NexusRoute.TERMUX, task, "Offline mode: use the paired loopback Termux inference server.")
-                else -> NexusRouteDecision(NexusRoute.BLOCKED, task, "Offline mode cannot complete this task: no compatible local runtime or sufficient device headroom.")
+                else -> NexusRouteDecision(
+                    NexusRoute.BLOCKED, task,
+                    offlineBlockedReason(task, snapshot, modelExists, memoryEnough, thermalSafe, batterySafe)
+                )
             }
         }
         if (mode == NexusMode.ONLINE) {
