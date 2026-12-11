@@ -6,11 +6,11 @@ WASTI NEXUS is a personal AI workspace with native Android GGUF inference, an op
 
 The repository also includes a small ECC skill integration for compatible coding-agent runtimes. See [AGENTS.md](AGENTS.md) for the project agent workflow and [.agents/README.md](.agents/README.md) for the scope and attribution. These skills do not themselves provide model inference or automatically run subagents.
 
-> **Current Android source candidate: 0.5.25 (`versionCode 30`).** Latest main source is `4cae9c5f4bd6383a372b330431b194e89a9d3dfe`; its CI and three-language CodeQL workflows passed. The latest dependency-only merge did not trigger the signed Android release workflow, so no signed APK for that exact main commit has yet been produced. Run **Actions → WASTI NEXUS signed Android release → Run workflow → main** to build and verify the signed artifact. The earlier signed APK is not a substitute for this source candidate. Physical-device and customer-production certification remain separate gates.
+> **Current Android source candidate: 0.5.27 (`versionCode 32`).** The signed release workflow must pass an actual Android emulator cold-start and in-place upgrade check before it publishes a release artifact. Physical-device validation on the target phone remains a separate release gate.
 
 ## Runtime hierarchy — Android first, no PC dependency
 
-1. **Native Android inference (first):** choose a compatible installed GGUF using current free-memory, model-size, task, thermal and battery checks. Load only one local model at a time; use small quantized models and bounded context.
+1. **Native Android inference (first):** choose a compatible installed GGUF using current free-memory, model-size, task, thermal and battery checks. Load only one local model at a time; model loading is user-initiated rather than automatic at app startup to avoid unexpected native-memory exhaustion. Use small quantized models and bounded context.
 2. **Termux on the same phone (second):** use the optional loopback-only llama.cpp runtime when the native app runtime cannot serve the task or model. Termux is a separate runtime, not extra RAM or extra hardware.
 3. **Online inference (third):** when internet is validated and both local routes are unavailable or unsuitable, use an explicitly configured HTTPS OpenAI-compatible hosted inference endpoint. Prefer genuinely free/open-weight hosting where available, but treat quotas, availability, account requirements and provider credentials as variable. Never silently incur charges.
 4. **Optional PC/server (future only):** a user may add a private remote endpoint later. The app, setup, core features and releases must not require a PC.
@@ -25,7 +25,7 @@ Google Drive via Android Storage Access Framework is the sole user-controlled ar
 
 ## Implemented capabilities
 
-- Native Kotlin/Jetpack Compose Android app with local GGUF model management, automatic selected-model loading, per-model health state and offline chat.
+- Native Kotlin/Jetpack Compose Android app with local GGUF model management, explicit, user-initiated model loading, per-model health state and offline chat.
 - Chat workspace with encrypted local history (Android Keystore AES-256-GCM), conversation search/rename/delete/Markdown export, safe Markdown rendering, selectable/copyable responses, prompt editing, Stop/cancellation and streaming for local plus explicitly selected remote models. Auto/Hybrid remote responses remain non-streaming.
 - Bounded text/code, PDF (first 100 pages), DOCX/XLSX/PPTX and ODT/ODS/ODP attachments are extracted on-device. Scanned PDF pages use on-device OCR for up to 20 pages per import. Images receive local OCR and coarse visual labels, not full semantic captioning; image pixels are sent only to a configured online vision-capable self-hosted model. Legacy binary DOC/XLS/PPT and audio/video transcription are not implemented.
 - Direct resumable Hugging Face GGUF downloads to Android app storage with pinned revision, exact-size/SHA-256 checks, GGUF validation and atomic installation; Google Drive SAF is optional for archive/backup.
