@@ -97,6 +97,7 @@ internal object NexusStorageKnowledgeScanner {
                 return@forEach
             }
 
+            inputBytes += file.length()
             val content = try {
                 if (extension in text) NexusFileSearch.readTextBounded(file)?.first
                 else NexusDocumentExtractor.extractFileForSearch(context, file)
@@ -114,7 +115,6 @@ internal object NexusStorageKnowledgeScanner {
                         text = bounded
                     )
                     outputChars += bounded.length
-                    inputBytes += file.length()
                     extracted++
                     if (bounded.length < content.length) truncated = true
                 }
