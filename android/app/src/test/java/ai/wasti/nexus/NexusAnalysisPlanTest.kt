@@ -28,6 +28,15 @@ class NexusAnalysisPlanTest {
         assertEquals(1800, chunks.sumOf { it.text.length })
     }
 
+    @Test fun evidenceSelectionIsBoundedAndKeepsSourcePaths() {
+        val sources = (1..20).map { index ->
+            NexusAnalysisSource("file$index.txt", "/docs/file$index.txt", "topic$index " + "content ".repeat(400))
+        }
+        val selected = NexusAnalysisPlan.selectRelevantEvidence("analyse all my files", sources, maxChunks = 5, charsPerChunk = 500)
+        assertEquals(5, selected.size)
+        assertTrue(selected.all { it.text.length <= 500 && it.sourcePath.startsWith("/docs/") })
+    }
+
     @Test fun analysisPromptRequiresEvidenceAndHonestCoverage() {
         val prompt = NexusAnalysisPlan.buildAnalysisPrompt(
             "Analyze my documents",
