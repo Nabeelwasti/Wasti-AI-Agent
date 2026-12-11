@@ -1885,13 +1885,11 @@ private fun NexusScreen(
                                             (NexusRuntimePolicy.estimatedLocalWorkingSet(loadedModelPath).coerceAtMost(beforeSelection.totalRamBytes) * 3L) / 4L
                                         } else 0L
                                         val shouldSelectLocal = NexusRuntimePolicy.shouldSelectLocalModel(mode)
-                                        val preferredLocalPath = if (shouldSelectLocal) {
-                                            NexusRuntimePolicy.chooseLocalModelPath(
-                                                task, installedModels,
-                                                beforeSelection.availableRamBytes + reclaimableBytes,
-                                                localModelPath
-                                            )
-                                        } else localModelPath
+                                        val preferredLocalPath = NexusRuntimePolicy.selectLocalModelPath(
+                                            mode, task, installedModels,
+                                            beforeSelection.availableRamBytes + reclaimableBytes,
+                                            localModelPath
+                                        )
                                         if (shouldSelectLocal && preferredLocalPath.isNotBlank() && preferredLocalPath != loadedModelPath) {
                                             if (localReady) onUnloadLocal()
                                             localReady = false
