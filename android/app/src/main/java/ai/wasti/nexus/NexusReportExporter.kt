@@ -72,10 +72,10 @@ internal object NexusReportExporter {
         append("  \"generatedAt\": \"").append(jsonEscape(report.generatedAt)).append("\",\n")
         append("  \"coverage\": \"").append(jsonEscape(report.coverage)).append("\",\n")
         append("  \"sourceFiles\": [")
-        append(report.sourceFiles.joinToString(", ") { "\"\${jsonEscape(it)}\"" })
+        append(report.sourceFiles.joinToString(", ") { "\"${jsonEscape(it)}\"" })
         append("],\n  \"sections\": [")
         append(report.sections.joinToString(",\n") { section ->
-            "{\"heading\": \"\${jsonEscape(section.heading)}\", \"body\": \"\${jsonEscape(section.body)}\"}"
+            "{\"heading\": \"${jsonEscape(section.heading)}\", \"body\": \"${jsonEscape(section.body)}\"}"
         })
         append("]\n}\n")
     }
@@ -99,12 +99,12 @@ internal object NexusReportExporter {
     private fun jsonEscape(value: String): String = buildString {
         value.forEach { char ->
             when (char) {
-                '\\\\' -> append("\\\\\\\\")
-                '"' -> append("\\\\\"")
-                '\\n' -> append("\\\\n")
-                '\\r' -> append("\\\\r")
-                '\\t' -> append("\\\\t")
-                else -> if (char.code < 0x20) append("\\\\u%04x".format(char.code)) else append(char)
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (char.code < 0x20) append("\\u%04x".format(char.code)) else append(char)
             }
         }
     }
@@ -112,6 +112,7 @@ internal object NexusReportExporter {
     private fun htmlEscape(value: String): String = value
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         .replace("\"", "&quot;").replace("'", "&#39;")
+
 
     fun toCsv(report: NexusReportDocument): String = buildString {
         appendLine("\"Section\",\"Content\"")
