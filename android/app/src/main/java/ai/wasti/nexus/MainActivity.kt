@@ -1573,6 +1573,7 @@ private fun NexusScreen(
             }
         }
     ) {
+    SelectionContainer {
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
@@ -3549,5 +3550,6 @@ private fun NexusScreen(
                 }
             }
         }
+    }
     }
 }
