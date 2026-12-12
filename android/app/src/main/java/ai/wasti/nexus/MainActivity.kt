@@ -2004,7 +2004,7 @@ private fun NexusScreen(
                                                 "Your file contents stayed on this phone. Switch to Offline mode or explicitly enable online file-context sharing in Settings before using a remote brain."
                                             )
                                         }
-                                        suspend fun sendTermuxWithAutoFallback(): String {
+                                        suspend fun sendTermuxWithAutoFallback(requestPrompt: String): String {
                                             try {
                                                 val termuxModel = NexusRuntimePolicy.selectRemoteModelId(
                                                     task, termuxModels, "", preferGatewayAuto = false
@@ -2012,7 +2012,7 @@ private fun NexusScreen(
                                                     "The running Termux server has no model compatible with this task."
                                                 )
                                                 val response = onSendRemote(
-                                                    termuxUrl, termuxKey, remoteConversation, appAwarePrompt, false,
+                                                    termuxUrl, termuxKey, remoteConversation, requestPrompt, false,
                                                     termuxModel, emptyList(), agentToolsEnabled, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
@@ -2046,7 +2046,7 @@ private fun NexusScreen(
                                                 activityStatus = "Termux failed; trying the configured online provider…"
                                                 onSave(url, key)
                                                 val response = onSendRemote(
-                                                    url, key, remoteConversation, appAwarePrompt, false,
+                                                    url, key, remoteConversation, requestPrompt, false,
                                                     fallbackModel, emptyList(), false, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
@@ -2057,7 +2057,10 @@ private fun NexusScreen(
                                             }
                                         }
 
-                                        val result = when (decision.route) {
+                                        suspend fun inferWithSelectedRoute(
+                                            remotePrompt: String,
+                                            localPrompt: String
+                                        ): String = when (decision.route) {
                                             NexusRoute.LOCAL -> {
                                                 try {
                                                     if (!localReady || loadedModelPath != effectiveLocalPath) {
@@ -2068,29 +2071,31 @@ private fun NexusScreen(
                                                     }
                                                     streamingResponse = ""
                                                     attemptedLocalInference = true
-                                                    onSendLocal(localAppAwarePrompt) { token -> queueStreamToken(token) }
+                                                    onSendLocal(localPrompt) { token -> queueStreamToken(token) }
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
                                                 } catch (localError: Exception) {
                                                     localReady = false
                                                     loadedModelPath = ""
-                                                    // AUTO may normally fall back to a remote brain, but a local file-search
-                                                    // excerpt must never leave the device without the explicit sharing opt-in.
                                                     if (!localServerAvailable &&
                                                         !NexusFileSearch.maySendFileContextRemotely(fileContextRequest, allowFileContextOnline)
-                                                    ) {
-                                                        throw localError
-                                                    }
+                                                    ) throw localError
                                                     if (mode != NexusMode.AUTO) throw localError
                                                     when {
-                                                        localServerAvailable -> sendTermuxWithAutoFallback()
+                                                        localServerAvailable -> sendTermuxWithAutoFallback(remotePrompt)
                                                         snapshot.internetValidated && remoteConfigured -> {
                                                             onSave(url, key)
                                                             usedRemote = true
                                                             val fallbackRemoteModel = NexusRuntimePolicy.selectRemoteModelId(
                                                                 task, remoteModels, agentId, preferGatewayAuto = autoMode
                                                             ) ?: throw IllegalStateException("No compatible online model is available for fallback.")
-                                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, fallbackRemoteModel, emptyList(), false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                                            onSendRemote(
+                                                                url, key, remoteConversation, remotePrompt, false,
+                                                                fallbackRemoteModel, emptyList(), false, allowFileContextOnline,
+                                                                { draft -> requestAgentToolApproval(draft) },
+                                                                { collaborationTrace = it },
+                                                                { token -> queueStreamToken(token) }
+                                                            )
                                                         }
                                                         else -> throw localError
                                                     }
@@ -2100,7 +2105,7 @@ private fun NexusScreen(
                                                 if (localReady) onUnloadLocal()
                                                 localReady = false
                                                 loadedModelPath = ""
-                                                sendTermuxWithAutoFallback()
+                                                sendTermuxWithAutoFallback(remotePrompt)
                                             }
                                             NexusRoute.REMOTE -> {
                                                 if (localReady) onUnloadLocal()
@@ -2114,7 +2119,7 @@ private fun NexusScreen(
                                                     preferGatewayAuto = mode == NexusMode.AUTO && !toolsForThisRequest
                                                 ) ?: throw IllegalStateException("No compatible online model is available for this task.")
                                                 onSendRemote(
-                                                    url, key, remoteConversation, appAwarePrompt,
+                                                    url, key, remoteConversation, remotePrompt,
                                                     hybrid && mode != NexusMode.AUTO, remoteAgent, emptyList(),
                                                     toolsForThisRequest, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
@@ -2123,6 +2128,64 @@ private fun NexusScreen(
                                                 )
                                             }
                                             NexusRoute.BLOCKED -> throw IllegalStateException(decision.reason)
+                                        }
+
+                                        val result = if (storageAnalysisRequest) {
+                                            val completeChunks = NexusAnalysisPlan.chunkEvidence(scan.sources, maxChars = 1_200)
+                                            val stages = NexusAnalysisPlan.buildStages(
+                                                submittedPrompt, completeChunks, chunksPerStage = 8
+                                            )
+                                            check(stages.isNotEmpty()) {
+                                                "No supported document text was extracted. Check scan coverage and extraction errors."
+                                            }
+                                            val stageReports = mutableListOf<String>()
+                                            stages.forEach { stage ->
+                                                activityStatus = "Analyzing complete collection · stage ${stage.index} of ${stage.totalStages} · ${stage.chunks.size} evidence chunks"
+                                                streamingResponse = ""
+                                                val stagePrompt = NexusAnalysisPlan.buildStagePrompt(
+                                                    submittedPrompt, stage, stages.size
+                                                )
+                                                val enrichedStagePrompt = NexusAppKnowledge.enrich(context, stagePrompt)
+                                                val stageMemories = withContext(Dispatchers.IO) {
+                                                    NexusPersonalMemoryStore.relevant(context, stagePrompt)
+                                                }
+                                                val localStagePrompt = NexusAppKnowledge.withPersonalMemory(
+                                                    enrichedStagePrompt, stageMemories
+                                                )
+                                                val remoteStagePrompt = if (allowPersonalMemoryOnline) {
+                                                    localStagePrompt
+                                                } else {
+                                                    enrichedStagePrompt
+                                                }
+                                                val stageResult = inferWithSelectedRoute(
+                                                    remoteStagePrompt, localStagePrompt
+                                                )
+                                                stageReports += stageResult.take(700)
+                                            }
+                                            activityStatus = "Synthesizing ${stages.size} completed document-analysis stages…"
+                                            streamingResponse = ""
+                                            val synthesisPrompt = NexusAnalysisPlan.buildSynthesisPrompt(
+                                                submittedPrompt, stages.size, stageReports
+                                            )
+                                            val enrichedSynthesisPrompt = NexusAppKnowledge.enrich(
+                                                context, synthesisPrompt
+                                            )
+                                            val synthesisMemories = withContext(Dispatchers.IO) {
+                                                NexusPersonalMemoryStore.relevant(context, synthesisPrompt)
+                                            }
+                                            val localSynthesisPrompt = NexusAppKnowledge.withPersonalMemory(
+                                                enrichedSynthesisPrompt, synthesisMemories
+                                            )
+                                            val remoteSynthesisPrompt = if (allowPersonalMemoryOnline) {
+                                                localSynthesisPrompt
+                                            } else {
+                                                enrichedSynthesisPrompt
+                                            }
+                                            inferWithSelectedRoute(
+                                                remoteSynthesisPrompt, localSynthesisPrompt
+                                            )
+                                        } else {
+                                            inferWithSelectedRoute(appAwarePrompt, localAppAwarePrompt)
                                         }
                                         val displayPrompt = submittedPrompt +
                                             submittedAttachments.takeIf { it.isNotEmpty() }?.joinToString(prefix = "\n\n[Attached: ", postfix = "]") { it.name }.orEmpty()
