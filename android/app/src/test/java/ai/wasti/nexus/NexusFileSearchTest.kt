@@ -29,6 +29,12 @@ class NexusFileSearchTest {
         assertTrue(terms.contains("exam"))
     }
 
+    @Test fun occurrenceScoringIsBoundedWithoutAllocatingWindowLists() {
+        assertEquals(3, NexusFileSearch.countOccurrences("study study study study", "study", 3))
+        assertEquals(0, NexusFileSearch.countOccurrences("nothing here", "study"))
+        assertEquals(0, NexusFileSearch.countOccurrences("anything", ""))
+    }
+
     @Test fun userFacingResultsIncludeExactPathAndModificationDate() {
         val hit = NexusFileHit("IDT Notes.pdf", "/storage/emulated/0/Documents/IDT Notes.pdf", "application/pdf", 2048, 1_700_000_000_000, "")
         val output = NexusFileSearch.formatForUser("Find latest study files", listOf(hit))
