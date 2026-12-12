@@ -101,7 +101,7 @@ internal object NexusFileSearch {
                 totalTextBytes += boundedText.second
                 val text = boundedText.first
                 val lower = text.lowercase(Locale.ROOT)
-                contentScore = terms.sumOf { term -> (lower.windowed(term.length, 1).count { it == term }).coerceAtMost(8) * 2 }
+                contentScore = terms.sumOf { term -> countOccurrences(lower, term) * 2 }
                 if (contentScore > 0) {
                     val matchAt = terms.asSequence().map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: 0
                     val start = (matchAt - 240).coerceAtLeast(0)
@@ -118,7 +118,7 @@ internal object NexusFileSearch {
                 if (!extracted.isNullOrBlank()) {
                     val lower = extracted.lowercase(Locale.ROOT)
                     val extractedScore = terms.sumOf { term ->
-                        (lower.windowed(term.length, 1).count { it == term }).coerceAtMost(8) * 2
+                        countOccurrences(lower, term) * 2
                     }
                     contentScore += extractedScore
                     if (extractedScore > 0 && excerpt.isBlank()) {
@@ -160,6 +160,19 @@ internal object NexusFileSearch {
             remaining -= bounded.excerpt.length
             bounded
         }
+    }
+
+    internal fun countOccurrences(text: String, term: String, maxCount: Int = 8): Int {
+        if (term.isEmpty() || maxCount <= 0) return 0
+        var count = 0
+        var fromIndex = 0
+        while (count < maxCount) {
+            val found = text.indexOf(term, fromIndex)
+            if (found < 0) break
+            count++
+            fromIndex = found + term.length
+        }
+        return count
     }
 
     internal fun isWithinRoot(root: File, candidate: File): Boolean = runCatching {
