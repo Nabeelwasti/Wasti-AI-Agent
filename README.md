@@ -56,7 +56,7 @@ See [the owner-facing production handoff checklist](docs/PRODUCTION_HANDOFF.md) 
 
 ## Current release and remaining gates
 
-- Current signed release candidate: **0.5.28 / versionCode 33**. Exact-commit CI, CodeQL, signed APK verification, metadata/alignment checks, and emulator upgrade-and-launch passed. See [STATUS.md](docs/STATUS.md) and [Release signing and artifacts](docs/RELEASE.md).
+- Latest signed release: **0.5.28 / versionCode 33**. Exact-commit CI, CodeQL, APK signature, metadata and alignment checks passed; the hosted emulator timed out before the upgrade test, so launch is not verified. The follow-up source candidate is **0.5.29 / versionCode 34** pending its own release checks. See [STATUS.md](docs/STATUS.md) and [Release signing and artifacts](docs/RELEASE.md).
 - The deployed Worker currently operates as a self-hosted-provider relay. The source includes an optional Workers AI adapter and Wrangler binding, but runtime use remains disabled by default and has not been deployed or live-tested. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the public online inference route is not live. Normal Android and Termux inference do not require a PC or online provider.
 - Do not label the whole product production-certified until the provider round-trip, Redmi device regression, CodeQL alert triage, operational controls and remaining roadmap items are evidenced.
 
