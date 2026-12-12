@@ -1,6 +1,6 @@
 package ai.wasti.nexus
 
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertTrue\nimport org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import javax.xml.parsers.DocumentBuilderFactory
