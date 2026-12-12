@@ -99,7 +99,7 @@ jobs:
             test -s "$OLD_APK"
             test -s "$APK"
             adb install "$OLD_APK"
-            OLD_VERSION_CODE="$(aapt dump badging "$OLD_APK" | grep -o "versionCode=[\x27][0-9]*[\x27]" | cut -d "\x27" -f2)"
+            OLD_VERSION_CODE="$(aapt dump badging "$OLD_APK" | sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p")"
             test -n "$OLD_VERSION_CODE"
             CURRENT_VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' android/app/build.gradle.kts)"
             test "$CURRENT_VERSION_CODE" -gt "$OLD_VERSION_CODE"
