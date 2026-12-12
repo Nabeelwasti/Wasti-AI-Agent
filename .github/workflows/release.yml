@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: nexus-release-emulator-v2-${{ github.ref }}
@@ -42,11 +43,14 @@ jobs:
           packages: "platform-tools"
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
-      - name: Checkout previous signed app source for in-place upgrade test
-        uses: actions/checkout@v7
+      - name: Download the last verified signed release for upgrade testing
+        uses: actions/download-artifact@v4
         with:
-          ref: b269cb120437cf21153edd030130fca4ad2710a4
-          path: previous-source
+          name: wasti-nexus-signed-release-apk
+          repository: ${{ github.repository }}
+          run-id: 48881782010
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: previous-release
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.7.0"
@@ -71,13 +75,6 @@ jobs:
           test -n "$NEXUS_RELEASE_KEY_ALIAS"
           test -n "$NEXUS_RELEASE_KEY_PASSWORD"
           gradle -p android --no-daemon assembleRelease
-      - name: Build previous signed APK for upgrade test
-        env:
-          NEXUS_RELEASE_STORE_FILE: ${{ runner.temp }}/wasti-nexus-release.jks
-          NEXUS_RELEASE_STORE_PASSWORD: ${{ secrets.NEXUS_RELEASE_KEYSTORE_PASSWORD }}
-          NEXUS_RELEASE_KEY_ALIAS: ${{ secrets.NEXUS_RELEASE_KEY_ALIAS }}
-          NEXUS_RELEASE_KEY_PASSWORD: ${{ secrets.NEXUS_RELEASE_KEY_PASSWORD }}
-        run: gradle -p previous-source/android --no-daemon assembleRelease
       - name: Initialize emulator verification report
         run: |
           mkdir -p android/app/build/outputs/apk/release
@@ -98,11 +95,13 @@ jobs:
           script: |
             set -euo pipefail
             APK=android/app/build/outputs/apk/release/app-release.apk
-            OLD_APK=previous-source/android/app/build/outputs/apk/release/app-release.apk
+            OLD_APK=previous-release/app-release.apk
             test -s "$OLD_APK"
             test -s "$APK"
             adb install "$OLD_APK"
-            adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=28"
+            OLD_VERSION_CODE="$(aapt dump badging "$OLD_APK" | sed -n "s/.*versionCode=\x27\([0-9][0-9]*\)\x27.*/\1/p")"
+            test -n "$OLD_VERSION_CODE"
+            adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=$OLD_VERSION_CODE"
             adb install -r "$APK"
             CURRENT_VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' android/app/build.gradle.kts)"
             adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=$CURRENT_VERSION_CODE"
