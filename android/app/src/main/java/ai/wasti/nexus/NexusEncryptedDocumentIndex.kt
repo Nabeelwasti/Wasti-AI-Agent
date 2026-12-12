@@ -200,7 +200,7 @@ internal object NexusEncryptedDocumentIndex {
         return ordered.take(NexusFileSearch.requestedResultLimit(prompt)).map { it.second }
     }
 
-    fun createDocument(file: File, text: String): NexusIndexDocument {
+    fun createDocument(file: File, text: String, contentSha256: String? = null): NexusIndexDocument {
         val canonical = file.canonicalFile
         val extension = canonical.extension.lowercase()
         return NexusIndexDocument(
@@ -208,7 +208,7 @@ internal object NexusEncryptedDocumentIndex {
                 path = canonical.path,
                 sizeBytes = canonical.length(),
                 modifiedAt = canonical.lastModified(),
-                contentSha256 = sha256(canonical)
+                contentSha256 = contentSha256 ?: sha256(canonical)
             ),
             name = canonical.name.take(180),
             mime = mimeFor(extension),
