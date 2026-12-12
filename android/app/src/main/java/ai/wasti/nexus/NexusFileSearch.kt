@@ -156,6 +156,17 @@ internal object NexusFileSearch {
             }
         }
 
+        // Reuse previously extracted, encrypted document text when the source file
+        // still exists and its size/modified timestamp match the indexed fingerprint.
+        val livePaths = hits.mapTo(HashSet()) { it.second.path }
+        NexusEncryptedDocumentIndex.search(context, prompt).forEach { cachedHit ->
+            if (livePaths.add(cachedHit.path)) {
+                val score = terms.sumOf { term -> countOccurrences(cachedHit.excerpt.lowercase(Locale.ROOT), term) * 2 } +
+                    terms.sumOf { term -> if (cachedHit.name.lowercase(Locale.ROOT).contains(term)) 12 else 0 }
+                hits += score.coerceAtLeast(1) to cachedHit
+            }
+        }
+
         val ordered = if (wantsLatest(prompt)) {
             hits.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
         } else {
