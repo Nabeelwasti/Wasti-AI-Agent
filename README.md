@@ -27,7 +27,7 @@ Google Drive via Android Storage Access Framework is the sole user-controlled ar
 
 - Native Kotlin/Jetpack Compose Android app with local GGUF model management, explicit, user-initiated model loading, per-model health state and offline chat.
 - Chat workspace with encrypted local history (Android Keystore AES-256-GCM), conversation search/rename/delete/Markdown export, safe Markdown rendering, selectable/copyable responses, prompt editing, Stop/cancellation and streaming for local plus explicitly selected remote models. Auto/Hybrid remote responses remain non-streaming.
-- Bounded text/code, PDF (first 100 pages), DOCX/XLSX/PPTX and ODT/ODS/ODP attachments are extracted on-device. Scanned PDF pages use on-device OCR for up to 20 pages per import. Images receive local OCR and coarse visual labels, not full semantic captioning; image pixels are sent only to a configured online vision-capable self-hosted model. Legacy binary DOC/XLS/PPT and audio/video transcription are not implemented.
+- Bounded text/code, PDF (up to 500 pages and 200,000 extracted characters), DOCX/XLSX/PPTX and ODT/ODS/ODP attachments are extracted on-device. Scanned PDF pages use on-device OCR for up to 20 pages per import. Images receive local OCR and coarse visual labels, not full semantic captioning; image pixels are sent only to a configured online vision-capable self-hosted model. Legacy binary DOC/XLS/PPT and audio/video transcription are not implemented.
 - Direct resumable Hugging Face GGUF downloads to Android app storage with pinned revision, exact-size/SHA-256 checks, GGUF validation and atomic installation; Google Drive SAF is optional for archive/backup.
 - Twelve original pinned model entries preserved in `nexus-model-catalog.json`.
 - Task-aware Python orchestrator with `nexus-auto`, provider capability matching, explicit licence gates, task-specific priorities, circuit breakers and sequential fallback.
@@ -56,7 +56,7 @@ See [the owner-facing production handoff checklist](docs/PRODUCTION_HANDOFF.md) 
 
 ## Current release and remaining gates
 
-- Current source candidate: **0.5.23 / versionCode 28**. Previous signed release artifacts are not equivalent to this new source candidate; check [STATUS.md](docs/STATUS.md) for exact workflow evidence. See [Release signing and artifacts](docs/RELEASE.md).
+- Current signed release candidate: **0.5.28 / versionCode 33**. Exact-commit CI, CodeQL, signed APK verification, metadata/alignment checks, and emulator upgrade-and-launch passed. See [STATUS.md](docs/STATUS.md) and [Release signing and artifacts](docs/RELEASE.md).
 - The deployed Worker currently operates as a self-hosted-provider relay. The source includes an optional Workers AI adapter and Wrangler binding, but runtime use remains disabled by default and has not been deployed or live-tested. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the public online inference route is not live. Normal Android and Termux inference do not require a PC or online provider.
 - Do not label the whole product production-certified until the provider round-trip, Redmi device regression, CodeQL alert triage, operational controls and remaining roadmap items are evidenced.
 
