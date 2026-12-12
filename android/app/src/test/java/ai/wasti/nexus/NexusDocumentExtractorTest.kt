@@ -21,7 +21,7 @@ class NexusDocumentExtractorTest {
     @Test fun pdfPagePlanningCoversEveryPageWithinTheDocumentSafetyCeiling() {
         assertEquals(1, NexusDocumentExtractor.pdfPageLimit(1))
         assertEquals(500, NexusDocumentExtractor.pdfPageLimit(500))
-        assertEquals(500, NexusDocumentExtractor.pdfPageLimit(501))
+        assertTrue(runCatching { NexusDocumentExtractor.pdfPageLimit(501) }.isFailure)
     }
 
     @Test fun outputIsBounded() {
