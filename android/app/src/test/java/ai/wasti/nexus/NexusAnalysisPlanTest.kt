@@ -90,3 +90,15 @@ class NexusAnalysisPlanTest {
         assertTrue(prompt.contains("revenue rose"))
         assertTrue(prompt.contains("Do not invent evidence"))
     }
+
+    @Test fun synthesisMustRespectTruncatedOrIncompleteScanCoverage() {
+        val prompt = NexusAnalysisPlan.buildSynthesisPrompt(
+            "Analyze my files",
+            totalStages = 2,
+            stageReports = listOf("Stage 1 facts", "Stage 2 facts"),
+            coverage = "truncated=true; extractionErrors=4"
+        )
+        assertTrue(prompt.contains("truncated=true"))
+        assertTrue(prompt.contains("PARTIAL"))
+        assertTrue(prompt.contains("extractionErrors=4"))
+    }
