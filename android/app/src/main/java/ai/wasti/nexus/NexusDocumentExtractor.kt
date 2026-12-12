@@ -219,7 +219,10 @@ internal object NexusDocumentExtractor {
         return result
     }
 
-    internal fun pdfPageLimit(pageCount: Int): Int = pageCount.coerceIn(0, 500)
+    internal fun pdfPageLimit(pageCount: Int): Int {
+        require(pageCount in 0..500) { "PDF page count exceeds the supported 500-page safety ceiling." }
+        return pageCount
+    }
 
     internal fun extractOfficeXmlText(xml: ByteArray): String {
         val factory = DocumentBuilderFactory.newInstance().apply {
