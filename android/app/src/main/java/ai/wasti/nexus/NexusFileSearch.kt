@@ -256,7 +256,7 @@ internal object NexusFileSearch {
             if (hit.excerpt.isNotBlank()) append("   Preview: ").append(hit.excerpt.replace('\n', ' ').take(260)).append("\n")
             append("\n")
         }
-        append("These are search matches, not a full analysis of the documents. Tell me which one to open or analyse.")
+        append("These are search matches, not a full analysis of the documents. Attach the file you want me to read or analyse.")
     }
 
     private fun formatBytes(bytes: Long): String {
