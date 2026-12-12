@@ -1,53 +1,38 @@
-# Latest verified snapshot — 2026-12-06
+# Latest verified snapshot — 2026-12-13
 
-**Current Android source candidate:** 0.5.24 (`versionCode 29`), app-code commit `551836643e2a605c3163f4fd3aefbbf2d501bbef`. Latest repository commit also includes release-workflow QA checks. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
+**Current Android build:** WASTI NEXUS 0.5.28 (versionCode 33)  
+**Exact source commit:** `d091fc26f486686bb4a9e9758400d93c455d361a`  
+**Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)  
+**Release workflow:** [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356)  
+**Signed APK artifact:** `wasti-nexus-signed-release-apk` (artifact ID `16635837379`, 71,786,152 bytes; expires 2027-01-11).  
+**Artifact SHA-256:** `6effce3f4299dcf547a7fb5b99ed7dcc034997139e8fc3517f07707940cf8b2b`.
 
-# Latest verified snapshot — 2026-12-06
+## Exact-commit automated verification
 
-**Current Android source candidate:** 0.5.25 (`versionCode 30`), built from the Android-first WASTI NEXUS source. Android remains the primary product; no Cloudflare deployment is required to build, install, update or run the Android app.
+- Main CI [run 49017105358](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105358): all four jobs succeeded — Android debug build and JVM tests, Python/source validation, Cloudflare Worker syntax/tests, and deployed self-hosted-only gateway policy smoke test.
+- CodeQL [run 49017105360](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105360): Java/Kotlin, JavaScript/TypeScript and Python analysis jobs completed successfully. This confirms analysis ran; it does **not** mean all alerts have been triaged or that the repository has zero findings.
+- Signed release [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356): permanent-key signed release assembled; emulator in-place upgrade and app launch succeeded; APK signature, package/install metadata, ABI and alignment checks succeeded; signed artifact uploaded.
+- Emulator verification is not a physical Redmi Note 14 Pro / HyperOS acceptance test.
 
-## Installability audit and corrective changes
+## Implemented in 0.5.28
 
-- Confirmed application ID: `ai.wasti.nexus`; minimum Android API: 33 (Android 13); target API: 36.
-- The 0.5.23 signed APK and 0.5.24 signed APK both passed APK Signature Scheme v2 verification and use the same signing certificate SHA-256: `10a4e2d8278c946c8af3584b01045c8d6405430a9598f873a17a1201544e8636`.
-- Direct binary-manifest inspection of the two downloaded APKs confirms that both compiled manifests contain `android:extractNativeLibs=true`. Removing the source-manifest attribute in 0.5.24 did not remove the compiled setting because Gradle's `jniLibs.useLegacyPackaging = true` supplied it.
-- The 0.5.23 and 0.5.24 APKs each contain 688 ZIP entries, including ARM64 native libraries. The only differing compiled-manifest fields are `versionCode` and `versionName`; the generated source-index asset also differs because repository documentation changed.
-- Therefore, the 0.5.24 source-manifest edit is **not a confirmed explanation** for the phone's installation failure. It has been restored explicitly in 0.5.25 for clarity, but the actual rejection reason still needs device-side evidence.
-- Advanced to 0.5.25 / code 30. The release workflow now checks package ID, version, SDK levels, ARM64 ABI, ZIP alignment, APK signature, SHA-256 and the compiled native-library extraction flag.
-- Release CI also attempts to install the previous signed 0.5.23 source in an Android 36 emulator, upgrade it in place to 0.5.25, and launch the app.
-- A successful emulator install cannot prove that the existing app on the user's phone has the same signing certificate. Do not uninstall the existing app or clear its data; capture the exact Package Installer error before taking destructive action.
+- Persistent document index encrypted with AES-256-GCM using Android Keystore, atomic persistence, SHA-256 integrity checks, local-only storage, and stale-entry reconciliation after a complete scan.
+- Incremental refresh on the next user-triggered storage scan: unchanged documents reuse cached extracted text; changed documents are re-extracted; deleted or inaccessible entries are reconciled when the scan completes. There is no continuous background watcher.
+- Local file-search Open and Share actions use Android FileProvider and MIME types, and are limited to validated search-result records and canonical shared-storage paths.
+- PDF extraction covers up to 500 pages, subject to the 20 MB input limit and 200,000-character extracted-output ceiling. Scanned-page OCR remains limited to 20 pages. Office/OpenDocument and image extraction retain their own bounds.
+- Report export supports PDF, PPTX, CSV, JSON, HTML, PNG, JPG/JPEG, TXT and MD. Export progress, path, size, Open, Share and Copy path actions are implemented.
 
-## Automated verification evidence
+## Remaining implementation and release gates
 
-- Previous 0.5.23 CI: [run 46962708963](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708963) — successful.
-- Previous 0.5.23 CodeQL: [run 46962708741](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708741) — successful for all three language jobs.
-- 0.5.24 signed APK: [run 47558483488](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/47558483488) — build, signature and metadata checks passed. It is superseded by version 0.5.25 for a controlled retry, not because a manifest packaging defect was proven.
-- 0.5.25 is the current corrected candidate. Wait for exact-commit CI, CodeQL, signature, manifest and emulator upgrade checks before installing it.
-- The repository has no published GitHub Release. Signed APKs are distributed as workflow artifacts; extract the APK from the artifact ZIP.
-- The repository's `main` branch is not protected. This remains a governance risk.
+- **Multi-stage analysis is not complete.** The current analysis request sends a bounded evidence sample (up to 8 chunks × 1,200 characters in the storage-analysis path) to the selected model. The encrypted index improves retrieval but does not mean every indexed character has been analyzed by the model.
+- **Audio/video transcription and semantic video understanding are not implemented.** Media MIME support for file opening is not media understanding.
+- **Native Android GGUF function calling is not implemented.** Tool-capable local tasks require a compatible Termux llama.cpp server; selected online models can use the fixed approved tool loop. Never represent text-only native inference as an autonomous tool runtime.
+- **Background index watching is not implemented.** Incremental refresh happens when the user starts another scan.
+- **Physical device acceptance is outstanding.** Install v0.5.28 as an in-place upgrade without uninstalling or clearing app data, then test on the Redmi/HyperOS device.
+- **Security alert triage, real provider round-trip, encrypted-memory recovery drill, customer tenant isolation/quotas/monitoring and incident response remain separate production gates.**
+- Android shared-storage scanning cannot bypass app sandboxes, Android/data or Android/obb restrictions, permission denial, encrypted files, or unsupported formats. Phone RAM, thermal, battery and model context limits remain real constraints.
 
-## Free-first runtime and service boundaries
-
-- Native Android GGUF inference is the first route and requires no provider key.
-- Termux llama.cpp is an optional second local route on the same phone; its pairing token is local authentication, not a paid AI API key.
-- Google Drive is an optional archive through Android Storage Access Framework, not an inference host.
-- OpenRouter free models are an optional third route and require an account/key. Current published free-variant limits are 20 requests/minute and 50 requests/day; this is best-effort access, not an uptime guarantee.
-- GitHub stores source and distributes signed APKs; it does not run model inference.
-- Cloudflare Worker is an optional relay/control plane. The live Worker remains self-hosted-provider-relay-only, Workers AI remains disabled, and no provider catalogue is configured. No Cloudflare deployment was performed in this work.
-
-## Still required before production certification
-
-- Install and upgrade 0.5.23 on the target Android/HyperOS device without uninstalling or clearing data.
-- Test model download/resume, SHA-256/GGUF verification, one-model-at-a-time inference, RAM, thermal, battery, airplane mode, Wi-Fi/mobile switching and background survival.
-- Test Termux startup failure, inference failure and successful Auto online fallback on the phone; verify Offline mode never sends a request.
-- Configure a genuinely free provider only if desired, then test an authenticated live text request and verify quota/privacy behavior. No live provider is currently configured.
-- Review CodeQL alerts individually; successful CodeQL workflow completion does not prove all alerts are resolved.
-- Perform encrypted memory export/restore and device recovery drills.
-- Native Android GGUF function calling is still not implemented. Tool-enabled local inference uses Termux where the model/chat template supports it.
-- Define and test customer-facing quotas, monitoring, retention, incident response and backup operations before offering the gateway as a production customer service.
-
-**Release status:** 0.5.23 is a source candidate, not yet a verified signed release or device-certified production build. Do not claim full production readiness until the pending workflows and physical-device gates pass.
-
+**Release classification:** v0.5.28 is a successfully signed and emulator-verified release candidate. It is not a blanket production certification for all advertised future capabilities or customer deployments.
 
 ---
 
