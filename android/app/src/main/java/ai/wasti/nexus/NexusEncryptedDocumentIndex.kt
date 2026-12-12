@@ -137,11 +137,19 @@ internal object NexusEncryptedDocumentIndex {
             require(document.text.length <= MAX_DOCUMENT_TEXT)
             merged[document.path] = document
         }
-        if (pruneMissingFiles) {
-            val root = android.os.Environment.getExternalStorageDirectory().canonicalFile
-            merged.keys.toList().forEach { path ->
-                val candidate = File(path)
-                if (!NexusFileSearch.isWithinRoot(root, candidate) || !candidate.isFile) merged.remove(path)
+        val root = android.os.Environment.getExternalStorageDirectory().canonicalFile
+        merged.toMap().forEach { (path, document) ->
+            val candidate = File(path)
+            val missing = !candidate.exists() || !candidate.isFile
+            val changed = candidate.isFile && (
+                candidate.length() != document.metadata.sizeBytes ||
+                    candidate.lastModified() != document.metadata.modifiedAt
+                )
+            if (!NexusFileSearch.isWithinRoot(root, candidate) || missing || changed) {
+                // A stale excerpt must never be returned for a file that has changed.
+                // Missing paths are pruned only after a complete scan; changed paths
+                // are invalidated immediately even when the scan was truncated.
+                if (pruneMissingFiles || changed || !candidate.exists()) merged.remove(path)
             }
         }
         val current = merged.values.sortedBy { it.path }
