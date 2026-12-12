@@ -156,6 +156,17 @@ internal object NexusFileSearch {
             }
         }
 
+        // Reuse previously extracted, encrypted document text when the source file
+        // still exists and its size/modified timestamp match the indexed fingerprint.
+        val livePaths = hits.mapTo(HashSet()) { it.second.path }
+        NexusEncryptedDocumentIndex.search(context, prompt).forEach { cachedHit ->
+            if (livePaths.add(cachedHit.path)) {
+                val score = terms.sumOf { term -> countOccurrences(cachedHit.excerpt.lowercase(Locale.ROOT), term) * 2 } +
+                    terms.sumOf { term -> if (cachedHit.name.lowercase(Locale.ROOT).contains(term)) 12 else 0 }
+                hits += score.coerceAtLeast(1) to cachedHit
+            }
+        }
+
         val ordered = if (wantsLatest(prompt)) {
             hits.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
         } else {
@@ -289,17 +300,34 @@ internal object NexusFileSearch {
         return String.format(Locale.getDefault(), "%.1f %s", value, units[unit])
     }
 
-    private fun mimeFor(extension: String): String = when (extension) {
-        "txt", "log", "kt", "kts", "java", "py", "js", "ts", "css", "sh" -> "text/plain"
+    internal fun mimeFor(extension: String): String = when (extension.lowercase(Locale.ROOT)) {
+        "txt", "log", "kt", "kts", "java", "py", "js", "ts", "css", "sh", "ini", "conf", "properties" -> "text/plain"
         "md" -> "text/markdown"
         "csv" -> "text/csv"
         "json" -> "application/json"
         "xml" -> "application/xml"
+        "html", "htm" -> "text/html"
+        "yaml", "yml" -> "application/yaml"
         "pdf" -> "application/pdf"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "odt" -> "application/vnd.oasis.opendocument.text"
+        "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+        "odp" -> "application/vnd.oasis.opendocument.presentation"
         "jpg", "jpeg" -> "image/jpeg"
         "png" -> "image/png"
         "webp" -> "image/webp"
+        "gif" -> "image/gif"
         "mp4" -> "video/mp4"
+        "mkv" -> "video/x-matroska"
+        "mov" -> "video/quicktime"
+        "webm" -> "video/webm"
+        "mp3" -> "audio/mpeg"
+        "wav" -> "audio/wav"
+        "m4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        "ogg" -> "audio/ogg"
         else -> "application/octet-stream"
     }
 }

@@ -123,12 +123,13 @@ internal object NexusDocumentExtractor {
         PDDocument.load(ByteArrayInputStream(bytes)).use { document ->
             require(!document.isEncrypted) { "This PDF is password-protected. Unlock it locally before importing." }
             require(document.numberOfPages <= 500) { "This PDF has more than 500 pages; split it into smaller files." }
-            val pageLimit = minOf(document.numberOfPages, 100)
+            val pageLimit = pdfPageLimit(document.numberOfPages)
             val stripper = PDFTextStripper().apply { sortByPosition = true }
             val renderer = PDFRenderer(document)
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val output = StringBuilder()
             var ocrPages = 0
+            var outputTruncated = false
             try {
                 for (pageIndex in 0 until pageLimit) {
                     stripper.startPage = pageIndex + 1
@@ -157,7 +158,10 @@ internal object NexusDocumentExtractor {
                     if (pageText.isNotBlank()) {
                         output.append("[Page ").append(pageIndex + 1).append("]\n")
                             .append(pageText).append("\n\n")
-                        if (output.length >= MAX_OUTPUT_CHARS) break
+                        if (output.length >= MAX_OUTPUT_CHARS) {
+                            outputTruncated = true
+                            break
+                        }
                     }
                 }
             } finally {
@@ -167,10 +171,9 @@ internal object NexusDocumentExtractor {
             require(result.isNotBlank()) {
                 "No selectable text or OCR text was found in the first $pageLimit PDF pages. The PDF may contain protected or unusually low-quality scans."
             }
-            val note = when {
-                document.numberOfPages > pageLimit -> "\n\n[Extraction limited to the first $pageLimit of ${document.numberOfPages} pages.]"
-                ocrPages >= MAX_PDF_OCR_PAGES -> "\n\n[Scanned-page OCR is limited to $MAX_PDF_OCR_PAGES pages per import.]"
-                else -> ""
+            val note = buildString {
+                if (outputTruncated) append("\n\n[Text extraction reached the $MAX_OUTPUT_CHARS character safety ceiling before all pages were processed.]")
+                if (ocrPages >= MAX_PDF_OCR_PAGES) append("\n\n[Scanned-page OCR is limited to $MAX_PDF_OCR_PAGES pages per import; selectable text is still extracted from every processed page.]")
             }
             return (result + note).take(MAX_OUTPUT_CHARS)
         }
@@ -214,6 +217,11 @@ internal object NexusDocumentExtractor {
         val result = output.toString().trim()
         require(result.isNotBlank()) { "No readable text was found in this $extension document." }
         return result
+    }
+
+    internal fun pdfPageLimit(pageCount: Int): Int {
+        require(pageCount in 0..500) { "PDF page count exceeds the supported 500-page safety ceiling." }
+        return pageCount
     }
 
     internal fun extractOfficeXmlText(xml: ByteArray): String {

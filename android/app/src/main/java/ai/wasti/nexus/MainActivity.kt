@@ -5,6 +5,7 @@ import android.content.Context
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.ClipData
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Rational
@@ -17,6 +18,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.activity.ComponentActivity
+import androidx.core.content.FileProvider
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1213,6 +1215,7 @@ private fun NexusScreen(
     var lastAnalysisCoverage by remember { mutableStateOf("") }
     var historyNotice by remember { mutableStateOf(initialChatError) }
     var answer by remember { mutableStateOf("Welcome to WASTI NEXUS. Install a local model to begin private offline chat.") }
+    var localFileSearchResults by remember { mutableStateOf<Map<String, List<NexusFileHit>>>(emptyMap()) }
     var conversation by remember { mutableStateOf(initialChatSessions.firstOrNull()?.turns ?: emptyList()) }
     var streamingResponse by remember { mutableStateOf("") }
     var remoteConversation by remember { mutableStateOf(initialChatSessions.firstOrNull()?.remoteTurns ?: emptyList()) }
@@ -1829,6 +1832,7 @@ private fun NexusScreen(
                                                 }
                                             }
                                             val searchResult = NexusFileSearch.formatForUser(submittedPrompt, hits)
+                                            localFileSearchResults = (localFileSearchResults + (searchResult to hits)).entries.toList().takeLast(5).associate { it.key to it.value }
                                             val updatedConversation = conversation + (submittedPrompt to searchResult)
                                             conversation = updatedConversation
                                             runCatching { persistConversation(updatedConversation, remoteConversation) }
@@ -1852,7 +1856,7 @@ private fun NexusScreen(
                                                 }
                                             }
                                             lastAnalysisSourceFiles = scan.sources.map { it.path }
-                                            lastAnalysisCoverage = "Visited ${scan.entriesVisited} storage entries; extracted ${scan.filesExtracted} supported files; ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. The model receives a bounded relevant evidence sample."
+                                            lastAnalysisCoverage = "Visited ${scan.entriesVisited} shared-storage entries; extracted ${scan.filesExtracted} supported files (${scan.filesReusedFromIndex} reused from the encrypted on-device index, ${scan.filesAddedOrUpdatedInIndex} added/updated, ${scan.filesRemovedFromIndex} deleted entries pruned); ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. Extracted text is stored only in an AES-256-GCM encrypted local index. The model receives a bounded relevant evidence sample, not every character at once."
                                             activityStatus = "Building evidence index from ${scan.filesExtracted} extracted files…"
                                             val evidence = NexusAnalysisPlan.selectRelevantEvidence(
                                                 submittedPrompt, scan.sources, maxChunks = 8, charsPerChunk = 1_200
@@ -3140,6 +3144,50 @@ private fun NexusScreen(
                     ) {
                         Text("WASTI NEXUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         SelectionContainer { Text(parseNexusMarkdown(assistant), Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) }
+                        localFileSearchResults[assistant].orEmpty().forEach { hit ->
+                                val targetFile = File(hit.path)
+                                val sharedRoot = android.os.Environment.getExternalStorageDirectory()
+                                if (targetFile.isFile && targetFile.canRead() && NexusFileSearch.isWithinRoot(sharedRoot, targetFile)) {
+                                    val mimeType = hit.mime
+                                    val contentUri = runCatching {
+                                        FileProvider.getUriForFile(context, "${context.packageName}.files", targetFile)
+                                    }.getOrNull()
+                                    if (contentUri != null) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(targetFile.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                            TextButton(onClick = {
+                                                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(contentUri, mimeType)
+                                                    clipData = ClipData.newUri(context.contentResolver, targetFile.name, contentUri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                runCatching {
+                                                    context.startActivity(Intent.createChooser(viewIntent, "Open ${targetFile.name}"))
+                                                }.onFailure {
+                                                    activityStatus = "Could not open ${targetFile.name}: ${it.message}"
+                                                }
+                                            }) { Text("Open") }
+                                            TextButton(onClick = {
+                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = mimeType
+                                                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                                                    clipData = ClipData.newUri(context.contentResolver, targetFile.name, contentUri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                runCatching {
+                                                    context.startActivity(Intent.createChooser(shareIntent, "Share ${targetFile.name}"))
+                                                }.onFailure {
+                                                    activityStatus = "Could not share ${targetFile.name}: ${it.message}"
+                                                }
+                                            }) { Text("Share") }
+                                        }
+                                    }
+                                }
+                            }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
