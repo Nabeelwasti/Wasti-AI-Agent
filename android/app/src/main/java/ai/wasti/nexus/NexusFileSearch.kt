@@ -73,6 +73,7 @@ internal object NexusFileSearch {
         var totalTextBytes = 0L
         var richFilesScanned = 0
         var totalRichBytes = 0L
+        var entriesVisited = 0
         root.walkTopDown().onEnter { directory ->
             if (!isWithinRoot(root, directory)) return@onEnter false
             val relative = directory.canonicalFile.path.removePrefix(root.path).trimStart(File.separatorChar)
@@ -86,7 +87,8 @@ internal object NexusFileSearch {
                 directory.name.equals("lost+found", true)
             !blocked && !directory.name.startsWith(".nomedia-skip")
         }.take(MAX_VISITED).forEachIndexed { index, file ->
-            if (index % 100 == 0) onProgress(index + 1, textFilesScanned, richFilesScanned, hits.size)
+            entriesVisited = index + 1
+            if (index % 100 == 0) onProgress(entriesVisited, textFilesScanned, richFilesScanned, hits.size)
             // Check canonical containment before opening any file. A shared-storage
             // symlink must never cause NEXUS to read data outside the selected root.
             if (!isWithinRoot(root, file)) return@forEach
@@ -159,7 +161,7 @@ internal object NexusFileSearch {
         } else {
             hits.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.first }.thenByDescending { it.second.modifiedAt })
         }
-        onProgress(minOf(MAX_VISITED, hits.size), textFilesScanned, richFilesScanned, hits.size)
+        onProgress(entriesVisited, textFilesScanned, richFilesScanned, hits.size)
         var remaining = MAX_TOTAL_EXCERPT_CHARS
         return ordered.take(requestedResultLimit(prompt)).map { (_, hit) ->
             val bounded = hit.copy(excerpt = hit.excerpt.take(remaining.coerceAtLeast(0)))
