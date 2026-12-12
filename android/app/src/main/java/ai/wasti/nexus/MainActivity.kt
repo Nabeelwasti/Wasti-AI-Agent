@@ -1805,6 +1805,7 @@ private fun NexusScreen(
                                         }
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
                                         val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
+                                        var storageAnalysisStages: List<NexusAnalysisStage> = emptyList()
                                         if (!storageAnalysisRequest) {
                                             lastAnalysisSourceFiles = emptyList()
                                             lastAnalysisCoverage = ""
@@ -1864,7 +1865,13 @@ private fun NexusScreen(
                                             textContextPrompt = NexusAnalysisPlan.buildAnalysisPrompt(
                                                 submittedPrompt, evidence, lastAnalysisCoverage
                                             )
-                                            activityStatus = "Storage scan complete. Preparing evidence-grounded analysis…"
+                                            val completeChunks = NexusAnalysisPlan.chunkEvidence(
+                                                scan.sources, maxChars = 1_200
+                                            )
+                                            storageAnalysisStages = NexusAnalysisPlan.buildStages(
+                                                submittedPrompt, completeChunks, chunksPerStage = 8
+                                            )
+                                            activityStatus = "Storage scan complete. Prepared ${storageAnalysisStages.size} analysis stages across ${completeChunks.size} evidence chunks…"
                                         }
                                         val baseAppAwarePrompt = NexusAppKnowledge.enrich(context, textContextPrompt)
                                         val relevantPersonalMemories = withContext(Dispatchers.IO) {
@@ -2131,10 +2138,7 @@ private fun NexusScreen(
                                         }
 
                                         val result = if (storageAnalysisRequest) {
-                                            val completeChunks = NexusAnalysisPlan.chunkEvidence(scan.sources, maxChars = 1_200)
-                                            val stages = NexusAnalysisPlan.buildStages(
-                                                submittedPrompt, completeChunks, chunksPerStage = 8
-                                            )
+                                            val stages = storageAnalysisStages
                                             check(stages.isNotEmpty()) {
                                                 "No supported document text was extracted. Check scan coverage and extraction errors."
                                             }
