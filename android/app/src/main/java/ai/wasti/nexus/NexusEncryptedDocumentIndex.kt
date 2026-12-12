@@ -101,7 +101,7 @@ internal object NexusEncryptedDocumentIndex {
         val root = JSONObject(String(plain, Charsets.UTF_8))
         require(root.optInt("version") == FORMAT_VERSION) { "The knowledge index schema is not supported." }
         val documents = root.optJSONArray("documents") ?: JSONArray()
-        buildList {
+        return buildList {
             for (i in 0 until documents.length()) {
                 val item = documents.optJSONObject(i) ?: continue
                 val path = item.optString("path")
