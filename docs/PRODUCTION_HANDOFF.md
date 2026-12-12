@@ -3,8 +3,6 @@
 **Current signed Android release candidate:** 0.5.28 (versionCode 33), source commit `d091fc26f486686bb4a9e9758400d93c455d361a`
 **Purpose:** separate work that can be completed in source/CI from steps that require the owner's hardware, hosting decision or physical device.
 
-## What is already verified
-
 ## v0.5.28 document-index improvements
 
 - Persistent encrypted index uses AES-256-GCM/Android Keystore and atomic persistence.
@@ -13,6 +11,7 @@
 - PDF extraction ceiling is 500 pages / 200,000 extracted characters, with OCR still capped at 20 pages and each file input capped at 20 MB.
 - Full multi-stage analysis of every indexed document and audio/video transcription remain unimplemented; see [roadmap](ROADMAP.md).
 
+## What is already verified
 
 - Exact-commit main CI [run 49017105358](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105358) passed Android debug build/JVM tests, Python/source validation, Worker checks and the deployed gateway policy smoke test.
 - Three-language CodeQL [run 49017105360](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105360) completed successfully; findings still require individual alert triage.
