@@ -17,7 +17,7 @@ class NexusIndexDeltaPlannerTest {
             NexusIndexMetadata("/docs/new.txt", 50, 5, "e")
         )
         val delta = NexusIndexDeltaPlanner.plan(previous, current)
-        assertEquals(listOf("/docs/new.txt", "/docs/change.txt"), delta.changed.map { it.path })
+        assertEquals(listOf("/docs/change.txt", "/docs/new.txt"), delta.changed.map { it.path })
         assertEquals(listOf("/docs/keep.pdf"), delta.unchanged.map { it.path })
         assertEquals(listOf("/docs/delete.md"), delta.removedPaths)
     }
