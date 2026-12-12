@@ -1824,11 +1824,19 @@ private fun NexusScreen(
                                             textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, hits)
                                         } else if (storageAnalysisRequest) {
                                             activityStatus = "Scanning supported files on this phone locally…"
+                                            val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             val scan = withContext(Dispatchers.IO) {
-                                                NexusStorageKnowledgeScanner.scan(context)
+                                                NexusStorageKnowledgeScanner.scan(context) { visited, extracted ->
+                                                    if (visited % 20 == 0 || (extracted > 0 && extracted % 10 == 0)) {
+                                                        progressHandler.post {
+                                                            activityStatus = "Inspecting storage · $visited entries visited · $extracted files extracted"
+                                                        }
+                                                    }
+                                                }
                                             }
                                             lastAnalysisSourceFiles = scan.sources.map { it.path }
                                             lastAnalysisCoverage = "Visited ${scan.entriesVisited} storage entries; extracted ${scan.filesExtracted} supported files; ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. The model receives a bounded relevant evidence sample."
+                                            activityStatus = "Building evidence index from ${scan.filesExtracted} extracted files…"
                                             val evidence = NexusAnalysisPlan.selectRelevantEvidence(
                                                 submittedPrompt, scan.sources, maxChunks = 8, charsPerChunk = 1_200
                                             )
