@@ -96,11 +96,7 @@ jobs:
             set -euo pipefail
             APK=android/app/build/outputs/apk/release/app-release.apk
             OLD_APK="$(find previous-release -type f -name app-release.apk -print -quit)"
-            if [ -z "$OLD_APK" ]; then
-              echo "The downloaded baseline artifact does not contain app-release.apk. Files received:"
-              find previous-release -type f -print
-              exit 1
-            fi
+            test -n "$OLD_APK"
             test -s "$OLD_APK"
             test -s "$APK"
             adb install "$OLD_APK"
@@ -120,10 +116,7 @@ jobs:
             sleep 10
             PID="$(adb shell pidof ai.wasti.nexus | tr -d '\r')"
             test -n "$PID"
-            if adb logcat -d -t 1000 -s AndroidRuntime:E | grep -F "FATAL EXCEPTION"; then
-              echo "Android runtime reported a fatal exception during cold start."
-              exit 1
-            fi
+            adb logcat -d -t 1000 -s AndroidRuntime:E | grep -F "FATAL EXCEPTION" && { echo "Android runtime reported a fatal exception during cold start."; exit 1; }
             printf '%s\n' "PASS: previous signed build upgraded in place; app cold-started, stayed alive for 10 seconds and emitted no fatal AndroidRuntime exception." > android/app/build/outputs/apk/release/emulator-upgrade-test.txt
       - name: Record emulator test result without blocking signed artifact
         if: always()
