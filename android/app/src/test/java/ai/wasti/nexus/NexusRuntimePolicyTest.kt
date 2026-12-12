@@ -111,9 +111,13 @@ class NexusRuntimePolicyTest {
         try {
             model.writeBytes(ByteArray(1024))
             val hot = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath, loaded = true, thermal = 3), false, prompt = "Hello")
-            val lowBattery = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath, loaded = true, battery = 5), false, prompt = "Hello")
+            val lowBatteryLoaded = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath, loaded = true, battery = 5), false, prompt = "Hello")
+            val lowBatteryColdStart = NexusRuntimePolicy.decide(NexusMode.OFFLINE, snapshot(path = model.absolutePath, loaded = false, battery = 5), false, prompt = "Hello")
             assertEquals(NexusRoute.BLOCKED, hot.route)
-            assertEquals(NexusRoute.BLOCKED, lowBattery.route)
+            assertEquals(NexusRoute.LOCAL, lowBatteryLoaded.route)
+            assertTrue(lowBatteryLoaded.reason.contains("continuing", ignoreCase = true))
+            assertEquals(NexusRoute.LOCAL, lowBatteryColdStart.route)
+            assertTrue(lowBatteryColdStart.reason.contains("low", ignoreCase = true))
         } finally { model.delete() }
     }
 
@@ -217,7 +221,7 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusTask.CODING, NexusRuntimePolicy.classify("Show code to sort a list"))
     }
 
-    @Test fun termuxFallbackIsBlockedWhenDeviceIsHotOrCriticallyLowOnBattery() {
+    @Test fun termuxFallbackIsBlockedByThermalRiskButLowBatteryIsOnlyAnAdvisory() {
         val hot = NexusRuntimePolicy.decide(
             NexusMode.OFFLINE, snapshot(thermal = 3), false, localServerAvailable = true, prompt = "Hello"
         )
@@ -225,7 +229,9 @@ class NexusRuntimePolicyTest {
             NexusMode.OFFLINE, snapshot(battery = 5), false, localServerAvailable = true, prompt = "Hello"
         )
         assertEquals(NexusRoute.BLOCKED, hot.route)
-        assertEquals(NexusRoute.BLOCKED, lowBattery.route)
+        assertEquals(NexusRoute.TERMUX, lowBattery.route)
+        assertTrue(lowBattery.reason.contains("low", ignoreCase = true))
+        assertTrue(lowBattery.reason.contains("continuing", ignoreCase = true))
     }
 
     @Test fun autoPrefersGatewayAutoRouteWhenGatewayAdvertisesIt() {

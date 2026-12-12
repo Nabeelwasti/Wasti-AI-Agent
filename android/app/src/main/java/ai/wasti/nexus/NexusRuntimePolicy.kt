@@ -250,8 +250,7 @@ internal object NexusRuntimePolicy {
         snapshot: NexusRuntimeSnapshot,
         modelExists: Boolean,
         memoryEnough: Boolean,
-        thermalSafe: Boolean,
-        batterySafe: Boolean
+        thermalSafe: Boolean
     ): String {
         val memoryUnit = 1024L * 1024L
         return when {
@@ -267,7 +266,6 @@ internal object NexusRuntimePolicy {
                 "Not enough free RAM for this model right now: Android reports about $availableMb MB available and the conservative estimate is $requiredMb MB. Close memory-heavy apps or select a smaller GGUF. Offline mode did not use the internet."
             }
             !thermalSafe -> "The phone is too warm for safe local inference. Let it cool down before trying again."
-            !batterySafe -> "Battery is critically low and the phone is not charging. Charge the phone before local inference."
             else -> "No compatible local runtime is currently ready. Check the model and runtime status, then try again."
         }
     }
@@ -277,17 +275,26 @@ internal object NexusRuntimePolicy {
         val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
         val memoryEnough = modelExists && snapshot.availableRamBytes >= estimatedLocalWorkingSet(snapshot.localModelPath)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
-        val batterySafe = snapshot.batteryPercent == null || snapshot.batteryPercent >= LOW_BATTERY_PERCENT || snapshot.charging
-        val localSafe = localCanHandle(task, snapshot.localModelPath) && modelExists && (snapshot.localModelLoaded || memoryEnough) && thermalSafe && batterySafe
-        val termuxSafe = localServerAvailable && snapshot.availableRamBytes >= MIN_TERMUX_HEADROOM_BYTES && thermalSafe && batterySafe
+        // Battery level is advisory, not a hard inference gate. The user may need
+        // an answer urgently; Android still owns power management and may stop work
+        // if the device shuts down.
+        val batteryAdvisory = snapshot.batteryPercent != null &&
+            snapshot.batteryPercent < LOW_BATTERY_PERCENT && !snapshot.charging
+        val localSafe = localCanHandle(task, snapshot.localModelPath) && modelExists &&
+            (snapshot.localModelLoaded || memoryEnough) && thermalSafe
+        val termuxSafe = localServerAvailable &&
+            snapshot.availableRamBytes >= MIN_TERMUX_HEADROOM_BYTES && thermalSafe
+        val powerNote = if (batteryAdvisory) {
+            " Battery is low; continuing with the available local runtime. Connect a charger when convenient."
+        } else ""
         val online = snapshot.internetValidated
         if (mode == NexusMode.OFFLINE) {
             return when {
-                localSafe -> NexusRouteDecision(NexusRoute.LOCAL, task, "Offline mode: use the installed local text model; internet is never used.")
-                termuxSafe -> NexusRouteDecision(NexusRoute.TERMUX, task, "Offline mode: use the paired loopback Termux inference server.")
+                localSafe -> NexusRouteDecision(NexusRoute.LOCAL, task, "Offline mode: use the installed local text model; internet is never used.$powerNote")
+                termuxSafe -> NexusRouteDecision(NexusRoute.TERMUX, task, "Offline mode: use the paired loopback Termux inference server.$powerNote")
                 else -> NexusRouteDecision(
                     NexusRoute.BLOCKED, task,
-                    offlineBlockedReason(task, snapshot, modelExists, memoryEnough, thermalSafe, batterySafe)
+                    offlineBlockedReason(task, snapshot, modelExists, memoryEnough, thermalSafe)
                 )
             }
         }
@@ -300,8 +307,8 @@ internal object NexusRuntimePolicy {
         }
         // Mobile-first policy: native Android first, Termux second, network inference third.
         // Do not privilege a PC/remote endpoint merely because a prompt looks complex.
-        if (localSafe) return NexusRouteDecision(NexusRoute.LOCAL, task, "Auto mode: local inference is compatible and device RAM, thermal and battery headroom are sufficient.")
-        if (termuxSafe) return NexusRouteDecision(NexusRoute.TERMUX, task, "Auto mode: native app inference is unsuitable; use the paired local Termux server.")
+        if (localSafe) return NexusRouteDecision(NexusRoute.LOCAL, task, "Auto mode: local inference is compatible and device RAM and thermal headroom are sufficient.$powerNote")
+        if (termuxSafe) return NexusRouteDecision(NexusRoute.TERMUX, task, "Auto mode: native app inference is unsuitable; use the paired local Termux server.$powerNote")
         if (online && remoteConfigured) {
             val network = if (snapshot.wifiConnected) "Wi-Fi" else if (snapshot.cellularConnected) "mobile data" else "validated internet"
             val dataNote = if (snapshot.metered) " Metered connection detected; no model-weight download is started automatically." else ""
@@ -316,8 +323,7 @@ internal object NexusRuntimePolicy {
             !modelExists -> "No compatible local model is installed and no validated internet route is available."
             !memoryEnough -> "Phone RAM headroom is below the conservative model working-set estimate and no remote route is available."
             !thermalSafe -> "Phone temperature is too high for safe local inference and no remote route is available."
-            !batterySafe -> "Battery is critically low and the phone is not charging."
-            else -> "No safe execution route is available."
+             else -> "No safe execution route is available."
         }
         return NexusRouteDecision(NexusRoute.BLOCKED, task, reason)
     }
