@@ -1818,8 +1818,15 @@ private fun NexusScreen(
                                         }
                                         if (fileSearchRequest) {
                                             activityStatus = "Searching shared storage locally…"
+                                            val searchProgressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             val hits = withContext(Dispatchers.IO) {
-                                                NexusFileSearch.search(context, submittedPrompt)
+                                                NexusFileSearch.search(context, submittedPrompt) { visited, textScanned, richScanned, matches ->
+                                                    if (visited % 500 == 1) {
+                                                        searchProgressHandler.post {
+                                                            activityStatus = "Searching storage · $visited entries · $textScanned text files · $richScanned documents/images inspected · $matches matches"
+                                                        }
+                                                    }
+                                                }
                                             }
                                             val searchResult = NexusFileSearch.formatForUser(submittedPrompt, hits)
                                             val updatedConversation = conversation + (submittedPrompt to searchResult)
