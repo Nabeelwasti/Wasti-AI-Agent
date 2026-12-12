@@ -91,10 +91,10 @@ internal object NexusFileSearch {
             if (index % 100 == 0) onProgress(entriesVisited, textFilesScanned, richFilesScanned, hits.size)
             // Check canonical containment before opening any file. A shared-storage
             // symlink must never cause NEXUS to read data outside the selected root.
-            if (!isWithinRoot(root, file)) return@forEach
-            if (!file.isFile || !file.canRead() || file.length() > 2L * 1024 * 1024 * 1024) return@forEach
+            if (!isWithinRoot(root, file)) return@forEachIndexed
+            if (!file.isFile || !file.canRead() || file.length() > 2L * 1024 * 1024 * 1024) return@forEachIndexed
             val extension = file.extension.lowercase(Locale.ROOT)
-            if (extension !in textExtensions && extension !in mediaExtensions && extension !in documentExtensions) return@forEach
+            if (extension !in textExtensions && extension !in mediaExtensions && extension !in documentExtensions) return@forEachIndexed
             val name = file.nameWithoutExtension.lowercase(Locale.ROOT)
             val nameScore = terms.sumOf { term -> if (name.contains(term)) 12 else 0 }
             var excerpt = ""
@@ -104,7 +104,7 @@ internal object NexusFileSearch {
             ) {
                 textFilesScanned++
                 val boundedText = runCatching { readTextBounded(file) }.getOrNull()
-                if (boundedText == null) return@forEach
+                if (boundedText == null) return@forEachIndexed
                 totalTextBytes += boundedText.second
                 val text = boundedText.first
                 val lower = text.lowercase(Locale.ROOT)
@@ -136,7 +136,7 @@ internal object NexusFileSearch {
                 }
             }
             val score = nameScore + contentScore
-            if (score <= 0) return@forEach
+            if (score <= 0) return@forEachIndexed
             val canonical = file.canonicalFile
             hits += score to NexusFileHit(
                 name = file.name.take(180),
