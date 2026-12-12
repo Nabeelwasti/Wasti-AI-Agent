@@ -2147,7 +2147,7 @@ private fun NexusScreen(
                                                 activityStatus = "Analyzing complete collection · stage ${stage.index} of ${stage.totalStages} · ${stage.chunks.size} evidence chunks"
                                                 streamingResponse = ""
                                                 val stagePrompt = NexusAnalysisPlan.buildStagePrompt(
-                                                    submittedPrompt, stage, stages.size
+                                                    submittedPrompt, stage, stages.size, lastAnalysisCoverage
                                                 )
                                                 val enrichedStagePrompt = NexusAppKnowledge.enrich(context, stagePrompt)
                                                 val stageMemories = withContext(Dispatchers.IO) {
@@ -2169,7 +2169,7 @@ private fun NexusScreen(
                                             activityStatus = "Synthesizing ${stages.size} completed document-analysis stages…"
                                             streamingResponse = ""
                                             val synthesisPrompt = NexusAnalysisPlan.buildSynthesisPrompt(
-                                                submittedPrompt, stages.size, stageReports
+                                                submittedPrompt, stages.size, stageReports, lastAnalysisCoverage
                                             )
                                             val enrichedSynthesisPrompt = NexusAppKnowledge.enrich(
                                                 context, synthesisPrompt
