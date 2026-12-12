@@ -240,15 +240,6 @@ internal object NexusFileSearch {
         }
     }
 
-    internal fun extractResultPaths(formattedResult: String): List<String> =
-        Regex("(?m)^\\s*Location:\\s*(/[^\\r\\n]+)$")
-            .findAll(formattedResult)
-            .map { it.groupValues[1].trim().take(700) }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(20)
-            .toList()
-
     internal fun requestedResultLimit(prompt: String): Int {
         val match = Regex("(?:\\b(?:top|latest|last|recent)\\s+(\\d{1,2})\\b|\\b(\\d{1,2})\\s+(?:latest|newest|recent|last|files?|results?)\\b)", RegexOption.IGNORE_CASE)
             .find(prompt)
