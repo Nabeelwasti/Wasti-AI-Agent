@@ -57,7 +57,11 @@ internal object NexusFileSearch {
         return searchVerb && fileTarget
     }
 
-    fun search(context: Context, prompt: String): List<NexusFileHit> {
+    fun search(
+        context: Context,
+        prompt: String,
+        onProgress: (visited: Int, textFilesScanned: Int, richFilesScanned: Int, matches: Int) -> Unit = { _, _, _, _ -> }
+    ): List<NexusFileHit> {
         check(hasAccess()) { "All files access has not been granted. Open Android's All files access setting for WASTI NEXUS first." }
         val root = Environment.getExternalStorageDirectory().canonicalFile
         check(root.isDirectory && root.canRead()) { "Shared storage is not readable." }
@@ -81,7 +85,8 @@ internal object NexusFileSearch {
                 directory.name.equals("cache", true) ||
                 directory.name.equals("lost+found", true)
             !blocked && !directory.name.startsWith(".nomedia-skip")
-        }.take(MAX_VISITED).forEach { file ->
+        }.take(MAX_VISITED).forEachIndexed { index, file ->
+            if (index % 100 == 0) onProgress(index + 1, textFilesScanned, richFilesScanned, hits.size)
             // Check canonical containment before opening any file. A shared-storage
             // symlink must never cause NEXUS to read data outside the selected root.
             if (!isWithinRoot(root, file)) return@forEach
@@ -154,6 +159,7 @@ internal object NexusFileSearch {
         } else {
             hits.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.first }.thenByDescending { it.second.modifiedAt })
         }
+        onProgress(minOf(MAX_VISITED, hits.size), textFilesScanned, richFilesScanned, hits.size)
         var remaining = MAX_TOTAL_EXCERPT_CHARS
         return ordered.take(requestedResultLimit(prompt)).map { (_, hit) ->
             val bounded = hit.copy(excerpt = hit.excerpt.take(remaining.coerceAtLeast(0)))
