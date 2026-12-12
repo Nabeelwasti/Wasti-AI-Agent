@@ -1,6 +1,6 @@
 # WASTI NEXUS — production handoff
 
-**Current signed Android release candidate:** 0.5.28 (versionCode 33), source commit `d091fc26f486686bb4a9e9758400d93c455d361a`
+**Latest signed Android build:** 0.5.28 (versionCode 33), source commit `d091fc26f486686bb4a9e9758400d93c455d361a`; follow-up source candidate 0.5.29 (versionCode 34) is pending CI/release checks.
 **Purpose:** separate work that can be completed in source/CI from steps that require the owner's hardware, hosting decision or physical device.
 
 ## v0.5.28 document-index improvements
@@ -15,7 +15,7 @@
 
 - Exact-commit main CI [run 49017105358](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105358) passed Android debug build/JVM tests, Python/source validation, Worker checks and the deployed gateway policy smoke test.
 - Three-language CodeQL [run 49017105360](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105360) completed successfully; findings still require individual alert triage.
-- Signed release [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356) passed emulator in-place upgrade and launch, APK signature, metadata, ABI and alignment checks. Artifact `wasti-nexus-signed-release-apk` (ID `16635837379`) is available until 2027-01-11.
+- Signed release [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356) passed APK signature, metadata, ABI and alignment checks. Artifact `wasti-nexus-signed-release-apk` (ID `16635837379`) is available until 2027-01-11. Emulator verification is **NOT VERIFIED**: the hosted emulator timed out waiting to boot before upgrade/launch could run. A follow-up candidate increases the boot timeout to 600 seconds.
 - The previous owner-signed 0.5.23 APK (`versionCode 28`) was built and its APK signature was verified by CI: [release run 46962708839](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/46962708839), artifact ID `15647864919`. Binary inspection confirms 0.5.23 and 0.5.24 both have the same compiled `extractNativeLibs=true` setting and signing certificate. The 0.5.24 manifest edit is not a proven cause. Version 0.5.25 restores the source declaration explicitly and adds package/SDK/ABI/alignment/manifest/SHA-256 checks plus an emulator upgrade test.
 - The Cloudflare Worker has authentication, customer-mode rate limiting, encrypted-memory integration and a self-hosted-provider relay. Its current settings and bindings were inspected without reading secret values.
 - Worker tests cover request validation, auth, rate limiting, provider endpoint checks, image handling, cancellation, memory boundaries and the NEXUS function-call protocol.
@@ -65,7 +65,7 @@ After configuration, test in this order:
 
 ### 3. Test on the actual Redmi Note 14 Pro
 
-Download the signed APK from [release workflow run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356), artifact `wasti-nexus-signed-release-apk` (ID `16635837379`), and extract the APK from the ZIP. CI verified the permanent-key signature, metadata, ABI, alignment, emulator in-place upgrade and launch. Install it as an upgrade over the existing NEXUS installation; do not uninstall first or clear app data. The artifact expires 2027-01-11. The app now stores the PC bearer token and Termux pairing token separately, both encrypted with Android Keystore.
+Download the signed APK from [release workflow run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356), artifact `wasti-nexus-signed-release-apk` (ID `16635837379`), and extract the APK from the ZIP. CI verified the permanent-key signature, metadata, ABI and alignment. The emulator test is marked NOT VERIFIED because the hosted emulator timed out before boot completed. Install it as an upgrade over the existing NEXUS installation; do not uninstall first or clear app data. The artifact expires 2027-01-11. The app now stores the PC bearer token and Termux pairing token separately, both encrypted with Android Keystore.
 
 Run this checklist and report any failure with the screen recording or exact error text:
 - App opens; existing chat history and settings remain present.
