@@ -159,7 +159,7 @@ internal object NexusDocumentExtractor {
                         output.append("[Page ").append(pageIndex + 1).append("]\n")
                             .append(pageText).append("\n\n")
                         if (output.length >= MAX_OUTPUT_CHARS) {
-                            outputTruncated = pageIndex < pageLimit - 1
+                            outputTruncated = true
                             break
                         }
                     }
