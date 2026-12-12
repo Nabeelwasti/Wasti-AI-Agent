@@ -137,3 +137,10 @@ internal object NexusAnalysisPlan {
 
     fun supportedReportFormats(): List<String> = listOf("PDF", "PPTX", "CSV", "JSON", "HTML", "PNG", "JPG", "TXT", "MD")
 }
+
+internal data class NexusAnalysisStage(
+    val index: Int,
+    val totalStages: Int,
+    val chunks: List<NexusAnalysisChunk>
+)
+
