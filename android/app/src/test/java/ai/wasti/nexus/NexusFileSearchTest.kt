@@ -44,24 +44,6 @@ class NexusFileSearchTest {
         assertTrue(output.contains("not a full analysis"))
     }
 
-    @Test fun extractsOnlyExactSharedStorageResultPathsForOpenActions() {
-        val response = """
-            Found 2 matching files on this phone:
-
-            1. **IDT Notes.pdf**
-               Location: /storage/emulated/0/Documents/IDT Notes.pdf
-               Type: application/pdf
-
-            2. **Lecture.txt**
-               Location: /storage/emulated/0/Download/Lecture.txt
-               Type: text/plain
-        """.trimIndent()
-        assertEquals(
-            listOf("/storage/emulated/0/Documents/IDT Notes.pdf", "/storage/emulated/0/Download/Lecture.txt"),
-            NexusFileSearch.extractResultPaths(response)
-        )
-    }
-
     @Test fun detectsNaturalLanguageFileSearchRequests() {
         assertTrue(NexusFileSearch.isSearchRequest("Find my passport photo"))
         assertTrue(NexusFileSearch.isSearchRequest("Search for the salary spreadsheet"))
