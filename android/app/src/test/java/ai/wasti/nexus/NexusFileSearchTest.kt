@@ -21,6 +21,23 @@ class NexusFileSearchTest {
         assertEquals(10, NexusFileSearch.requestedResultLimit("find study notes"))
     }
 
+    @Test fun studySearchExpandsToCommonAcademicFileVocabulary() {
+        val terms = NexusFileSearch.queryTerms("Find 3 latest files about my study in this phone's local internal storage")
+        assertTrue(terms.contains("study"))
+        assertTrue(terms.contains("notes"))
+        assertTrue(terms.contains("assignment"))
+        assertTrue(terms.contains("exam"))
+    }
+
+    @Test fun userFacingResultsIncludeExactPathAndModificationDate() {
+        val hit = NexusFileHit("IDT Notes.pdf", "/storage/emulated/0/Documents/IDT Notes.pdf", "application/pdf", 2048, 1_700_000_000_000, "")
+        val output = NexusFileSearch.formatForUser("Find latest study files", listOf(hit))
+        assertTrue(output.contains("IDT Notes.pdf"))
+        assertTrue(output.contains("/storage/emulated/0/Documents/IDT Notes.pdf"))
+        assertTrue(output.contains("Modified:"))
+        assertTrue(output.contains("not a full analysis"))
+    }
+
     @Test fun detectsNaturalLanguageFileSearchRequests() {
         assertTrue(NexusFileSearch.isSearchRequest("Find my passport photo"))
         assertTrue(NexusFileSearch.isSearchRequest("Search for the salary spreadsheet"))
