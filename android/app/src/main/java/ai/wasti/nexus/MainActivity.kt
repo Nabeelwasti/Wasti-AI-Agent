@@ -3146,7 +3146,7 @@ private fun NexusScreen(
                             NexusFileSearch.extractResultPaths(assistant).forEach { path ->
                                 val targetFile = File(path)
                                 val sharedRoot = android.os.Environment.getExternalStorageDirectory()
-                                if (targetFile.isFile && NexusFileSearch.isWithinRoot(sharedRoot, targetFile)) {
+                                if (targetFile.isFile && targetFile.canRead() && NexusFileSearch.isWithinRoot(sharedRoot, targetFile)) {
                                     val mimeType = NexusFileSearch.mimeFor(targetFile.extension)
                                     val contentUri = runCatching {
                                         FileProvider.getUriForFile(context, "${context.packageName}.files", targetFile)
