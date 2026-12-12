@@ -8,6 +8,42 @@ import java.io.File
 import java.nio.file.Files
 
 class NexusFileSearchTest {
+    @Test fun extractsOnlyMeaningfulStudyTermsFromNaturalLanguageLatestRequest() {
+        val terms = NexusFileSearch.queryTerms("Find 3 latest files about my study in this phone's local internal storage")
+        assertTrue(terms.contains("study"))
+        assertEquals(3, NexusFileSearch.requestedResultLimit("Find 3 latest files about my study"))
+        assertTrue(NexusFileSearch.wantsLatest("Find 3 latest files about my study"))
+    }
+
+    @Test fun latestIntentIsRecognizedWithoutChangingOrdinaryRelevanceSearch() {
+        assertTrue(NexusFileSearch.wantsLatest("show the newest study notes"))
+        assertFalse(NexusFileSearch.wantsLatest("find my study notes"))
+        assertEquals(10, NexusFileSearch.requestedResultLimit("find study notes"))
+    }
+
+    @Test fun studySearchExpandsToCommonAcademicFileVocabulary() {
+        val terms = NexusFileSearch.queryTerms("Find 3 latest files about my study in this phone's local internal storage")
+        assertTrue(terms.contains("study"))
+        assertTrue(terms.contains("notes"))
+        assertTrue(terms.contains("assignment"))
+        assertTrue(terms.contains("exam"))
+    }
+
+    @Test fun occurrenceScoringIsBoundedWithoutAllocatingWindowLists() {
+        assertEquals(3, NexusFileSearch.countOccurrences("study study study study", "study", 3))
+        assertEquals(0, NexusFileSearch.countOccurrences("nothing here", "study"))
+        assertEquals(0, NexusFileSearch.countOccurrences("anything", ""))
+    }
+
+    @Test fun userFacingResultsIncludeExactPathAndModificationDate() {
+        val hit = NexusFileHit("IDT Notes.pdf", "/storage/emulated/0/Documents/IDT Notes.pdf", "application/pdf", 2048, 1_700_000_000_000, "")
+        val output = NexusFileSearch.formatForUser("Find latest study files", listOf(hit))
+        assertTrue(output.contains("IDT Notes.pdf"))
+        assertTrue(output.contains("/storage/emulated/0/Documents/IDT Notes.pdf"))
+        assertTrue(output.contains("Modified:"))
+        assertTrue(output.contains("not a full analysis"))
+    }
+
     @Test fun detectsNaturalLanguageFileSearchRequests() {
         assertTrue(NexusFileSearch.isSearchRequest("Find my passport photo"))
         assertTrue(NexusFileSearch.isSearchRequest("Search for the salary spreadsheet"))
@@ -68,7 +104,7 @@ class NexusFileSearchTest {
         val directory = Files.createTempDirectory("nexus-bounded-read").toFile()
         val valid = File(directory, "valid.txt").apply { writeText("safe text") }
         val oversized = File(directory, "oversized.txt").apply {
-            writeBytes(ByteArray(128 * 1024 + 1) { 'x'.code.toByte() })
+            writeBytes(ByteArray(1024 * 1024 + 1) { 'x'.code.toByte() })
         }
         try {
             assertEquals("safe text", NexusFileSearch.readTextBounded(valid)?.first)

@@ -1818,10 +1818,27 @@ private fun NexusScreen(
                                         }
                                         if (fileSearchRequest) {
                                             activityStatus = "Searching shared storage locally…"
+                                            val searchProgressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             val hits = withContext(Dispatchers.IO) {
-                                                NexusFileSearch.search(context, submittedPrompt)
+                                                NexusFileSearch.search(context, submittedPrompt) { visited, textScanned, richScanned, matches ->
+                                                    if (visited % 500 == 1) {
+                                                        searchProgressHandler.post {
+                                                            activityStatus = "Searching storage · $visited entries · $textScanned text files · $richScanned documents/images inspected · $matches matches"
+                                                        }
+                                                    }
+                                                }
                                             }
-                                            textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, hits)
+                                            val searchResult = NexusFileSearch.formatForUser(submittedPrompt, hits)
+                                            val updatedConversation = conversation + (submittedPrompt to searchResult)
+                                            conversation = updatedConversation
+                                            runCatching { persistConversation(updatedConversation, remoteConversation) }
+                                                .onFailure { historyNotice = "Search completed, but local history could not be saved: ${it.message}" }
+                                            streamingResponse = ""
+                                            prompt = ""
+                                            attachments = emptyList()
+                                            activityStatus = "Completed · local file search · ${hits.size} matches"
+                                            answer = searchResult
+                                            return@launch
                                         } else if (storageAnalysisRequest) {
                                             activityStatus = "Scanning supported files on this phone locally…"
                                             val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())

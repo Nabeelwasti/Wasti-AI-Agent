@@ -5,6 +5,8 @@ import android.os.Environment
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 
 internal data class NexusFileHit(
     val name: String,
@@ -23,13 +25,14 @@ internal data class NexusFileHit(
  * File contents are read locally and returned as bounded excerpts.
  */
 internal object NexusFileSearch {
-    private const val MAX_VISITED = 12_000
-    private const val MAX_TEXT_FILES = 1_000
-    private const val MAX_TOTAL_TEXT_BYTES = 32L * 1024 * 1024
-    private const val MAX_FILE_BYTES = 128 * 1024L
-    private const val MAX_RESULTS = 10
-    private const val MAX_CANDIDATES = 250
-    private const val MAX_TOTAL_EXCERPT_CHARS = 12_000
+    private const val MAX_VISITED = 40_000
+    private const val MAX_TEXT_FILES = 4_000
+    private const val MAX_TOTAL_TEXT_BYTES = 128L * 1024 * 1024
+    private const val MAX_FILE_BYTES = 1024 * 1024L
+    private const val MAX_CANDIDATES = 1_000
+    private const val MAX_TOTAL_EXCERPT_CHARS = 24_000
+    private const val MAX_RICH_FILES = 64
+    private const val MAX_TOTAL_RICH_BYTES = 128L * 1024 * 1024
 
     private val textExtensions = setOf(
         "txt", "md", "csv", "json", "xml", "html", "htm", "log",
@@ -54,7 +57,11 @@ internal object NexusFileSearch {
         return searchVerb && fileTarget
     }
 
-    fun search(context: Context, prompt: String): List<NexusFileHit> {
+    fun search(
+        context: Context,
+        prompt: String,
+        onProgress: (visited: Int, textFilesScanned: Int, richFilesScanned: Int, matches: Int) -> Unit = { _, _, _, _ -> }
+    ): List<NexusFileHit> {
         check(hasAccess()) { "All files access has not been granted. Open Android's All files access setting for WASTI NEXUS first." }
         val root = Environment.getExternalStorageDirectory().canonicalFile
         check(root.isDirectory && root.canRead()) { "Shared storage is not readable." }
@@ -66,6 +73,7 @@ internal object NexusFileSearch {
         var totalTextBytes = 0L
         var richFilesScanned = 0
         var totalRichBytes = 0L
+        var entriesVisited = 0
         root.walkTopDown().onEnter { directory ->
             if (!isWithinRoot(root, directory)) return@onEnter false
             val relative = directory.canonicalFile.path.removePrefix(root.path).trimStart(File.separatorChar)
@@ -78,13 +86,15 @@ internal object NexusFileSearch {
                 directory.name.equals("cache", true) ||
                 directory.name.equals("lost+found", true)
             !blocked && !directory.name.startsWith(".nomedia-skip")
-        }.take(MAX_VISITED).forEach { file ->
+        }.take(MAX_VISITED).forEachIndexed { index, file ->
+            entriesVisited = index + 1
+            if (index % 100 == 0) onProgress(entriesVisited, textFilesScanned, richFilesScanned, hits.size)
             // Check canonical containment before opening any file. A shared-storage
             // symlink must never cause NEXUS to read data outside the selected root.
-            if (!isWithinRoot(root, file)) return@forEach
-            if (!file.isFile || !file.canRead() || file.length() > 2L * 1024 * 1024 * 1024) return@forEach
+            if (!isWithinRoot(root, file)) return@forEachIndexed
+            if (!file.isFile || !file.canRead() || file.length() > 2L * 1024 * 1024 * 1024) return@forEachIndexed
             val extension = file.extension.lowercase(Locale.ROOT)
-            if (extension !in textExtensions && extension !in mediaExtensions && extension !in documentExtensions) return@forEach
+            if (extension !in textExtensions && extension !in mediaExtensions && extension !in documentExtensions) return@forEachIndexed
             val name = file.nameWithoutExtension.lowercase(Locale.ROOT)
             val nameScore = terms.sumOf { term -> if (name.contains(term)) 12 else 0 }
             var excerpt = ""
@@ -94,11 +104,11 @@ internal object NexusFileSearch {
             ) {
                 textFilesScanned++
                 val boundedText = runCatching { readTextBounded(file) }.getOrNull()
-                if (boundedText == null) return@forEach
+                if (boundedText == null) return@forEachIndexed
                 totalTextBytes += boundedText.second
                 val text = boundedText.first
                 val lower = text.lowercase(Locale.ROOT)
-                contentScore = terms.sumOf { term -> (lower.windowed(term.length, 1).count { it == term }).coerceAtMost(8) * 2 }
+                contentScore = terms.sumOf { term -> countOccurrences(lower, term) * 2 }
                 if (contentScore > 0) {
                     val matchAt = terms.asSequence().map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: 0
                     val start = (matchAt - 240).coerceAtLeast(0)
@@ -107,7 +117,7 @@ internal object NexusFileSearch {
             }
             if (extension in setOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "jpg", "jpeg", "png", "webp") &&
                 file.length() in 1..NexusDocumentExtractor.MAX_INPUT_BYTES.toLong() &&
-                richFilesScanned < 16 && totalRichBytes + file.length() <= 40L * 1024 * 1024
+                richFilesScanned < MAX_RICH_FILES && totalRichBytes + file.length() <= MAX_TOTAL_RICH_BYTES
             ) {
                 richFilesScanned++
                 totalRichBytes += file.length()
@@ -115,7 +125,7 @@ internal object NexusFileSearch {
                 if (!extracted.isNullOrBlank()) {
                     val lower = extracted.lowercase(Locale.ROOT)
                     val extractedScore = terms.sumOf { term ->
-                        (lower.windowed(term.length, 1).count { it == term }).coerceAtMost(8) * 2
+                        countOccurrences(lower, term) * 2
                     }
                     contentScore += extractedScore
                     if (extractedScore > 0 && excerpt.isBlank()) {
@@ -126,7 +136,7 @@ internal object NexusFileSearch {
                 }
             }
             val score = nameScore + contentScore
-            if (score <= 0) return@forEach
+            if (score <= 0) return@forEachIndexed
             val canonical = file.canonicalFile
             hits += score to NexusFileHit(
                 name = file.name.take(180),
@@ -137,17 +147,40 @@ internal object NexusFileSearch {
                 excerpt = excerpt
             )
             if (hits.size > MAX_CANDIDATES * 2) {
-                hits.sortByDescending { it.first }
+                if (wantsLatest(prompt)) {
+                    hits.sortWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
+                } else {
+                    hits.sortByDescending { it.first }
+                }
                 while (hits.size > MAX_CANDIDATES) hits.removeAt(hits.lastIndex)
             }
         }
 
+        val ordered = if (wantsLatest(prompt)) {
+            hits.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
+        } else {
+            hits.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.first }.thenByDescending { it.second.modifiedAt })
+        }
+        onProgress(entriesVisited, textFilesScanned, richFilesScanned, hits.size)
         var remaining = MAX_TOTAL_EXCERPT_CHARS
-        return hits.sortedByDescending { it.first }.take(MAX_RESULTS).map { (_, hit) ->
+        return ordered.take(requestedResultLimit(prompt)).map { (_, hit) ->
             val bounded = hit.copy(excerpt = hit.excerpt.take(remaining.coerceAtLeast(0)))
             remaining -= bounded.excerpt.length
             bounded
         }
+    }
+
+    internal fun countOccurrences(text: String, term: String, maxCount: Int = 8): Int {
+        if (term.isEmpty() || maxCount <= 0) return 0
+        var count = 0
+        var fromIndex = 0
+        while (count < maxCount) {
+            val found = text.indexOf(term, fromIndex)
+            if (found < 0) break
+            count++
+            fromIndex = found + term.length
+        }
+        return count
     }
 
     internal fun isWithinRoot(root: File, candidate: File): Boolean = runCatching {
@@ -196,12 +229,64 @@ internal object NexusFileSearch {
         }
     }
 
-    private fun queryTerms(prompt: String): List<String> {
-        val ignored = setOf("find", "search", "locate", "look", "for", "show", "me", "where", "is", "my", "the", "a", "an", "file", "files", "document", "documents", "photo", "photos", "picture", "pictures", "image", "images", "gallery", "in", "on", "phone", "mobile", "storage", "please", "open")
-        return Regex("[\\p{L}\\p{N}._-]{2,}").findAll(prompt.lowercase(Locale.ROOT))
+    internal fun requestedResultLimit(prompt: String): Int {
+        val match = Regex("(?:\\b(?:top|latest|last|recent)\\s+(\\d{1,2})\\b|\\b(\\d{1,2})\\s+(?:latest|newest|recent|last|files?|results?)\\b)", RegexOption.IGNORE_CASE)
+            .find(prompt)
+        val count = match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            ?: match?.groupValues?.getOrNull(2)
+        return (count?.toIntOrNull() ?: 10).coerceIn(1, 20)
+    }
+
+    internal fun wantsLatest(prompt: String): Boolean =
+        Regex("\\b(latest|newest|most recent|recent|last)\\b", RegexOption.IGNORE_CASE).containsMatchIn(prompt)
+
+    internal fun queryTerms(prompt: String): List<String> {
+        val ignored = setOf(
+            "find", "search", "locate", "look", "for", "show", "me", "where", "is", "my",
+            "the", "a", "an", "file", "files", "document", "documents", "photo", "photos",
+            "picture", "pictures", "image", "images", "gallery", "in", "on", "phone", "mobile",
+            "storage", "please", "open", "latest", "newest", "recent", "last", "top", "about",
+            "their", "this", "that", "these", "those", "local", "internal", "shared", "drive",
+            "download", "downloads", "folder", "folders", "three", "all", "myself"
+        )
+        val terms = Regex("[\\p{L}\\p{N}._-]{2,}").findAll(prompt.lowercase(Locale.ROOT))
             .map { it.value.trim('.', '_', '-') }
             .filter { it.length >= 2 && it !in ignored }
             .distinct().take(12).toList()
+        val academicAliases = mapOf(
+            "study" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class", "academic"),
+            "studies" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class", "academic"),
+            "education" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class")
+        )
+        return (terms + terms.flatMap { academicAliases[it].orEmpty() }).distinct().take(20)
+    }
+
+    fun formatForUser(prompt: String, hits: List<NexusFileHit>): String = buildString {
+        if (hits.isEmpty()) {
+            append("I couldn't find a matching supported file in the shared phone storage I could access.\n")
+            append("Try a more specific subject, filename, or folder name. Make sure the file is saved in shared storage such as Documents or Downloads.")
+            return@buildString
+        }
+        val dateFormat = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+        append("Found ${hits.size} matching file${if (hits.size == 1) "" else "s"} on this phone:\n\n")
+        hits.forEachIndexed { index, hit ->
+            append(index + 1).append(". **").append(hit.name).append("**\n")
+            append("   Location: ").append(hit.path).append("\n")
+            append("   Type: ").append(hit.mime).append(" · Size: ").append(formatBytes(hit.sizeBytes)).append("\n")
+            append("   Modified: ").append(dateFormat.format(Date(hit.modifiedAt))).append("\n")
+            if (hit.excerpt.isNotBlank()) append("   Preview: ").append(hit.excerpt.replace('\n', ' ').take(260)).append("\n")
+            append("\n")
+        }
+        append("These are search matches, not a full analysis of the documents. Attach the file you want me to read or analyse.")
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        val units = arrayOf("KB", "MB", "GB", "TB")
+        var value = bytes.toDouble()
+        var unit = -1
+        do { value /= 1024.0; unit++ } while (value >= 1024.0 && unit < units.lastIndex)
+        return String.format(Locale.getDefault(), "%.1f %s", value, units[unit])
     }
 
     private fun mimeFor(extension: String): String = when (extension) {
