@@ -111,9 +111,13 @@ class NexusRuntimePolicyTest {
         try {
             model.writeBytes(ByteArray(1024))
             val hot = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath, loaded = true, thermal = 3), false, prompt = "Hello")
-            val lowBattery = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath, loaded = true, battery = 5), false, prompt = "Hello")
+            val lowBatteryLoaded = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath, loaded = true, battery = 5), false, prompt = "Hello")
+            val lowBatteryColdStart = NexusRuntimePolicy.decide(NexusMode.OFFLINE, snapshot(path = model.absolutePath, loaded = false, battery = 5), false, prompt = "Hello")
             assertEquals(NexusRoute.BLOCKED, hot.route)
-            assertEquals(NexusRoute.BLOCKED, lowBattery.route)
+            assertEquals(NexusRoute.LOCAL, lowBatteryLoaded.route)
+            assertTrue(lowBatteryLoaded.reason.contains("continuing", ignoreCase = true))
+            assertEquals(NexusRoute.LOCAL, lowBatteryColdStart.route)
+            assertTrue(lowBatteryColdStart.reason.contains("low", ignoreCase = true))
         } finally { model.delete() }
     }
 
