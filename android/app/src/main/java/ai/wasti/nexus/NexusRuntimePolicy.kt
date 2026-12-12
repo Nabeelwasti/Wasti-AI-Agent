@@ -250,7 +250,7 @@ internal object NexusRuntimePolicy {
         snapshot: NexusRuntimeSnapshot,
         modelExists: Boolean,
         memoryEnough: Boolean,
-        thermalSafe: Boolean,
+        thermalSafe: Boolean
     ): String {
         val memoryUnit = 1024L * 1024L
         return when {
@@ -266,7 +266,7 @@ internal object NexusRuntimePolicy {
                 "Not enough free RAM for this model right now: Android reports about $availableMb MB available and the conservative estimate is $requiredMb MB. Close memory-heavy apps or select a smaller GGUF. Offline mode did not use the internet."
             }
             !thermalSafe -> "The phone is too warm for safe local inference. Let it cool down before trying again."
-             else -> "No compatible local runtime is currently ready. Check the model and runtime status, then try again."
+            else -> "No compatible local runtime is currently ready. Check the model and runtime status, then try again."
         }
     }
 
@@ -275,7 +275,7 @@ internal object NexusRuntimePolicy {
         val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
         val memoryEnough = modelExists && snapshot.availableRamBytes >= estimatedLocalWorkingSet(snapshot.localModelPath)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
-         // Battery level is advisory, not a hard inference gate. The user may need
+        // Battery level is advisory, not a hard inference gate. The user may need
         // an answer urgently; Android still owns power management and may stop work
         // if the device shuts down.
         val batteryAdvisory = snapshot.batteryPercent != null &&
