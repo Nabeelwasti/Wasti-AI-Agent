@@ -47,7 +47,14 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Fixed remote agent tool executor for screen/notification access, contacts, shared files, reminders, safe accessibility actions, and user-confirmed system dialer/SMS handoffs.
 - [ ] Broader permission-scoped capabilities, formal verification and full offline model tool calling.
 - [x] Integrate bounded PDF/OOXML/ODF text extraction and bundled on-device OCR/coarse visual labels into attachments and shared-storage search, including scanned-PDF OCR for up to 20 pages per import. Legacy binary Office formats and semantic visual reasoning remain unsupported.
-- [ ] Audio/video transcription, image generation and training runtimes (only when a verified implementation and licence exists).
+- [x] AES-256-GCM Android-Keystore encrypted persistent document index with atomic writes, SHA-256 validation, stale-file pruning after complete scans, and local-only storage.
+- [x] Incremental refresh on the next user-triggered scan: reuse unchanged extracted documents, re-extract changed files, and reconcile deleted entries. This is not a continuous background watcher.
+- [x] Local file-search Open/Share actions through a constrained FileProvider, with MIME detection and canonical shared-storage containment checks.
+- [ ] Multi-stage model analysis across every indexed document with per-stage progress, source/page references, bounded synthesis, and explicit partial-coverage reporting. Current chat analysis still selects a bounded evidence sample.
+- [ ] Continuous or scheduled background index refresh with battery/network-aware WorkManager policy and user controls; current refresh is user-triggered only.
+- [ ] Audio transcription with an explicitly chosen offline speech model, verified Android runtime, model checksum/licence, language coverage and low-memory tests.
+- [ ] Video keyframe extraction plus OCR/visual analysis with user-visible frame sampling limits and evidence timestamps.
+- [ ] Image generation and actual model fine-tuning/training runtimes (only when a verified implementation and licence exists).
 
 ## Gateway and orchestration
 
