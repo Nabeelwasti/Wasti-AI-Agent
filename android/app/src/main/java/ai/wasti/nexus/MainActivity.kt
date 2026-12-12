@@ -1832,7 +1832,7 @@ private fun NexusScreen(
                                                 }
                                             }
                                             val searchResult = NexusFileSearch.formatForUser(submittedPrompt, hits)
-                                            localFileSearchResults = (localFileSearchResults + (searchResult to hits)).entries.takeLast(5).associate { it.key to it.value }
+                                            localFileSearchResults = (localFileSearchResults + (searchResult to hits)).entries.toList().takeLast(5).associate { it.key to it.value }
                                             val updatedConversation = conversation + (submittedPrompt to searchResult)
                                             conversation = updatedConversation
                                             runCatching { persistConversation(updatedConversation, remoteConversation) }
