@@ -221,7 +221,7 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusTask.CODING, NexusRuntimePolicy.classify("Show code to sort a list"))
     }
 
-    @Test fun termuxFallbackIsBlockedWhenDeviceIsHotOrCriticallyLowOnBattery() {
+    @Test fun termuxFallbackIsBlockedByThermalRiskButLowBatteryIsOnlyAnAdvisory() {
         val hot = NexusRuntimePolicy.decide(
             NexusMode.OFFLINE, snapshot(thermal = 3), false, localServerAvailable = true, prompt = "Hello"
         )
@@ -229,7 +229,9 @@ class NexusRuntimePolicyTest {
             NexusMode.OFFLINE, snapshot(battery = 5), false, localServerAvailable = true, prompt = "Hello"
         )
         assertEquals(NexusRoute.BLOCKED, hot.route)
-        assertEquals(NexusRoute.BLOCKED, lowBattery.route)
+        assertEquals(NexusRoute.TERMUX, lowBattery.route)
+        assertTrue(lowBattery.reason.contains("low", ignoreCase = true))
+        assertTrue(lowBattery.reason.contains("continuing", ignoreCase = true))
     }
 
     @Test fun autoPrefersGatewayAutoRouteWhenGatewayAdvertisesIt() {
