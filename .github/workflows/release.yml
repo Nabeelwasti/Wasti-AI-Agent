@@ -82,6 +82,9 @@ jobs:
       - name: Verify in-place update and launch on Android emulator
         id: emulator_upgrade
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners may lack KVM. The emulator explicitly requires this opt-in for TCG.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
