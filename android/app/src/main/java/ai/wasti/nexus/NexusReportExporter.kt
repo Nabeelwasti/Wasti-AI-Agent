@@ -1,13 +1,19 @@
 package ai.wasti.nexus
 
 import android.content.Context
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -20,7 +26,70 @@ internal data class NexusReportDocument(
     val sections: List<NexusReportSection>
 )
 
+internal data class NexusExportFormatSpec(val extension: String, val mimeType: String)
+internal data class NexusExportedFile(
+    val uri: Uri,
+    val fileName: String,
+    val mimeType: String,
+    val relativePath: String,
+    val sizeBytes: Long
+)
+
 internal object NexusReportExporter {
+
+    fun formatSpec(format: String): NexusExportFormatSpec = when (format.trim().uppercase(Locale.ROOT)) {
+        "PDF" -> NexusExportFormatSpec("pdf", "application/pdf")
+        "PPTX" -> NexusExportFormatSpec("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation")
+        "CSV" -> NexusExportFormatSpec("csv", "text/csv")
+        "JSON" -> NexusExportFormatSpec("json", "application/json")
+        "HTML" -> NexusExportFormatSpec("html", "text/html")
+        "PNG" -> NexusExportFormatSpec("png", "image/png")
+        "JPG", "JPEG" -> NexusExportFormatSpec("jpg", "image/jpeg")
+        "TXT" -> NexusExportFormatSpec("txt", "text/plain")
+        "MD", "MARKDOWN" -> NexusExportFormatSpec("md", "text/markdown")
+        else -> throw IllegalArgumentException("Unsupported report format: $format")
+    }
+
+    fun fileNameFor(report: NexusReportDocument, format: String, timestamp: String): String {
+        val spec = formatSpec(format)
+        val slug = report.title.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .take(48)
+            .ifBlank { "report" }
+        val safeTimestamp = timestamp.replace(Regex("[^0-9-]"), "").take(24).ifBlank { "export" }
+        return "WASTI-NEXUS-$slug-$safeTimestamp.${spec.extension}"
+    }
+
+    fun saveToDownloads(context: Context, format: String, report: NexusReportDocument): NexusExportedFile {
+        val spec = formatSpec(format)
+        val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val fileName = fileNameFor(report, format, timestamp)
+        val relativePath = Environment.DIRECTORY_DOWNLOADS + "/WASTI NEXUS"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, spec.mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("Android could not create the report in Downloads.")
+        try {
+            val output = resolver.openOutputStream(uri, "w")
+                ?: throw IllegalStateException("Android could not open the new report file.")
+            output.use { writeTo(it, format, report) }
+            val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            resolver.update(uri, published, null, null)
+            val size = resolver.query(uri, arrayOf(MediaStore.MediaColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getLong(0) else 0L
+            } ?: 0L
+            return NexusExportedFile(uri, fileName, spec.mimeType, relativePath, size)
+        } catch (error: Exception) {
+            resolver.delete(uri, null, null)
+            throw error
+        }
+    }
 
     fun fromAssistantResponse(
         response: String,
@@ -192,17 +261,19 @@ internal object NexusReportExporter {
     fun write(context: Context, uri: Uri, format: String, report: NexusReportDocument) {
         val output = context.contentResolver.openOutputStream(uri)
             ?: throw IllegalStateException("Android could not open the report destination.")
-        output.use { stream ->
-            when (format.uppercase()) {
-                "CSV" -> stream.write(toCsv(report).toByteArray(Charsets.UTF_8))
-                "JSON" -> stream.write(toJson(report).toByteArray(Charsets.UTF_8))
-                "HTML" -> stream.write(toHtml(report).toByteArray(Charsets.UTF_8))
-                "TXT", "MD" -> stream.write(toPlainText(report).toByteArray(Charsets.UTF_8))
-                "PPTX" -> writeZip(stream, powerPointParts(report))
-                "PDF" -> writePdf(stream, report)
-                "PNG", "JPG", "JPEG" -> writeImage(stream, report, format.equals("PNG", true))
-                else -> throw IllegalArgumentException("Unsupported report format: $format")
-            }
+        output.use { writeTo(it, format, report) }
+    }
+
+    private fun writeTo(stream: OutputStream, format: String, report: NexusReportDocument) {
+        when (format.trim().uppercase(Locale.ROOT)) {
+            "CSV" -> stream.write(toCsv(report).toByteArray(Charsets.UTF_8))
+            "JSON" -> stream.write(toJson(report).toByteArray(Charsets.UTF_8))
+            "HTML" -> stream.write(toHtml(report).toByteArray(Charsets.UTF_8))
+            "TXT", "MD", "MARKDOWN" -> stream.write(toPlainText(report).toByteArray(Charsets.UTF_8))
+            "PPTX" -> writeZip(stream, powerPointParts(report))
+            "PDF" -> writePdf(stream, report)
+            "PNG", "JPG", "JPEG" -> writeImage(stream, report, format.equals("PNG", true))
+            else -> throw IllegalArgumentException("Unsupported report format: $format")
         }
     }
 
