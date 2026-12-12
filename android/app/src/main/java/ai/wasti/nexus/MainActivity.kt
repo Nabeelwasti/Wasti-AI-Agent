@@ -1215,6 +1215,7 @@ private fun NexusScreen(
     var lastAnalysisCoverage by remember { mutableStateOf("") }
     var historyNotice by remember { mutableStateOf(initialChatError) }
     var answer by remember { mutableStateOf("Welcome to WASTI NEXUS. Install a local model to begin private offline chat.") }
+    var localFileSearchResults by remember { mutableStateOf<Map<String, List<NexusFileHit>>>(emptyMap()) }
     var conversation by remember { mutableStateOf(initialChatSessions.firstOrNull()?.turns ?: emptyList()) }
     var streamingResponse by remember { mutableStateOf("") }
     var remoteConversation by remember { mutableStateOf(initialChatSessions.firstOrNull()?.remoteTurns ?: emptyList()) }
@@ -1831,6 +1832,7 @@ private fun NexusScreen(
                                                 }
                                             }
                                             val searchResult = NexusFileSearch.formatForUser(submittedPrompt, hits)
+                                            localFileSearchResults = localFileSearchResults + (searchResult to hits)
                                             val updatedConversation = conversation + (submittedPrompt to searchResult)
                                             conversation = updatedConversation
                                             runCatching { persistConversation(updatedConversation, remoteConversation) }
@@ -3142,12 +3144,11 @@ private fun NexusScreen(
                     ) {
                         Text("WASTI NEXUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         SelectionContainer { Text(parseNexusMarkdown(assistant), Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) }
-                        if (NexusFileSearch.isSearchRequest(user)) {
-                            NexusFileSearch.extractResultPaths(assistant).forEach { path ->
-                                val targetFile = File(path)
+                        localFileSearchResults[assistant].orEmpty().forEach { hit ->
+                                val targetFile = File(hit.path)
                                 val sharedRoot = android.os.Environment.getExternalStorageDirectory()
                                 if (targetFile.isFile && targetFile.canRead() && NexusFileSearch.isWithinRoot(sharedRoot, targetFile)) {
-                                    val mimeType = NexusFileSearch.mimeFor(targetFile.extension)
+                                    val mimeType = hit.mime
                                     val contentUri = runCatching {
                                         FileProvider.getUriForFile(context, "${context.packageName}.files", targetFile)
                                     }.getOrNull()
@@ -3187,7 +3188,6 @@ private fun NexusScreen(
                                     }
                                 }
                             }
-                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
