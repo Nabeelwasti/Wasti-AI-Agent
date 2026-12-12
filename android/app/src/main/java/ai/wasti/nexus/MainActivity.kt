@@ -1852,7 +1852,7 @@ private fun NexusScreen(
                                                 }
                                             }
                                             lastAnalysisSourceFiles = scan.sources.map { it.path }
-                                            lastAnalysisCoverage = "Visited ${scan.entriesVisited} storage entries; extracted ${scan.filesExtracted} supported files; ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. The model receives a bounded relevant evidence sample."
+                                            lastAnalysisCoverage = "Visited ${scan.entriesVisited} shared-storage entries; extracted ${scan.filesExtracted} supported files (${scan.filesReusedFromIndex} reused from the encrypted on-device index, ${scan.filesAddedOrUpdatedInIndex} added/updated, ${scan.filesRemovedFromIndex} deleted entries pruned); ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. Extracted text is stored only in an AES-256-GCM encrypted local index. The model receives a bounded relevant evidence sample, not every character at once."
                                             activityStatus = "Building evidence index from ${scan.filesExtracted} extracted files…"
                                             val evidence = NexusAnalysisPlan.selectRelevantEvidence(
                                                 submittedPrompt, scan.sources, maxChunks = 8, charsPerChunk = 1_200
