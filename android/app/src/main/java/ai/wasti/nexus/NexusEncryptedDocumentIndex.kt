@@ -173,7 +173,8 @@ internal object NexusEncryptedDocumentIndex {
             if (!NexusFileSearch.isWithinRoot(root, file) || !file.isFile ||
                 !NexusStorageKnowledgeScanner.isSupportedExtension(file.extension) ||
                 file.length() != document.metadata.sizeBytes ||
-                file.lastModified() != document.metadata.modifiedAt
+                file.lastModified() != document.metadata.modifiedAt ||
+                runCatching { sha256(file) != document.metadata.contentSha256 }.getOrDefault(true)
             ) return@mapNotNull null
             val lower = document.text.lowercase()
             val name = document.name.lowercase()
