@@ -68,6 +68,14 @@ class NexusFileSearchTest {
         assertTrue(NexusFileSearch.isSearchRequest("Where is my downloaded PDF?"))
     }
 
+    @Test fun mapsRichDocumentAndMediaExtensionsToOpenableMimeTypes() {
+        assertEquals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", NexusFileSearch.mimeFor("docx"))
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", NexusFileSearch.mimeFor("xlsx"))
+        assertEquals("application/vnd.openxmlformats-officedocument.presentationml.presentation", NexusFileSearch.mimeFor("pptx"))
+        assertEquals("audio/mpeg", NexusFileSearch.mimeFor("mp3"))
+        assertEquals("video/mp4", NexusFileSearch.mimeFor("mp4"))
+    }
+
     @Test fun remoteFileContextRequiresExplicitOptInEvenForAutoFallback() {
         assertFalse(NexusFileSearch.maySendFileContextRemotely(true, false))
         assertTrue(NexusFileSearch.maySendFileContextRemotely(true, true))
