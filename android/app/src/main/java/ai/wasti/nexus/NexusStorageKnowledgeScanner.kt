@@ -8,6 +8,7 @@ internal data class NexusStorageScanResult(
     val sources: List<NexusAnalysisSource>,
     val entriesVisited: Int,
     val filesExtracted: Int,
+    val filesReusedFromIndex: Int,
     val filesSkippedAsUnsupported: Int,
     val filesSkippedAsTooLarge: Int,
     val extractionErrors: Int,
@@ -58,6 +59,9 @@ internal object NexusStorageKnowledgeScanner {
         check(root.isDirectory && root.canRead()) { "Shared storage is not readable." }
 
         val sources = mutableListOf<NexusAnalysisSource>()
+        val cachedByPath = NexusEncryptedDocumentIndex.load(context).associateBy { it.path }
+        val changedDocuments = mutableListOf<NexusIndexDocument>()
+        var reusedFromIndex = 0
         var visited = 0
         var extracted = 0
         var unsupported = 0
@@ -88,6 +92,22 @@ internal object NexusStorageKnowledgeScanner {
                 truncated = true
                 return@forEach
             }
+            val canonicalPath = file.canonicalPath
+            val cached = cachedByPath[canonicalPath]
+            if (cached != null && cached.metadata.sizeBytes == file.length() &&
+                cached.metadata.modifiedAt == file.lastModified() && cached.text.isNotBlank()
+            ) {
+                val bounded = cached.text.take(MAX_TOTAL_EXTRACTED_CHARS - outputChars)
+                if (bounded.isNotBlank()) {
+                    sources += NexusAnalysisSource(file.name.take(180), canonicalPath.take(700), bounded)
+                    outputChars += bounded.length
+                    inputBytes += file.length()
+                    extracted++
+                    reusedFromIndex++
+                }
+                onProgress(visited, extracted)
+                return@forEach
+            }
             if (file.length() <= 0L || file.length() > NexusDocumentExtractor.MAX_INPUT_BYTES ||
                 inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES ||
                 (extension in text && file.length() > MAX_TEXT_FILE_BYTES)
@@ -111,9 +131,10 @@ internal object NexusStorageKnowledgeScanner {
                 if (bounded.isNotBlank()) {
                     sources += NexusAnalysisSource(
                         name = file.name.take(180),
-                        path = file.canonicalPath.take(700),
+                        path = canonicalPath.take(700),
                         text = bounded
                     )
+                    changedDocuments += NexusEncryptedDocumentIndex.createDocument(file, bounded)
                     outputChars += bounded.length
                     extracted++
                     if (bounded.length < content.length) truncated = true
@@ -125,10 +146,17 @@ internal object NexusStorageKnowledgeScanner {
             outputChars >= MAX_TOTAL_EXTRACTED_CHARS || inputBytes >= MAX_TOTAL_INPUT_BYTES
         ) truncated = true
 
+        val indexDelta = NexusEncryptedDocumentIndex.merge(
+            context,
+            changedDocuments,
+            pruneMissingFiles = !truncated
+        )
+
         return NexusStorageScanResult(
             sources = sources,
             entriesVisited = visited,
             filesExtracted = extracted,
+            filesReusedFromIndex = reusedFromIndex,
             filesSkippedAsUnsupported = unsupported,
             filesSkippedAsTooLarge = tooLarge,
             extractionErrors = errors,
