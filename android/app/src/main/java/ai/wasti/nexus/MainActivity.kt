@@ -1206,8 +1206,8 @@ private fun NexusScreen(
     var renameSessionTitle by remember { mutableStateOf("") }
     var deleteSessionId by remember { mutableStateOf<String?>(null) }
     var exportMarkdown by remember { mutableStateOf("") }
-    var pendingReport by remember { mutableStateOf<NexusReportDocument?>(null) }
-    var selectedReportFormat by remember { mutableStateOf("PDF") }
+    var exportedFiles by remember { mutableStateOf(emptyList<NexusExportedFile>()) }
+    var exportInProgress by remember { mutableStateOf(false) }
     var reportExportMenuIndex by remember { mutableStateOf<Int?>(null) }
     var lastAnalysisSourceFiles by remember { mutableStateOf(emptyList<String>()) }
     var lastAnalysisCoverage by remember { mutableStateOf("") }
@@ -1403,14 +1403,22 @@ private fun NexusScreen(
                 .onFailure { historyNotice = "Export failed: ${it.message}" }
         }
     }
-    val reportExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { uri ->
-        val report = pendingReport
-        if (uri != null && report != null) {
-            runCatching { NexusReportExporter.write(context, uri, selectedReportFormat, report) }
-                .onSuccess { activityStatus = "Report exported as $selectedReportFormat." }
-                .onFailure { activityStatus = "Report export failed: ${it.message}" }
+    fun exportReport(format: String, report: NexusReportDocument) {
+        if (exportInProgress) return
+        exportInProgress = true
+        activityStatus = "Creating $format report and saving it to Downloads…"
+        scope.launch {
+            try {
+                val exported = withContext(Dispatchers.IO) {
+                    NexusReportExporter.saveToDownloads(context, format, report)
+                }
+                exportedFiles = (listOf(exported) + exportedFiles.filterNot { it.uri == exported.uri }).take(10)
+                activityStatus = "Saved ${exported.fileName} · Downloads/WASTI NEXUS"
+            } catch (error: Exception) {
+                activityStatus = "Report export failed: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                exportInProgress = false
+            }
         }
     }
     LaunchedEffect(conversation.size, busy, settingsExpanded) {
@@ -1816,11 +1824,19 @@ private fun NexusScreen(
                                             textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, hits)
                                         } else if (storageAnalysisRequest) {
                                             activityStatus = "Scanning supported files on this phone locally…"
+                                            val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             val scan = withContext(Dispatchers.IO) {
-                                                NexusStorageKnowledgeScanner.scan(context)
+                                                NexusStorageKnowledgeScanner.scan(context) { visited, extracted ->
+                                                    if (visited % 20 == 0 || (extracted > 0 && extracted % 10 == 0)) {
+                                                        progressHandler.post {
+                                                            activityStatus = "Inspecting storage · $visited entries visited · $extracted files extracted"
+                                                        }
+                                                    }
+                                                }
                                             }
                                             lastAnalysisSourceFiles = scan.sources.map { it.path }
                                             lastAnalysisCoverage = "Visited ${scan.entriesVisited} storage entries; extracted ${scan.filesExtracted} supported files; ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. The model receives a bounded relevant evidence sample."
+                                            activityStatus = "Building evidence index from ${scan.filesExtracted} extracted files…"
                                             val evidence = NexusAnalysisPlan.selectRelevantEvidence(
                                                 submittedPrompt, scan.sources, maxChunks = 8, charsPerChunk = 1_200
                                             )
@@ -3129,13 +3145,12 @@ private fun NexusScreen(
                                             onClick = {
                                                 reportExportMenuIndex = null
                                                 val isLatestTurn = conversationIndex == conversation.lastIndex
-                                                pendingReport = NexusReportExporter.fromAssistantResponse(
+                                                val report = NexusReportExporter.fromAssistantResponse(
                                                     assistant,
                                                     if (isLatestTurn) lastAnalysisSourceFiles else emptyList(),
                                                     if (isLatestTurn) lastAnalysisCoverage.ifBlank { "Chat response; no full storage scan attached." } else "Conversation response; no per-turn storage scan metadata attached."
                                                 )
-                                                selectedReportFormat = format
-                                                reportExportLauncher.launch("wasti-nexus-report.${format.lowercase()}")
+                                                exportReport(format, report)
                                             }
                                         )
                                     }
@@ -3182,8 +3197,50 @@ private fun NexusScreen(
                 if (answer.startsWith("Request failed:")) {
                     Text(answer, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                if (busy) Text(activityStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                else Text(activityStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                if (busy || exportInProgress) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(activityStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                } else {
+                    Text(activityStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                }
+                if (exportedFiles.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("EXPORTED FILES", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            exportedFiles.take(5).forEach { file ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(file.fileName, style = MaterialTheme.typography.bodyMedium)
+                                    Text("${file.relativePath} · ${android.text.format.Formatter.formatShortFileSize(context, file.sizeBytes)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, file.mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                            }.onFailure { activityStatus = "No compatible app could open this file: ${it.message}" }
+                                        }) { Text("Open") }
+                                        TextButton(onClick = {
+                                            runCatching {
+                                                val send = Intent(Intent.ACTION_SEND).apply {
+                                                    type = file.mimeType
+                                                    putExtra(Intent.EXTRA_STREAM, file.uri)
+                                                    clipData = android.content.ClipData.newUri(context.contentResolver, file.fileName, file.uri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                context.startActivity(Intent.createChooser(send, "Share ${file.fileName}"))
+                                            }.onFailure { activityStatus = "Could not share this file: ${it.message}" }
+                                        }) { Text("Share") }
+                                        TextButton(onClick = {
+                                            clipboardManager.setText(AnnotatedString("${file.relativePath}/${file.fileName}"))
+                                            activityStatus = "File path copied."
+                                        }) { Text("Copy path") }
+                                    }
+                                }
+                                if (file != exportedFiles.take(5).last()) HorizontalDivider()
+                            }
+                        }
+                    }
+                }
                 if (historyNotice.isNotBlank()) {
                     Text(historyNotice, color = if (initialChatError.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
