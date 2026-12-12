@@ -140,7 +140,11 @@ internal object NexusFileSearch {
                 excerpt = excerpt
             )
             if (hits.size > MAX_CANDIDATES * 2) {
-                hits.sortByDescending { it.first }
+                if (wantsLatest(prompt)) {
+                    hits.sortWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
+                } else {
+                    hits.sortByDescending { it.first }
+                }
                 while (hits.size > MAX_CANDIDATES) hits.removeAt(hits.lastIndex)
             }
         }
@@ -205,9 +209,11 @@ internal object NexusFileSearch {
     }
 
     internal fun requestedResultLimit(prompt: String): Int {
-        val match = Regex("\\b(?:top|latest|last|recent)\\s+(\\d{1,2})\\b", RegexOption.IGNORE_CASE)
+        val match = Regex("(?:\\b(?:top|latest|last|recent)\\s+(\\d{1,2})\\b|\\b(\\d{1,2})\\s+(?:latest|newest|recent|last|files?|results?)\\b)", RegexOption.IGNORE_CASE)
             .find(prompt)
-        return (match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 10).coerceIn(1, 20)
+        val count = match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            ?: match?.groupValues?.getOrNull(2)
+        return (count?.toIntOrNull() ?: 10).coerceIn(1, 20)
     }
 
     internal fun wantsLatest(prompt: String): Boolean =
