@@ -145,11 +145,13 @@ internal object NexusEncryptedDocumentIndex {
                 candidate.length() != document.metadata.sizeBytes ||
                     candidate.lastModified() != document.metadata.modifiedAt
                 )
-            if (!NexusFileSearch.isWithinRoot(root, candidate) || missing || changed) {
+            if (!NexusFileSearch.isWithinRoot(root, candidate) || changed ||
+                (missing && pruneMissingFiles)
+            ) {
                 // A stale excerpt must never be returned for a file that has changed.
                 // Missing paths are pruned only after a complete scan; changed paths
-                // are invalidated immediately even when the scan was truncated.
-                if (pruneMissingFiles || changed || !candidate.exists()) merged.remove(path)
+                // and paths outside shared storage are invalidated immediately.
+                merged.remove(path)
             }
         }
         val current = merged.values.sortedBy { it.path }
