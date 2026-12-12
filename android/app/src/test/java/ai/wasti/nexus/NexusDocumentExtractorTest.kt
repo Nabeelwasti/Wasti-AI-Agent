@@ -18,6 +18,12 @@ class NexusDocumentExtractorTest {
         assertTrue(result.isFailure)
     }
 
+    @Test fun pdfPagePlanningCoversEveryPageWithinTheDocumentSafetyCeiling() {
+        assertEquals(1, NexusDocumentExtractor.pdfPageLimit(1))
+        assertEquals(500, NexusDocumentExtractor.pdfPageLimit(500))
+        assertEquals(500, NexusDocumentExtractor.pdfPageLimit(501))
+    }
+
     @Test fun outputIsBounded() {
         val xml = "<root><t>" + "x".repeat(250_000) + "</t></root>"
         assertEquals(NexusDocumentExtractor.MAX_OUTPUT_CHARS, NexusDocumentExtractor.extractOfficeXmlText(xml.toByteArray()).length)
