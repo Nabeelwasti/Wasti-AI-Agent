@@ -8,6 +8,19 @@ import java.io.File
 import java.nio.file.Files
 
 class NexusFileSearchTest {
+    @Test fun extractsOnlyMeaningfulStudyTermsFromNaturalLanguageLatestRequest() {
+        val terms = NexusFileSearch.queryTerms("Find 3 latest files about my study in this phone's local internal storage")
+        assertEquals(listOf("study"), terms)
+        assertEquals(3, NexusFileSearch.requestedResultLimit("Find 3 latest files about my study"))
+        assertTrue(NexusFileSearch.wantsLatest("Find 3 latest files about my study"))
+    }
+
+    @Test fun latestIntentIsRecognizedWithoutChangingOrdinaryRelevanceSearch() {
+        assertTrue(NexusFileSearch.wantsLatest("show the newest study notes"))
+        assertFalse(NexusFileSearch.wantsLatest("find my study notes"))
+        assertEquals(10, NexusFileSearch.requestedResultLimit("find study notes"))
+    }
+
     @Test fun detectsNaturalLanguageFileSearchRequests() {
         assertTrue(NexusFileSearch.isSearchRequest("Find my passport photo"))
         assertTrue(NexusFileSearch.isSearchRequest("Search for the salary spreadsheet"))
