@@ -171,6 +171,7 @@ internal object NexusEncryptedDocumentIndex {
         val candidates = load(context).mapNotNull { document ->
             val file = File(document.path)
             if (!NexusFileSearch.isWithinRoot(root, file) || !file.isFile ||
+                !NexusStorageKnowledgeScanner.isSupportedExtension(file.extension) ||
                 file.length() != document.metadata.sizeBytes ||
                 file.lastModified() != document.metadata.modifiedAt
             ) return@mapNotNull null
