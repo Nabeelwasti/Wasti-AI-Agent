@@ -5,6 +5,8 @@ import android.os.Environment
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 
 internal data class NexusFileHit(
     val name: String,
@@ -23,13 +25,14 @@ internal data class NexusFileHit(
  * File contents are read locally and returned as bounded excerpts.
  */
 internal object NexusFileSearch {
-    private const val MAX_VISITED = 12_000
-    private const val MAX_TEXT_FILES = 1_000
-    private const val MAX_TOTAL_TEXT_BYTES = 32L * 1024 * 1024
-    private const val MAX_FILE_BYTES = 128 * 1024L
-    private const val MAX_RESULTS = 10
-    private const val MAX_CANDIDATES = 250
-    private const val MAX_TOTAL_EXCERPT_CHARS = 12_000
+    private const val MAX_VISITED = 40_000
+    private const val MAX_TEXT_FILES = 4_000
+    private const val MAX_TOTAL_TEXT_BYTES = 128L * 1024 * 1024
+    private const val MAX_FILE_BYTES = 1024 * 1024L
+    private const val MAX_CANDIDATES = 1_000
+    private const val MAX_TOTAL_EXCERPT_CHARS = 24_000
+    private const val MAX_RICH_FILES = 64
+    private const val MAX_TOTAL_RICH_BYTES = 128L * 1024 * 1024
 
     private val textExtensions = setOf(
         "txt", "md", "csv", "json", "xml", "html", "htm", "log",
@@ -107,7 +110,7 @@ internal object NexusFileSearch {
             }
             if (extension in setOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "jpg", "jpeg", "png", "webp") &&
                 file.length() in 1..NexusDocumentExtractor.MAX_INPUT_BYTES.toLong() &&
-                richFilesScanned < 16 && totalRichBytes + file.length() <= 40L * 1024 * 1024
+                richFilesScanned < MAX_RICH_FILES && totalRichBytes + file.length() <= MAX_TOTAL_RICH_BYTES
             ) {
                 richFilesScanned++
                 totalRichBytes += file.length()
@@ -142,8 +145,13 @@ internal object NexusFileSearch {
             }
         }
 
+        val ordered = if (wantsLatest(prompt)) {
+            hits.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
+        } else {
+            hits.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.first }.thenByDescending { it.second.modifiedAt })
+        }
         var remaining = MAX_TOTAL_EXCERPT_CHARS
-        return hits.sortedByDescending { it.first }.take(MAX_RESULTS).map { (_, hit) ->
+        return ordered.take(requestedResultLimit(prompt)).map { (_, hit) ->
             val bounded = hit.copy(excerpt = hit.excerpt.take(remaining.coerceAtLeast(0)))
             remaining -= bounded.excerpt.length
             bounded
@@ -196,12 +204,56 @@ internal object NexusFileSearch {
         }
     }
 
-    private fun queryTerms(prompt: String): List<String> {
-        val ignored = setOf("find", "search", "locate", "look", "for", "show", "me", "where", "is", "my", "the", "a", "an", "file", "files", "document", "documents", "photo", "photos", "picture", "pictures", "image", "images", "gallery", "in", "on", "phone", "mobile", "storage", "please", "open")
+    internal fun requestedResultLimit(prompt: String): Int {
+        val match = Regex("\\b(?:top|latest|last|recent)\\s+(\\d{1,2})\\b", RegexOption.IGNORE_CASE)
+            .find(prompt)
+        return (match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 10).coerceIn(1, 20)
+    }
+
+    internal fun wantsLatest(prompt: String): Boolean =
+        Regex("\\b(latest|newest|most recent|recent|last)\\b", RegexOption.IGNORE_CASE).containsMatchIn(prompt)
+
+    internal fun queryTerms(prompt: String): List<String> {
+        val ignored = setOf(
+            "find", "search", "locate", "look", "for", "show", "me", "where", "is", "my",
+            "the", "a", "an", "file", "files", "document", "documents", "photo", "photos",
+            "picture", "pictures", "image", "images", "gallery", "in", "on", "phone", "mobile",
+            "storage", "please", "open", "latest", "newest", "recent", "last", "top", "about",
+            "their", "this", "that", "these", "those", "local", "internal", "shared", "drive",
+            "download", "downloads", "folder", "folders", "three", "all", "myself"
+        )
         return Regex("[\\p{L}\\p{N}._-]{2,}").findAll(prompt.lowercase(Locale.ROOT))
             .map { it.value.trim('.', '_', '-') }
             .filter { it.length >= 2 && it !in ignored }
             .distinct().take(12).toList()
+    }
+
+    fun formatForUser(prompt: String, hits: List<NexusFileHit>): String = buildString {
+        if (hits.isEmpty()) {
+            append("I couldn't find a matching supported file in the shared phone storage I could access.\\n")
+            append("Try a more specific subject, filename, or folder name. Make sure the file is saved in shared storage such as Documents or Downloads.")
+            return@buildString
+        }
+        val dateFormat = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+        append("Found ${hits.size} matching file${if (hits.size == 1) "" else "s"} on this phone:\\n\\n")
+        hits.forEachIndexed { index, hit ->
+            append(index + 1).append(". **").append(hit.name).append("**\\n")
+            append("   Location: ").append(hit.path).append("\\n")
+            append("   Type: ").append(hit.mime).append(" · Size: ").append(formatBytes(hit.sizeBytes)).append("\\n")
+            append("   Modified: ").append(dateFormat.format(Date(hit.modifiedAt))).append("\\n")
+            if (hit.excerpt.isNotBlank()) append("   Preview: ").append(hit.excerpt.replace('\\n', ' ').take(260)).append("\\n")
+            append("\\n")
+        }
+        append("These are search matches, not a full analysis of the documents. Tell me which one to open or analyse.")
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        val units = arrayOf("KB", "MB", "GB", "TB")
+        var value = bytes.toDouble()
+        var unit = -1
+        do { value /= 1024.0; unit++ } while (value >= 1024.0 && unit < units.lastIndex)
+        return String.format(Locale.getDefault(), "%.1f %s", value, units[unit])
     }
 
     private fun mimeFor(extension: String): String = when (extension) {
