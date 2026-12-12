@@ -1,6 +1,7 @@
 package ai.wasti.nexus
 
-import org.junit.Assert.assertTrue\nimport org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import javax.xml.parsers.DocumentBuilderFactory
@@ -13,6 +14,30 @@ class NexusReportExporterTest {
         sourceFiles = listOf("report.pdf"),
         sections = listOf(NexusReportSection("Key Findings", "Revenue increased by 12%."))
     )
+
+
+    @Test fun exportFormatsUseRealMimeTypesAndStableExtensions() {
+        assertEquals("application/pdf", NexusReportExporter.formatSpec("PDF").mimeType)
+        assertEquals("application/vnd.openxmlformats-officedocument.presentationml.presentation", NexusReportExporter.formatSpec("PPTX").mimeType)
+        assertEquals("text/csv", NexusReportExporter.formatSpec("CSV").mimeType)
+        assertEquals("application/json", NexusReportExporter.formatSpec("JSON").mimeType)
+        assertEquals("pdf", NexusReportExporter.formatSpec("PDF").extension)
+    }
+
+    @Test fun exportFileNamesAreSafeAndIncludeTheRequestedExtension() {
+        val name = NexusReportExporter.fileNameFor(report.copy(title = "Quarterly / Sales: Review"), "PDF", "20261212-225700")
+        assertTrue(name.matches(Regex("WASTI-NEXUS-quarterly-sales-review-20261212-225700\\.pdf")))
+        assertTrue(!name.contains("/") && !name.contains(":"))
+    }
+
+    @Test fun unsupportedExportFormatsAreRejected() {
+        try {
+            NexusReportExporter.formatSpec("EXE")
+            throw AssertionError("Unsupported format should fail")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("Unsupported"))
+        }
+    }
 
     @Test fun csvEscapesQuotesCommasAndNewlines() {
         val csv = NexusReportExporter.toCsv(report)
