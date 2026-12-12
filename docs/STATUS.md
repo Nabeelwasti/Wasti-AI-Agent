@@ -1,6 +1,6 @@
 # Latest verified snapshot — 2026-12-13
 
-**Current Android build:** WASTI NEXUS 0.5.28 (versionCode 33)  
+**Latest signed Android build:** WASTI NEXUS 0.5.28 (versionCode 33)  
 **Exact source commit:** `d091fc26f486686bb4a9e9758400d93c455d361a`  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)  
 **Release workflow:** [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356)  
@@ -11,8 +11,9 @@
 
 - Main CI [run 49017105358](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105358): all four jobs succeeded — Android debug build and JVM tests, Python/source validation, Cloudflare Worker syntax/tests, and deployed self-hosted-only gateway policy smoke test.
 - CodeQL [run 49017105360](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105360): Java/Kotlin, JavaScript/TypeScript and Python analysis jobs completed successfully. This confirms analysis ran; it does **not** mean all alerts have been triaged or that the repository has zero findings.
-- Signed release [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356): permanent-key signed release assembled; emulator in-place upgrade and app launch succeeded; APK signature, package/install metadata, ABI and alignment checks succeeded; signed artifact uploaded.
-- Emulator verification is not a physical Redmi Note 14 Pro / HyperOS acceptance test.
+- Signed release [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356): permanent-key signed release assembled; APK signature, package/install metadata, ABI and alignment checks succeeded; signed artifact uploaded.
+- The hosted Android emulator timed out waiting for `sys.boot_completed`; the workflow wrote `NOT VERIFIED: hosted Android emulator did not complete the upgrade test.` The in-place upgrade and app launch therefore did **not** run to completion. The workflow step is `continue-on-error` and its job can still finish successfully when emulator verification is unavailable.
+- Follow-up candidate 0.5.29 / versionCode 34 increases the emulator boot timeout to 600 seconds. Its own CI and release evidence must be checked after merge; this change does not retroactively verify 0.5.28.
 
 ## Implemented in 0.5.28
 
@@ -32,7 +33,7 @@
 - **Security alert triage, real provider round-trip, encrypted-memory recovery drill, customer tenant isolation/quotas/monitoring and incident response remain separate production gates.**
 - Android shared-storage scanning cannot bypass app sandboxes, Android/data or Android/obb restrictions, permission denial, encrypted files, or unsupported formats. Phone RAM, thermal, battery and model context limits remain real constraints.
 
-**Release classification:** v0.5.28 is a successfully signed and emulator-verified release candidate. It is not a blanket production certification for all advertised future capabilities or customer deployments.
+**Release classification:** v0.5.28 is a successfully signed release candidate with verified package/signature/metadata checks. Emulator upgrade/launch and physical-device acceptance are not verified. It is not a blanket production certification for all advertised future capabilities or customer deployments.
 
 ---
 
