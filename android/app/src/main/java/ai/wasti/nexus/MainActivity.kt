@@ -1821,7 +1821,17 @@ private fun NexusScreen(
                                             val hits = withContext(Dispatchers.IO) {
                                                 NexusFileSearch.search(context, submittedPrompt)
                                             }
-                                            textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, hits)
+                                            val searchResult = NexusFileSearch.formatForUser(submittedPrompt, hits)
+                                            val updatedConversation = conversation + (submittedPrompt to searchResult)
+                                            conversation = updatedConversation
+                                            runCatching { persistConversation(updatedConversation, remoteConversation) }
+                                                .onFailure { historyNotice = "Search completed, but local history could not be saved: ${it.message}" }
+                                            streamingResponse = ""
+                                            prompt = ""
+                                            attachments = emptyList()
+                                            activityStatus = "Completed · local file search · ${hits.size} matches"
+                                            answer = searchResult
+                                            return@launch
                                         } else if (storageAnalysisRequest) {
                                             activityStatus = "Scanning supported files on this phone locally…"
                                             val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
