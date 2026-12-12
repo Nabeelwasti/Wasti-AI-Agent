@@ -28,6 +28,7 @@ concurrency:
 jobs:
   signed-release:
     name: Build and verify signed release APK
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -158,6 +159,7 @@ jobs:
             echo "APK SHA-256: $(cut -d ' ' -f 1 "$APK.sha256")"
           } > android/app/build/outputs/apk/release/release-verification.txt
       - name: Upload signed APK
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: wasti-nexus-signed-release-apk
