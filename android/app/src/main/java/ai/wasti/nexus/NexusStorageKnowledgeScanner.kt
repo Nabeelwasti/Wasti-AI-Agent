@@ -94,22 +94,6 @@ internal object NexusStorageKnowledgeScanner {
                 truncated = true
                 return@forEach
             }
-            val canonicalPath = file.canonicalPath
-            val cached = cachedByPath[canonicalPath]
-            if (cached != null && cached.metadata.sizeBytes == file.length() &&
-                cached.metadata.modifiedAt == file.lastModified() && cached.text.isNotBlank()
-            ) {
-                val bounded = cached.text.take(MAX_TOTAL_EXTRACTED_CHARS - outputChars)
-                if (bounded.isNotBlank()) {
-                    sources += NexusAnalysisSource(file.name.take(180), canonicalPath.take(700), bounded)
-                    outputChars += bounded.length
-                    inputBytes += file.length()
-                    extracted++
-                    reusedFromIndex++
-                }
-                onProgress(visited, extracted)
-                return@forEach
-            }
             if (file.length() <= 0L || file.length() > NexusDocumentExtractor.MAX_INPUT_BYTES ||
                 inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES ||
                 (extension in text && file.length() > MAX_TEXT_FILE_BYTES)
@@ -120,6 +104,30 @@ internal object NexusStorageKnowledgeScanner {
             }
 
             inputBytes += file.length()
+            val canonicalPath = file.canonicalPath
+            val contentSha256 = try {
+                NexusEncryptedDocumentIndex.sha256(file)
+            } catch (_: Exception) {
+                errors++
+                onProgress(visited, extracted)
+                return@forEach
+            }
+            val cached = cachedByPath[canonicalPath]
+            if (cached != null && cached.metadata.sizeBytes == file.length() &&
+                cached.metadata.modifiedAt == file.lastModified() &&
+                cached.metadata.contentSha256 == contentSha256 && cached.text.isNotBlank()
+            ) {
+                val bounded = cached.text.take(MAX_TOTAL_EXTRACTED_CHARS - outputChars)
+                if (bounded.isNotBlank()) {
+                    sources += NexusAnalysisSource(file.name.take(180), canonicalPath.take(700), bounded)
+                    outputChars += bounded.length
+                    extracted++
+                    reusedFromIndex++
+                }
+                onProgress(visited, extracted)
+                return@forEach
+            }
+
             val content = try {
                 if (extension in text) NexusFileSearch.readTextBounded(file)?.first
                 else NexusDocumentExtractor.extractFileForSearch(context, file)
@@ -136,7 +144,7 @@ internal object NexusStorageKnowledgeScanner {
                         path = canonicalPath.take(700),
                         text = bounded
                     )
-                    changedDocuments += NexusEncryptedDocumentIndex.createDocument(file, bounded)
+                    changedDocuments += NexusEncryptedDocumentIndex.createDocument(file, bounded, contentSha256)
                     outputChars += bounded.length
                     extracted++
                     if (bounded.length < content.length) truncated = true
