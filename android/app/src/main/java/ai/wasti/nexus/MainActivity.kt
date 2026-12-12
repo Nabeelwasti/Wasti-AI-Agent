@@ -5,6 +5,7 @@ import android.content.Context
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.ClipData
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Rational
@@ -17,6 +18,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.activity.ComponentActivity
+import androidx.core.content.FileProvider
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -3140,6 +3142,52 @@ private fun NexusScreen(
                     ) {
                         Text("WASTI NEXUS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         SelectionContainer { Text(parseNexusMarkdown(assistant), Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) }
+                        if (NexusFileSearch.isSearchRequest(user)) {
+                            NexusFileSearch.extractResultPaths(assistant).forEach { path ->
+                                val targetFile = File(path)
+                                val sharedRoot = android.os.Environment.getExternalStorageDirectory()
+                                if (targetFile.isFile && NexusFileSearch.isWithinRoot(sharedRoot, targetFile)) {
+                                    val mimeType = NexusFileSearch.mimeFor(targetFile.extension)
+                                    val contentUri = runCatching {
+                                        FileProvider.getUriForFile(context, "${context.packageName}.files", targetFile)
+                                    }.getOrNull()
+                                    if (contentUri != null) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(targetFile.name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                            TextButton(onClick = {
+                                                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(contentUri, mimeType)
+                                                    clipData = ClipData.newUri(context.contentResolver, targetFile.name, contentUri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                runCatching {
+                                                    context.startActivity(Intent.createChooser(viewIntent, "Open ${targetFile.name}"))
+                                                }.onFailure {
+                                                    activityStatus = "Could not open ${targetFile.name}: ${it.message}"
+                                                }
+                                            }) { Text("Open") }
+                                            TextButton(onClick = {
+                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = mimeType
+                                                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                                                    clipData = ClipData.newUri(context.contentResolver, targetFile.name, contentUri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                runCatching {
+                                                    context.startActivity(Intent.createChooser(shareIntent, "Share ${targetFile.name}"))
+                                                }.onFailure {
+                                                    activityStatus = "Could not share ${targetFile.name}: ${it.message}"
+                                                }
+                                            }) { Text("Share") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
