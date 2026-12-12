@@ -222,27 +222,33 @@ internal object NexusFileSearch {
             "their", "this", "that", "these", "those", "local", "internal", "shared", "drive",
             "download", "downloads", "folder", "folders", "three", "all", "myself"
         )
-        return Regex("[\\p{L}\\p{N}._-]{2,}").findAll(prompt.lowercase(Locale.ROOT))
+        val terms = Regex("[\\p{L}\\p{N}._-]{2,}").findAll(prompt.lowercase(Locale.ROOT))
             .map { it.value.trim('.', '_', '-') }
             .filter { it.length >= 2 && it !in ignored }
             .distinct().take(12).toList()
+        val academicAliases = mapOf(
+            "study" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class", "academic"),
+            "studies" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class", "academic"),
+            "education" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class")
+        )
+        return (terms + terms.flatMap { academicAliases[it].orEmpty() }).distinct().take(20)
     }
 
     fun formatForUser(prompt: String, hits: List<NexusFileHit>): String = buildString {
         if (hits.isEmpty()) {
-            append("I couldn't find a matching supported file in the shared phone storage I could access.\\n")
+            append("I couldn't find a matching supported file in the shared phone storage I could access.\n")
             append("Try a more specific subject, filename, or folder name. Make sure the file is saved in shared storage such as Documents or Downloads.")
             return@buildString
         }
         val dateFormat = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
-        append("Found ${hits.size} matching file${if (hits.size == 1) "" else "s"} on this phone:\\n\\n")
+        append("Found ${hits.size} matching file${if (hits.size == 1) "" else "s"} on this phone:\n\n")
         hits.forEachIndexed { index, hit ->
-            append(index + 1).append(". **").append(hit.name).append("**\\n")
-            append("   Location: ").append(hit.path).append("\\n")
-            append("   Type: ").append(hit.mime).append(" · Size: ").append(formatBytes(hit.sizeBytes)).append("\\n")
-            append("   Modified: ").append(dateFormat.format(Date(hit.modifiedAt))).append("\\n")
-            if (hit.excerpt.isNotBlank()) append("   Preview: ").append(hit.excerpt.replace('\\n', ' ').take(260)).append("\\n")
-            append("\\n")
+            append(index + 1).append(". **").append(hit.name).append("**\n")
+            append("   Location: ").append(hit.path).append("\n")
+            append("   Type: ").append(hit.mime).append(" · Size: ").append(formatBytes(hit.sizeBytes)).append("\n")
+            append("   Modified: ").append(dateFormat.format(Date(hit.modifiedAt))).append("\n")
+            if (hit.excerpt.isNotBlank()) append("   Preview: ").append(hit.excerpt.replace('\n', ' ').take(260)).append("\n")
+            append("\n")
         }
         append("These are search matches, not a full analysis of the documents. Tell me which one to open or analyse.")
     }
