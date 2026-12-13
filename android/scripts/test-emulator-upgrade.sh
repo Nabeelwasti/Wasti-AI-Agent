@@ -40,7 +40,22 @@ case "$1" in
       *) echo "Unexpected adb shell command: $*" >&2; exit 1;;
     esac
     ;;
-  logcat) exit 0;;
+  logcat)
+    case "$2" in
+      -c)
+        if [ "${NEXUS_TEST_LOGCAT_CLEAR_FAIL:-0}" = "1" ]; then
+          echo "simulated logcat clear permission failure" >&2
+          exit 1
+        fi
+        ;;
+      --pid=*)
+        if [ "${NEXUS_TEST_FATAL:-0}" = "1" ]; then
+          echo "FATAL EXCEPTION: simulated app crash"
+        fi
+        ;;
+      *) echo "Unexpected adb logcat command: $*" >&2; exit 1;;
+    esac
+    ;;
   *) echo "Unexpected adb command: $*" >&2; exit 1;;
 esac
 EOF
@@ -85,10 +100,24 @@ fi
 grep -q '^FAIL: installing previous signed APK (attempt 1/2) (exit status 124).' "$TMP/timeout-report.txt"
 grep -q 'Timed out installing previous signed APK after 900 seconds' "$TMP/timeout.stderr"
 
+# A logcat clear failure is non-fatal: app health is verified independently
+# using the launched process ID and PID-scoped AndroidRuntime logs.
+NEXUS_TEST_LOGCAT_CLEAR_FAIL=1 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/logcat-clear-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" >"$TMP/logcat-clear.stdout" 2>"$TMP/logcat-clear.stderr"
+grep -q '^PASS: previous signed build upgraded in place;' "$TMP/logcat-clear-report.txt"
+grep -q 'logcat buffer reset; continuing with PID-scoped crash checks' "$TMP/logcat-clear.stderr"
+
+# A fatal exception from the launched app process must remain a hard failure.
+if NEXUS_TEST_FATAL=1 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/fatal-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" >"$TMP/fatal.stdout" 2>"$TMP/fatal.stderr"; then
+  echo "Expected a simulated app-process fatal exception to fail verification." >&2
+  exit 1
+fi
+grep -q '^FAIL: checking app process AndroidRuntime for fatal exceptions (exit status 1).' "$TMP/fatal-report.txt"
+grep -q 'fatal exception in the app process' "$TMP/fatal.stderr"
+
 # Reject dangerously short install budgets instead of silently accepting them.
 if NEXUS_ADB_INSTALL_TIMEOUT_SECONDS=30 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/invalid-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" 2>/dev/null; then
   echo "Expected an install timeout below the supported minimum to be rejected." >&2
   exit 1
 fi
 
-printf '%s\n' "PASS: emulator upgrade verifier accepts both invocation modes and enforces a bounded install timeout."
+printf '%s\n' "PASS: emulator upgrade verifier covers both invocation modes, bounded install timeouts, non-fatal logcat reset failures and app-process crash detection."

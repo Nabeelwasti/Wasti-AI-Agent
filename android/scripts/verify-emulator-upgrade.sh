@@ -101,24 +101,43 @@ CURRENT_PACKAGE_INFO="$(timeout 90s adb shell dumpsys package ai.wasti.nexus)"
 printf '%s\n' "$CURRENT_PACKAGE_INFO" | grep -F "versionCode=$CURRENT_VERSION_CODE" >/dev/null
 timeout 30s adb shell pm path ai.wasti.nexus
 
-set_stage "clearing logcat before cold start"
-timeout 30s adb logcat -c
+# Clearing logcat is a diagnostic convenience, not an application-health
+# requirement. Some hosted emulator images deny log-buffer clear operations
+# while still allowing reads. Never fail a valid app upgrade for that reason.
+set_stage "resetting emulator logcat (best effort)"
+if ! timeout 30s adb logcat -c; then
+  echo "WARNING: emulator denied logcat buffer reset; continuing with PID-scoped crash checks." >&2
+fi
+
 set_stage "launching app after in-place update"
 START_OUTPUT="$(timeout 120s adb shell am start -W -n ai.wasti.nexus/.MainActivity)"
 printf '%s\n' "$START_OUTPUT"
 printf '%s\n' "$START_OUTPUT" | grep -F "Status: ok" >/dev/null
+
+set_stage "capturing app process before stability window"
+START_PID="$(timeout 30s adb shell pidof ai.wasti.nexus)"
+START_PID="$(printf '%s' "$START_PID" | tr -d '\r' | awk '{print $1}')"
+test -n "$START_PID"
+
 set_stage "waiting for app cold-start stability"
 sleep 10
 
-set_stage "verifying app process remains alive"
-PID="$(timeout 30s adb shell pidof ai.wasti.nexus)"
-PID="$(printf '%s' "$PID" | tr -d '\r')"
-test -n "$PID"
+set_stage "verifying app process remains alive and stable"
+END_PID="$(timeout 30s adb shell pidof ai.wasti.nexus)"
+END_PID="$(printf '%s' "$END_PID" | tr -d '\r' | awk '{print $1}')"
+test -n "$END_PID"
+if [ "$END_PID" != "$START_PID" ]; then
+  echo "Application process changed during the 10-second cold-start window (started $START_PID, ended $END_PID)." >&2
+  exit 1
+fi
 
-set_stage "checking AndroidRuntime for fatal exceptions"
-LOGCAT="$(timeout 60s adb logcat -d -t 1000 -s AndroidRuntime:E)"
+# Scope AndroidRuntime inspection to the app process launched above. This
+# avoids unrelated emulator/system crashes and stale log entries causing
+# false failures when logcat -c is unavailable.
+set_stage "checking app process AndroidRuntime for fatal exceptions"
+LOGCAT="$(timeout 60s adb logcat --pid="$START_PID" -d -t 1000 -s AndroidRuntime:E)"
 if printf '%s\n' "$LOGCAT" | grep -F "FATAL EXCEPTION" >/dev/null; then
-  echo "Android runtime reported a fatal exception during cold start." >&2
+  echo "Android runtime reported a fatal exception in the app process during cold start." >&2
   exit 1
 fi
 
