@@ -470,6 +470,11 @@ class MainActivity : ComponentActivity() {
         require(restored.isNotEmpty()) { "The encrypted snapshot contains no complete conversation turns." }
         // Version 1.0 snapshots remain compatible and leave existing personal notes untouched.
         // Version 1.1 restores notes only after the encrypted payload and chat history validate.
+        if (payload.optString("schema_version") == "1.1") {
+            require(payload.has("personal_notes") && payload.optJSONArray("personal_notes") != null) {
+                "Version 1.1 memory snapshot is missing its personal-notes collection."
+            }
+        }
         payload.optJSONArray("personal_notes")?.let { notesArray ->
             require(notesArray.length() <= 100) { "Memory snapshot contains too many personal notes." }
             val notes = (0 until notesArray.length()).map { index ->
