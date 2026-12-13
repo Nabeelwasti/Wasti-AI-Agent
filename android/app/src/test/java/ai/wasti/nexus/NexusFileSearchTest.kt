@@ -52,6 +52,23 @@ class NexusFileSearchTest {
         assertFalse(NexusFileSearch.isSearchRequest("Find a better way to study"))
     }
 
+    @Test fun detectsTargetedReadAnalyzeAndCompareRequestsForPersonalFiles() {
+        assertTrue(NexusFileSearch.isSearchRequest("Analyze my CV"))
+        assertTrue(NexusFileSearch.isSearchRequest("Read my employment contract"))
+        assertTrue(NexusFileSearch.isSearchRequest("Compare my last two payslips"))
+        assertTrue(NexusFileSearch.isSearchRequest("What does my bank statement say?"))
+        assertTrue(NexusFileSearch.isSearchRequest("Summarize my latest invoice"))
+        assertFalse(NexusFileSearch.isSearchRequest("Explain how photosynthesis works"))
+    }
+
+    @Test fun understandsWordNumberResultLimitsAndIgnoresIntentVerbsAsSearchTerms() {
+        assertEquals(2, NexusFileSearch.requestedResultLimit("Compare my last two payslips"))
+        val terms = NexusFileSearch.queryTerms("Compare my last two payslips")
+        assertFalse(terms.contains("compare"))
+        assertFalse(terms.contains("two"))
+        assertTrue(terms.contains("salary"))
+    }
+
     @Test fun expandsCommonPersonalDocumentSynonymsForRetrieval() {
         val cvTerms = NexusFileSearch.queryTerms("Find my CV")
         assertTrue(cvTerms.contains("resume"))
