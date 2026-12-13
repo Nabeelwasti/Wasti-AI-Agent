@@ -1326,3 +1326,120 @@ test("memory prefix trimming preserves valid paths and avoids pathological regex
   assert.equal(trimOuterSlashes(pathological), pathological);
   assert.ok(performance.now() - started < 500, "path normalization must stay linear and bounded");
 });
+
+
+test("batch endpoint executes independent model tasks concurrently within its configured limit", async () => {
+  const originalFetch = globalThis.fetch;
+  let active = 0;
+  let maximumActive = 0;
+  let calls = 0;
+  globalThis.fetch = async (_input, init = {}) => {
+    const body = JSON.parse(init.body);
+    calls += 1;
+    active += 1;
+    maximumActive = Math.max(maximumActive, active);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    active -= 1;
+    return Response.json({
+      choices: [{ message: { role: "assistant", content: "Completed " + body.messages[0].content } }],
+    });
+  };
+  try {
+    const configured = {
+      ...env,
+      NEXUS_MAX_PARALLEL_TASKS: "2",
+      NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+        id: "batch-host",
+        base_url: "https://batch.example/v1",
+        api_key_env: "BATCH_KEY",
+        models: [{
+          id: "batch-model",
+          enabled: true,
+          commercial_allowed: true,
+          license_status: "verified",
+          capabilities: ["chat"],
+        }],
+      }] }),
+      BATCH_KEY: "batch-provider-secret",
+    };
+    const tasks = ["research", "coding", "summary"].map(task_id => ({
+      task_id,
+      request: {
+        model: "batch-model",
+        messages: [{ role: "user", content: task_id }],
+        stream: false,
+      },
+    }));
+    const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", { tasks }), configured);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.total, 3);
+    assert.equal(data.completed, 3);
+    assert.equal(data.failed, 0);
+    assert.equal(data.max_parallel_tasks, 2);
+    assert.equal(maximumActive, 2);
+    assert.equal(calls, 3);
+    assert.deepEqual(data.results.map(item => item.task_id).sort(), ["coding", "research", "summary"]);
+    assert.ok(data.results.every(item => item.status === "completed"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("batch endpoint isolates a failed task and preserves successful sibling results", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_input, init = {}) => Response.json({
+    choices: [{ message: { role: "assistant", content: "Success: " + JSON.parse(init.body).model } }],
+  });
+  try {
+    const configured = {
+      ...env,
+      NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+        id: "batch-host",
+        base_url: "https://batch.example/v1",
+        models: [{
+          id: "batch-model",
+          enabled: true,
+          commercial_allowed: true,
+          license_status: "verified",
+          capabilities: ["chat"],
+        }],
+      }] }),
+    };
+    const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
+      tasks: [
+        { task_id: "ok", request: { model: "batch-model", messages: [{ role: "user", content: "hello" }] } },
+        { task_id: "bad", request: { model: "not-configured", messages: [{ role: "user", content: "hello" }] } },
+      ],
+    }), configured);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.completed, 1);
+    assert.equal(data.failed, 1);
+    const byId = Object.fromEntries(data.results.map(item => [item.task_id, item]));
+    assert.equal(byId.ok.status, "completed");
+    assert.equal(byId.bad.status, "failed");
+    assert.equal(byId.bad.error.status_code, 404);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("batch endpoint rejects duplicate task IDs and oversized batches", async () => {
+  const duplicate = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
+    tasks: [
+      { task_id: "same", request: { model: "model", messages: [{ role: "user", content: "one" }] } },
+      { task_id: "same", request: { model: "model", messages: [{ role: "user", content: "two" }] } },
+    ],
+  }), env);
+  assert.equal(duplicate.status, 400);
+  assert.match((await duplicate.json()).error.message, /unique/);
+
+  const tooMany = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
+    tasks: Array.from({ length: 9 }, (_, index) => ({
+      task_id: "task-" + index,
+      request: { model: "model", messages: [{ role: "user", content: "task" }] },
+    })),
+  }), env);
+  assert.equal(tooMany.status, 400);
+});
