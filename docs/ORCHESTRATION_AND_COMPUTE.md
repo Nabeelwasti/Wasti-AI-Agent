@@ -36,6 +36,12 @@ The Python router selects only configured, enabled and licence-approved provider
 
 Provider configuration should declare `capabilities`, `license`, `license_status`, `commercial_allowed`, `enabled`, `priority`, `base_url`, `model` and optional `api_key_env`. Customer mode requires explicit commercial clearance and approved/verified licence status. Keep secrets in server-side secret stores.
 
+## Multi-agent and multi-task scheduling
+
+Hybrid mode sends the first-pass request to eligible agents concurrently (up to the configured 12-agent limit), then runs bounded parallel peer-review rounds and a final synthesis request. The authenticated orchestrator also exposes `POST /v1/tasks/batch` for up to eight independent tasks, with default batch parallelism four and a configurable hard clamp of eight. Each task returns an isolated result or safe error. Provider-side rate limits still apply.
+
+Concurrency is intentionally resource-aware. NEXUS does not load multiple native GGUF models into the Redmi's 3 GB RAM at once. Native local inference remains single-model; Termux defaults to one request. Concurrent work across separate remote endpoints is possible only when those endpoints have capacity. A batch is a scheduler, not a source of extra RAM or compute.
+
 ## Hosted inference and long-running work
 
 Cloudflare Workers AI is not currently enabled. The Worker relay is optional and has platform request/CPU/memory limits. Hosted inference can use a compatible free/open-weight endpoint when its current terms and quotas permit; never assume free hosting is permanent or unlimited. Remote execution is not virtual RAM: inference happens remotely and only bounded inputs/results are transferred. No task may silently switch to a paid endpoint. A PC/server is a future optional endpoint, not a dependency.
