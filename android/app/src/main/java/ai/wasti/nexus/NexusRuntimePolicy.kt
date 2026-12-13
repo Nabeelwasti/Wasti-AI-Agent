@@ -211,7 +211,7 @@ internal object NexusRuntimePolicy {
     fun chooseLocalModelPath(task: NexusTask, installedPaths: List<String>, availableRamBytes: Long, selectedPath: String): String {
         if (task !in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING)) return ""
         val existing = installedPaths.filter { path ->
-            runCatching { File(path).isFile && File(path).extension.equals("gguf", ignoreCase = true) }.getOrDefault(false)
+            runCatching { File(path).isFile && NexusModelFormatPolicy.canImport(path) }.getOrDefault(false)
         }
         val ranked = when (task) {
             NexusTask.CODING -> listOf(
@@ -229,7 +229,7 @@ internal object NexusRuntimePolicy {
             )
         }
         val fitting = existing.filter {
-            localCanHandle(task, it) && estimatedLocalWorkingSet(it) <= availableRamBytes
+            localCanHandle(task, it) && minimumLocalAdmissionBytes(it) <= availableRamBytes
         }
         val selectedFits = selectedPath in fitting
         val preferredSpecialistMarker = when (task) {
