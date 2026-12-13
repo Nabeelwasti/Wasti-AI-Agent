@@ -11,6 +11,9 @@ A checkbox is complete only when the implementation exists and evidence is recor
 
 - [x] Kotlin/Compose app shell and local-first routing.
 - [x] Native GGUF import, one-model lifecycle, automatic selected-model loading and visible model health.
+- [x] Optional LiteRT-LM .litertlm import, dedicated serialized runtime lifecycle, streaming chat and sequential GGUF/LiteRT engine switching.
+- [ ] Benchmark LiteRT-LM CPU/GPU/NPU backends and exact model checkpoints on the Redmi Note 14 Pro; no 2 GB / multi-GB model fit claim before physical measurements.
+- [ ] Native LiteRT-LM tool calling with approval-gated NEXUS tools; the runtime supports tool use, but NEXUS has not connected its secure tool executor to this new runtime yet.
 - [x] Task-aware local model selection and resource-aware routing.
 - [x] Separate optional HTTPS remote-host and Termux loopback endpoint settings with independent encrypted credentials.
 - [x] Auto-mode local-first routing with native Android → Termux → hosted inference priority; PC/server endpoints are optional future remote hosts.
