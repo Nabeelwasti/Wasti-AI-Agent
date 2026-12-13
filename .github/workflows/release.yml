@@ -154,7 +154,7 @@ jobs:
           script: |
             set -euo pipefail
             REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
-            trap 'status=$?; if [ "$status" -ne 0 ]; then printf "FAIL: emulator upgrade script exited with status %s.\\n" "$status" > "$REPORT"; fi' EXIT
+            trap 'status=$?; if [ "$status" -ne 0 ]; then printf "FAIL: emulator upgrade script exited with status %s.\\n" "$status" > "$REPORT"; fi' 0
             APK=android/app/build/outputs/apk/release/app-release.apk
             OLD_APK="${{ steps.previous_apk.outputs.path }}"
             test -n "$OLD_APK"
