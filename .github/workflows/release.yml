@@ -23,7 +23,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: nexus-release-emulator-v3-${{ github.ref }}
+  group: nexus-release-emulator-v3-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
