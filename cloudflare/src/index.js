@@ -130,7 +130,7 @@ function constantTimeEqual(left, right) {
 
 function requiredScope(pathname) {
   if (pathname === "/v1/models") return "models";
-  if (pathname.startsWith("/v1/chat/") || pathname.startsWith("/v1/hybrid/")) return "chat";
+  if (pathname.startsWith("/v1/chat/") || pathname.startsWith("/v1/hybrid/") || pathname.startsWith("/v1/tasks/")) return "chat";
   if (pathname.startsWith("/v1/memory/")) return "memory";
   return "unknown";
 }
@@ -1414,12 +1414,27 @@ export default {
           return json({ error: { message: "Gateway rate limiting is not configured." } }, 503, headers);
         }
         try {
-          const { success } = await env.NEXUS_RATE_LIMIT.limit({ key: authorization.rate_limit_key });
-          if (!success) {
-            return json({ error: { message: "Rate limit exceeded. Please retry shortly." } }, 429, {
-              ...headers,
-              "Retry-After": "60",
-            });
+          // Charge batch requests per task, not per HTTP envelope, to prevent
+          // a single client request from multiplying provider work for one quota unit.
+          let rateUnits = 1;
+          if (request.method === "POST" && url.pathname === "/v1/tasks/batch") {
+            try {
+              const batchBody = await request.clone().json();
+              if (Array.isArray(batchBody?.tasks)) {
+                rateUnits = Math.max(1, Math.min(batchBody.tasks.length, 8));
+              }
+            } catch {
+              // The route parser returns the canonical malformed-body response.
+            }
+          }
+          for (let unit = 0; unit < rateUnits; unit++) {
+            const { success } = await env.NEXUS_RATE_LIMIT.limit({ key: authorization.rate_limit_key });
+            if (!success) {
+              return json({ error: { message: "Rate limit exceeded. Please retry shortly." } }, 429, {
+                ...headers,
+                "Retry-After": "60",
+              });
+            }
           }
         } catch {
           return json({ error: { message: "Gateway rate limiting is temporarily unavailable." } }, 503, headers);
