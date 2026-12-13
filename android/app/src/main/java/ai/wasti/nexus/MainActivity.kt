@@ -585,7 +585,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun deleteLatestRemoteMemorySnapshot(url: String, key: String): String = withContext(Dispatchers.IO) {
-        val root = url.trim().trimEnd("/")
+        val root = url.trim().trimEnd('/')
         require(root.startsWith("https://")) { "Gateway URL must use HTTPS." }
         require(key.length >= 32) { "Enter a strong remote server bearer key." }
         val apiRoot = NexusRuntimePolicy.normalizeApiRoot(root)
