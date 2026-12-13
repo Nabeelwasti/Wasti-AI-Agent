@@ -6,7 +6,7 @@ WASTI NEXUS is a personal AI workspace with native Android GGUF inference, an op
 
 The repository also includes a small ECC skill integration for compatible coding-agent runtimes. See [AGENTS.md](AGENTS.md) for the project agent workflow and [.agents/README.md](.agents/README.md) for the scope and attribution. These skills do not themselves provide model inference or automatically run subagents.
 
-> **Current Android source candidate: 0.5.27 (`versionCode 32`).** The signed release workflow must pass an actual Android emulator cold-start and in-place upgrade check before it publishes a release artifact. Physical-device validation on the target phone remains a separate release gate.
+> **Current Android source candidate: 0.5.38 (`versionCode 43`).** The signed release, emulator upgrade and cold-start evidence must be checked on the exact main commit before treating the APK as a verified release. Physical-device validation on the target phone remains a separate release gate.
 
 ## Runtime hierarchy — Android first, no PC dependency
 
@@ -50,13 +50,17 @@ Apache-2.0 and MIT weights can generally be used commercially with their require
 
 A PC is not required. The optional remote HTTPS endpoint can later point to a private PC, rented server or compatible hosted inference service. Keep it unset unless a reachable provider has been configured and tested. See [orchestration and compute](docs/ORCHESTRATION_AND_COMPUTE.md).
 
+## Open-source ecosystem integration
+
+The capability-by-capability assessment of PocketPal AI, ChatterUI, Blorple, RunAnywhere, llama.cpp, MLC, Whisper, MCP and the other supplied projects is in [the Open-source Ecosystem Integration Plan](docs/OPEN_SOURCE_ECOSYSTEM_INTEGRATION.md). It separates reusable design patterns from embeddable runtimes and records the safety, licensing, hardware and validation gates. It does not claim that every reference app or model is integrated.
+
 ## Production handoff
 
 See [the owner-facing production handoff checklist](docs/PRODUCTION_HANDOFF.md) for the exact remaining hosting, provider, physical-device, security and release steps.
 
 ## Current release and remaining gates
 
-- Latest signed release: **0.5.28 / versionCode 33**. Exact-commit CI, CodeQL, APK signature, metadata and alignment checks passed; the hosted emulator timed out before the upgrade test, so launch is not verified. The follow-up source candidate is **0.5.29 / versionCode 34** pending its own release checks. See [STATUS.md](docs/STATUS.md) and [Release signing and artifacts](docs/RELEASE.md).
+- Current main source candidate: **0.5.38 / versionCode 43**. PR #77's PR validation passed, but its emulator step and APK upload are intentionally skipped on pull-request events. The post-merge main-branch signed release workflow must produce and upload the artifact with explicit emulator upgrade PASS evidence before this candidate is called a verified signed release. See [STATUS.md](docs/STATUS.md) and [Release signing and artifacts](docs/RELEASE.md).
 - The deployed Worker currently operates as a self-hosted-provider relay. The source includes an optional Workers AI adapter and Wrangler binding, but runtime use remains disabled by default and has not been deployed or live-tested. No `NEXUS_PROVIDERS_JSON` provider catalogue is configured, so the public online inference route is not live. Normal Android and Termux inference do not require a PC or online provider.
 - Do not label the whole product production-certified until the provider round-trip, Redmi device regression, CodeQL alert triage, operational controls and remaining roadmap items are evidenced.
 
