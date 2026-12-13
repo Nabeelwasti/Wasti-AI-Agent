@@ -2084,6 +2084,18 @@ private fun NexusScreen(
                                             NexusPersonalMemoryStore.relevant(context, textContextPrompt)
                                         }
                                         val localAppAwarePrompt = NexusAppKnowledge.withPersonalMemory(baseAppAwarePrompt, relevantPersonalMemories)
+                                        // Reuse only the already-encrypted local index. This retrieval never scans new files,
+                                        // never asks for broader access, and is added only to the local-runtime prompt.
+                                        val localDocumentEvidence = if (!storageAnalysisRequest && NexusFileSearch.hasAccess()) {
+                                            withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    NexusEncryptedDocumentIndex.search(context, textContextPrompt)
+                                                }.getOrDefault(emptyList())
+                                            }
+                                        } else emptyList()
+                                        val localRagPrompt = NexusLocalRagPrompt.appendEvidence(
+                                            localAppAwarePrompt, localDocumentEvidence
+                                        )
                                         val appAwarePrompt = if (allowPersonalMemoryOnline) localAppAwarePrompt else baseAppAwarePrompt
                                         val task = NexusRuntimePolicy.classify(textContextPrompt)
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
