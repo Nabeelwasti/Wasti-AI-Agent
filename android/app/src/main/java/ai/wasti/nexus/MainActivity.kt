@@ -2108,7 +2108,11 @@ private fun NexusScreen(
                                             localAppAwarePrompt, localDocumentEvidence
                                         )
                                         val appAwarePrompt = if (allowPersonalMemoryOnline) localAppAwarePrompt else baseAppAwarePrompt
-                                        val task = NexusRuntimePolicy.classify(submittedPrompt)
+                                        val task = NexusRuntimePolicy.classify(
+                                            submittedPrompt,
+                                            fileSearchRequest = fileSearchRequest,
+                                            deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
+                                        )
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
                                         val termuxLoopback = NexusRuntimePolicy.isLoopbackHttp(termuxUrl)
                                         if (mode == NexusMode.AUTO && key.length >= 32 && url.startsWith("https://")) {
