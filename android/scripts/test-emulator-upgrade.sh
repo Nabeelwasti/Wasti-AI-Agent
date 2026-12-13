@@ -52,6 +52,9 @@ cat > "$TMP/bin/timeout" <<'EOF'
 #!/bin/sh
 printf '%s %s\n' "$1" "$2" >> "$NEXUS_TEST_TMP/timeout-calls"
 shift
+if [ "${NEXUS_TEST_TIMEOUT_INSTALL:-0}" = "1" ] && [ "$1" = adb ] && [ "$2" = install ]; then
+  exit 124
+fi
 exec "$@"
 EOF
 chmod +x "$TMP/android-sdk/build-tools/36.0.0/aapt" "$TMP/bin/adb" "$TMP/bin/sleep" "$TMP/bin/timeout"
@@ -73,6 +76,14 @@ unset NEXUS_AAPT
 sh "$VERIFY"
 grep -q '^PASS: previous signed build upgraded in place;' "$TMP/env-report.txt"
 [ "$(grep -c '^900s adb$' "$TMP/timeout-calls")" -ge 4 ]
+
+# A timed-out install must remain a hard failure and include actionable diagnostics.
+if NEXUS_TEST_TIMEOUT_INSTALL=1 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/timeout-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" >"$TMP/timeout.stdout" 2>"$TMP/timeout.stderr"; then
+  echo "Expected a simulated ADB install timeout to fail verification." >&2
+  exit 1
+fi
+grep -q '^FAIL: installing previous signed APK (attempt 1/2) (exit status 124).' "$TMP/timeout-report.txt"
+grep -q 'Timed out installing previous signed APK after 900 seconds' "$TMP/timeout.stderr"
 
 # Reject dangerously short install budgets instead of silently accepting them.
 if NEXUS_ADB_INSTALL_TIMEOUT_SECONDS=30 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/invalid-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" 2>/dev/null; then
