@@ -58,7 +58,7 @@ internal object NexusFileSearch {
             "spreadsheet", "presentation", "screenshot", "download", "resume", "curriculum vitae",
             " cv", "payslip", "pay slip", "salary slip", "invoice", "receipt", "passport",
             "certificate", "cnic", "id card", "bank statement", "contract", "assignment",
-            "lecture notes", "report", "voice note", "audio", "video"
+            "lecture notes", "notes", "textbook", "assignment", "project", "report", "voice note", "audio", "video"
         ).any(value::contains)
         return searchVerb && fileTarget
     }
