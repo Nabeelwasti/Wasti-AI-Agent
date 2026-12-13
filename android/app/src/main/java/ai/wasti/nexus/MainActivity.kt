@@ -1719,7 +1719,7 @@ private fun NexusScreen(
                     freeStorageBytes = onFreeStorage()
                     modelLoadError = ""
                     autoLoadAttemptedPath = ""
-                    answer = "Model imported and GGUF metadata validated. It is ready; load it when you choose from the model library."
+                    answer = if (NexusModelFormatPolicy.detect(localModelPath) == NexusModelFormat.GGUF) "GGUF metadata validated. The model is installed; load it from the model library when ready." else "LiteRT-LM model file imported. Its container and hardware compatibility will be checked when you load it."
                 } catch (error: Exception) {
                     answer = "Model import failed: ${error.message}"
                 } finally {
@@ -2981,7 +2981,7 @@ private fun NexusScreen(
                     enabled = !busy,
                     onClick = { modelPicker.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Import GGUF from device") }
+                ) { Text("Import GGUF or LiteRT-LM model") }
                 if (modelLoadError.isNotBlank()) {
                     Text("MODEL LOAD ERROR: $modelLoadError", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(enabled = !busy, onClick = {
