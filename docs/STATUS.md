@@ -1,29 +1,32 @@
 # Latest verified snapshot — 2026-12-13
 
-**Current main candidate:** WASTI NEXUS 0.5.33 (versionCode 38)  
-**Code commit:** `8791ad31b3bc66ac7bc20bc82907040fe7f2a8fb`  
+**Current main app version:** WASTI NEXUS 0.5.34 (versionCode 39)  
+**Current main HEAD:** `55d5ce42b19b47cd18d9efc32f189c97bc9f0243`  
+**Application/release-workflow commit:** `19a0eb47940633efdca5df926435f9e39d64cafe`  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Latest signed APK
+## Latest completed signed APK
 
-- **Latest completed signed artifact:** 0.5.32 / versionCode 37.
-- **Actions run:** [49047164205](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164205)
-- **Artifact ID:** `16648290411`
-- **APK SHA-256:** `afbf4801c1f382172aff2881a348c9f988a342d58441b495051f74ee43b6373f`
-- Signature, package metadata, ABI and zip-alignment checks passed.
-- **Emulator upgrade result: NOT VERIFIED.** The previous artifact was discovered, but the download action initially queried the current run instead of the previous run. The artifact was therefore not extracted and the upgrade test was skipped. This was diagnosed from the actual workflow logs and the artifact's `emulator-upgrade-test.txt`.
+- **Version:** 0.5.33 / versionCode 38.
+- **Actions run:** [49047987973](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047987973)
+- **Artifact ID:** `16649075160`
+- **APK SHA-256:** `6d8dbf08ba0a1554ea224a528a2c11ebc63ec31f9d1cef080e262e99f2ab3e8a`
+- APK signature, package metadata, ABI and zip-alignment checks passed.
+- **Emulator upgrade result: NOT VERIFIED.** The artifact's own `emulator-upgrade-test.txt` explicitly reports that the hosted emulator did not complete the upgrade test. The workflow step's continue-on-error status is not evidence of a pass.
 
-## Cross-run release correction
+## Release workflow corrections merged
 
-**PR #66 is merged.** The release workflow now passes both the previous artifact ID and its originating workflow run ID to `actions/download-artifact`. PR CI exercised the real cross-run download: it found previous run `49047164205`, artifact `16648290411`, downloaded one artifact and staged the previous APK successfully. The next main release will run the actual emulator upgrade/launch test using that staged APK. The emulator test is bounded to 15 minutes.
+- **PR #65:** replaced stale/hard-coded previous-artifact discovery with a live search for the latest successful main-branch signed-release artifact, exact artifact ID and originating run ID.
+- **PR #67:** moved emulator upgrade testing to API 33, reduced the virtual device profile, increased boot timeout to 900 seconds and step timeout to 25 minutes, and records a failure when the test script exits with an error.
+- The 0.5.34 main release run is [49051367044](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49051367044). Its signed APK build completed and its emulator upgrade step is currently running; do not call it passed until the uploaded artifact itself reports `PASS`.
+- PR #67 is merged. Its PR CI, Android JVM tests, CodeQL and signed-release build checks passed. PR CI skips the real emulator upgrade because it runs on a pull request.
 
-[Open PR #66](https://github.com/Nabeelwasti/Wasti-AI-Agent/pull/66)
+## Security alert inventory
 
-## Current main verification
-
-- **0.5.33 / versionCode 38 CI:** [run 49047988002](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047988002) — in progress.
-- **Security analysis:** [run 49047988018](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047988018) — in progress.
-- **Signed release and emulator upgrade:** [run 49047987973](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047987973) — in progress. Do not call 0.5.33 released until the APK is uploaded and `emulator-upgrade-test.txt` reports PASS.
+- **PR #68 is merged.** The security workflow now attempts to retrieve open CodeQL alerts after all language scans, creates a severity/rule/location Markdown inventory and uploads it as a 14-day artifact.
+- If GitHub denies the alert API, the report explicitly says the inventory is unavailable; it never treats an API failure as zero alerts.
+- Main security run [49051502962](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49051502962) is still running CodeQL. Alert inventory has not yet been produced or reviewed.
+- Latest-main CI run [49051503067](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49051503067) is still running. Earlier run 49051367042 was cancelled when a newer main commit superseded it.
 
 ## Merged implementation
 
@@ -32,20 +35,20 @@
 - **Encrypted document index:** AES-256-GCM Android-Keystore encryption, integrity checks and incremental refresh on the next user-triggered scan. It is not continuously watched and is not included in the portable memory snapshot.
 - **Encrypted memory snapshot v1.1:** last 30 conversation turns and up to 100 saved personal-memory notes; v1.0 conversation-only snapshots remain readable. The portable codec uses PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-256-GCM; JVM tests cover round-trip, wrong passphrase, tampering and malformed parameters. Notes restore into the device's Keystore-encrypted store only after authenticated decryption and validation.
 - **Drive model restore:** interrupted `.part` downloads are preserved; the saved prefix is compared with the newly opened Drive stream before resuming. Exact size, SHA-256 and GGUF metadata are required before atomic installation. JVM tests cover matching, mismatched, short and empty prefixes.
-- **Release pipeline:** previous signed artifact discovery and cross-run download are now verified in PR CI; emulator upgrade test is bounded and will run on the next main release.
+- **Security alert inventory:** merged into the CodeQL workflow; actual alert retrieval and manual triage are pending the current main scan.
 
 ## Remaining production gates
 
-1. **Audio and video:** no audio-file transcription or semantic video-understanding pipeline is implemented. Android image OCR/labels and video MIME support are not equivalent to audio/video understanding.
+1. **Audio and video:** no audio-file transcription or semantic video-understanding pipeline is implemented. Android voice dictation, image OCR/labels and video MIME metadata are not equivalent to audio/video understanding.
 2. **Native Android function calling/context:** the current native GGUF bridge remains text-generation only; native tool calling and configurable native context/KV-cache controls are not implemented. Tool-capable local agent tasks require a compatible Termux llama.cpp server; online tool calls remain limited to the fixed approved tool loop.
-3. **Hosted inference:** optional Workers AI/self-hosted routes exist in source, but no live hosted provider is configured and no authenticated production text/vision round-trip has been certified. Enabling a metered provider requires owner-controlled credentials/configuration and explicit cost approval.
+3. **Hosted inference:** optional Workers AI/self-hosted routes exist in source, but no live hosted inference provider is configured and no authenticated production text/vision round-trip has been certified. Enabling Workers AI requires an explicit billing/quota decision; the live Worker topology does not show an active inference binding.
 4. **Encrypted-memory recovery drill:** snapshot crypto and payload tests pass, but a live upload, restore-after-reinstall and cross-device recovery drill has not been performed. The document index is device-local and must be rebuilt with a fresh permissioned scan.
-5. **Security and customer isolation:** CodeQL analysis jobs pass, but this does not prove zero findings or completed alert triage. The gateway has scoped client keys and per-key rate limits; full tenant data isolation, quotas, monitoring, incident response and customer operations remain open.
+5. **Security and customer isolation:** scoped client keys and per-key rate limits are implemented; personal-memory routes remain master-key-only. The new alert inventory has not yet run/reviewed. Full tenant data isolation, per-customer quotas, monitoring, incident response and customer operations remain open.
 6. **Physical Redmi Note 14 Pro / HyperOS acceptance:** not run from this environment. The step-by-step checklist is in [docs/REDMI_NOTE_14_PRO_ACCEPTANCE.md](REDMI_NOTE_14_PRO_ACCEPTANCE.md). Emulator checks do not prove Xiaomi-specific background, storage, permission, thermal, RAM, installer or model-download behavior.
 7. **Model lifecycle on-device:** Drive resume logic is implemented and unit-tested, but real Drive-provider interruption, process-death, low-storage, reinstall and recovery drills on the Redmi remain outstanding. Direct local download lifecycle testing also needs device validation.
 8. **Android shared-storage limits:** Android app sandboxes, Android/data/obb restrictions, denied permissions, encrypted files, unsupported formats and finite RAM/context limits remain real constraints.
 
-**Release classification:** main source, merged PR checks and the v0.5.32 signed artifact are verified. The v0.5.32 emulator upgrade result is **NOT VERIFIED**. Version 0.5.33 / versionCode 38 is the current main candidate; its CI, security and signed release/emulator workflow are still running. No blanket production certification is claimed for unimplemented modalities, native tool calling, hosted inference, full customer isolation or physical-device acceptance.
+**Release classification:** 0.5.33 is a signed, signature/metadata-verified artifact, but its emulator upgrade result is **NOT VERIFIED**. Version 0.5.34 is the current main candidate; its hosted emulator test and latest-main CI/security workflows are pending. No blanket production certification is claimed for unimplemented modalities, native tool calling, hosted inference, complete customer isolation or physical-device acceptance.
 
 ---
 
