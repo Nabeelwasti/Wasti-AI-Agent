@@ -221,6 +221,7 @@ internal object DriveModelWorkspace {
             }
         }
 
+        val transferContext = currentCoroutineContext()
         try {
             input.use { stream ->
                 val output = java.io.RandomAccessFile(temporary, "rw")
@@ -229,7 +230,7 @@ internal object DriveModelWorkspace {
                     output.seek(copied)
                     val buffer = ByteArray(256 * 1024)
                     while (true) {
-                        currentCoroutineContext().ensureActive()
+                        transferContext.ensureActive()
                         val count = stream.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
