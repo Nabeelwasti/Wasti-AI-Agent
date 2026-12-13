@@ -45,7 +45,6 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
       - name: Find the latest successful signed release artifact
         id: previous_release
-        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -74,7 +73,7 @@ jobs:
           echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
           echo "previous_run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
       - name: Download the last verified signed release for upgrade testing
-        if: steps.previous_release.outputs.available == 'true'
+        if: github.event_name != 'pull_request' && steps.previous_release.outputs.available == 'true'
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -84,7 +83,7 @@ jobs:
           path: previous-release
       - name: Locate and stage previous signed APK
         id: previous_apk
-        if: steps.previous_release.outputs.available == 'true'
+        if: github.event_name != 'pull_request' && steps.previous_release.outputs.available == 'true'
         run: |
           set -euo pipefail
           if [ ! -d previous-release ]; then
