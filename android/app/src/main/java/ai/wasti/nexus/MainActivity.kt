@@ -118,10 +118,15 @@ private suspend fun readNexusAttachment(context: Context, uri: Uri): NexusAttach
         "Supported: TXT, MD, CSV, JSON, XML, HTML, code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPEG, PNG, WebP and MP4/MKV/WebM/3GP/MOV. Legacy DOC/XLS/PPT files are not supported."
     }
     if (isVideo) {
-        val size = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        val queriedSize = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
         } ?: -1L
-        require(size < 0L || size <= 100L * 1024 * 1024) { "Video attachments are limited to 100 MB." }
+        val size = if (queriedSize > 0L) queriedSize else runCatching {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+        }.getOrNull() ?: -1L
+        require(size in 1L..(100L * 1024 * 1024)) {
+            "Video attachments must have a readable file size and be no larger than 100 MB."
+        }
         val analysis = NexusDocumentExtractor.extract(context, uri, name, mime)
         return NexusAttachment(name, mime.ifBlank { "video/*" }, textContent = analysis)
     }
