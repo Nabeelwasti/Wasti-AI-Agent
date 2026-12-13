@@ -419,7 +419,7 @@ class NexusRuntimePolicyTest {
             NexusMode.OFFLINE, snapshot(), remoteConfigured = false, prompt = "Hello"
         )
         assertEquals(NexusRoute.BLOCKED, decision.route)
-        assertTrue(decision.reason.contains("No valid local GGUF model"))
+        assertTrue(decision.reason.contains("No valid local model"))
         assertTrue(decision.reason.contains("never uses the internet"))
     }
 
