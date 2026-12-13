@@ -5,8 +5,10 @@ Native Kotlin + Jetpack Compose application. Android is the primary product surf
 ## Current architecture
 
 - Native GGUF inference uses Arm AI Chat `com.arm:ai-chat:0.1.0`, a llama.cpp-based Android binding.
+- Optional `.litertlm` files use Google's pinned LiteRT-LM Android Kotlin runtime `0.20.0`; this is a separate container/runtime, not a GGUF converter or replacement for the existing GGUF path.
+- LiteRT-LM initialization, conversation streaming and close operations are serialized on one dedicated background thread. Switching formats releases the previous heavyweight engine before loading the next. LiteRT-LM uses a minimum free-RAM admission floor, not a prediction that a multi-GB model will fit.
 - The native bridge exposes text generation, not native function calling. For local agent-tool execution, NEXUS can use the optional same-phone Termux llama.cpp server when a compatible tool-capable build is configured. Otherwise native offline chat remains text-only.
-- Only one native GGUF model is loaded at a time. Model files can remain on storage without being resident in RAM. Storage is not virtual RAM.
+- Only one heavyweight local model runtime is active at a time (GGUF or LiteRT-LM). Model files can remain on storage without being resident in RAM. Storage is not virtual RAM; memory mapping does not guarantee that every model fits or runs fast on a low-RAM phone.
 - The optional Termux server runs on the same phone and is bound to loopback with a generated pairing token. It is an alternate runtime, not additional hardware.
 - The optional HTTPS gateway is a separately configured remote inference route. Local/offline chat does not require a provider API key. Offline mode never sends prompts to the gateway.
 - Runtime selection considers task compatibility, validated connectivity, metered status, available RAM, thermal state and battery. A route is never advertised as available without a compatible configured runtime.
