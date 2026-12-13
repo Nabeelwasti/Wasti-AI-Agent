@@ -2146,6 +2146,7 @@ private fun NexusScreen(
                                                 "No supported document text was extracted. Check scan coverage and extraction errors."
                                             }
                                             val stageReports = mutableListOf<String>()
+                                            var singleStageReport: String? = null
                                             stages.forEach { stage ->
                                                 activityStatus = "Analyzing complete collection · stage ${stage.index} of ${stage.totalStages} · ${stage.chunks.size} evidence chunks"
                                                 streamingResponse = ""
@@ -2158,15 +2159,21 @@ private fun NexusScreen(
                                                 require(stageResult.isNotBlank()) {
                                                     "Analysis stage ${stage.index} returned no report. The collection result is incomplete."
                                                 }
-                                                stageReports += stageResult.take(450)
+                                                if (stages.size == 1) {
+                                                    singleStageReport = stageResult
+                                                } else {
+                                                    stageReports += stageResult.take(450)
+                                                }
                                             }
-                                            activityStatus = "Synthesizing ${stages.size} completed document-analysis stages…"
-                                            streamingResponse = ""
-                                            val synthesisPrompt = NexusAnalysisPlan.buildSynthesisPrompt(
-                                                submittedPrompt, stages.size, stageReports, lastAnalysisCoverage
-                                            )
-                                            // Synthesis is restricted to the encrypted, stage-derived evidence summaries.
-                                            inferWithSelectedRoute(synthesisPrompt, synthesisPrompt)
+                                            singleStageReport ?: run {
+                                                activityStatus = "Synthesizing ${stages.size} completed document-analysis stages…"
+                                                streamingResponse = ""
+                                                val synthesisPrompt = NexusAnalysisPlan.buildSynthesisPrompt(
+                                                    submittedPrompt, stages.size, stageReports, lastAnalysisCoverage
+                                                )
+                                                // Synthesis is restricted to the stage-derived evidence summaries.
+                                                inferWithSelectedRoute(synthesisPrompt, synthesisPrompt)
+                                            }
                                         } else {
                                             inferWithSelectedRoute(appAwarePrompt, localAppAwarePrompt)
                                         }
