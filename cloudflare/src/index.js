@@ -593,6 +593,7 @@ async function invokeStream(env, modelId, messages, options = {}) {
               target.enqueue(value);
             }
           } catch (error) {
+            reader.cancel(error).catch(() => {});
             cleanup();
             target.error(error);
           }
