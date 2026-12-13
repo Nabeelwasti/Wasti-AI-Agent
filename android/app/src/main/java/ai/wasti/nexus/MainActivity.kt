@@ -882,7 +882,18 @@ class MainActivity : ComponentActivity() {
                     GgufMetadataReader.create().readStructuredMetadata(stream)
                 }
             }
-            // LiteRT-LM validates its    private suspend fun loadLocalModel(path: String) = withContext(Dispatchers.Default) {
+            // LiteRT-LM validates its model container during Engine.initialize().
+            require(temporary.renameTo(target)) { "Could not finalize the imported model file." }
+            prefs.edit().putString("local_model_path", target.absolutePath).apply()
+            target.absolutePath
+        } catch (error: Exception) {
+            temporary.delete()
+            target.delete()
+            throw error
+        }
+    }
+
+    private suspend fun loadLocalModel(path: String) = withContext(Dispatchers.Default) {
         val model = File(path).canonicalFile
         when (NexusModelFormatPolicy.detect(model.name)) {
             NexusModelFormat.LITERTLM -> {
