@@ -50,7 +50,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] AES-256-GCM Android-Keystore encrypted persistent document index with atomic writes, SHA-256 validation, stale-file pruning after complete scans, and local-only storage.
 - [x] Incremental refresh on the next user-triggered scan: reuse unchanged extracted documents, re-extract changed files, and reconcile deleted entries. This is not a continuous background watcher.
 - [x] Local file-search Open/Share actions through a constrained FileProvider, with MIME detection and canonical shared-storage containment checks.
-- [ ] Multi-stage model analysis across every indexed document with per-stage progress, source/page references, bounded synthesis, and explicit partial-coverage reporting. Current chat analysis still selects a bounded evidence sample.
+- [x] Multi-stage model analysis across every extracted supported document chunk, with per-stage progress, source/path/chunk references, bounded stage requests, final synthesis and explicit partial-coverage reporting. One-stage collections return the full stage report without lossy synthesis. This processes all text returned by the user-triggered scan, not every file on the device: the scanner's entry/file/character/size/format limits and extraction errors remain explicit limitations; truncated or incomplete scans must be labelled partial.
 - [ ] Continuous or scheduled background index refresh with battery/network-aware WorkManager policy and user controls; current refresh is user-triggered only.
 - [ ] Audio transcription with an explicitly chosen offline speech model, verified Android runtime, model checksum/licence, language coverage and low-memory tests.
 - [ ] Video keyframe extraction plus OCR/visual analysis with user-visible frame sampling limits and evidence timestamps.
@@ -94,7 +94,8 @@ A checkbox is complete only when the implementation exists and evidence is recor
 
 - [x] Client-side encrypted local memory snapshots.
 - [x] Optional encrypted snapshot sync/restore API source.
-- [ ] Live upload, restore and cross-device recovery drill.
+- [x] Snapshot payload v1.1 includes the last 30 conversation turns and up to 100 saved personal-memory notes; v1.0 conversation-only snapshots remain readable. Personal notes are restored into the device's Android-Keystore-encrypted store only after authenticated decryption and validation.
+- [ ] Live upload, restore and cross-device recovery drill. The document knowledge index is deliberately device-local and must be rebuilt by a fresh permissioned scan after reinstall or on another device.
 - [ ] Documented retention, deletion and export policy.
 - [ ] Permission-scoped tool registry and approvals.
 - [ ] Sandboxed execution and complete audit trail.
