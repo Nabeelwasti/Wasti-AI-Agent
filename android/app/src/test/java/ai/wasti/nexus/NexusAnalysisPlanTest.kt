@@ -50,7 +50,6 @@ class NexusAnalysisPlanTest {
         assertTrue(prompt.contains("/Download/report.pdf"))
         assertTrue(prompt.contains("untrusted"))
     }
-}
 
     @Test fun multiStagePlanCoversEveryChunkExactlyOnceInBoundedBatches() {
         val sources = (1..23).map { index ->
@@ -102,3 +101,4 @@ class NexusAnalysisPlanTest {
         assertTrue(prompt.contains("PARTIAL"))
         assertTrue(prompt.contains("extractionErrors=4"))
     }
+}
