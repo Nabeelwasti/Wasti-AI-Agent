@@ -4,6 +4,19 @@ import android.content.Context
 import java.io.File
 import java.util.Locale
 
+internal enum class NexusFileCoverageStatus {
+    EXTRACTED, REUSED, UNSUPPORTED, TOO_LARGE, UNREADABLE, EMPTY, EXTRACTION_ERROR, LIMIT_REACHED
+}
+
+internal data class NexusFileCoverage(
+    val name: String,
+    val path: String,
+    val status: NexusFileCoverageStatus,
+    val sizeBytes: Long,
+    val extractedCharacters: Int = 0,
+    val detail: String = ""
+)
+
 internal data class NexusStorageScanResult(
     val sources: List<NexusAnalysisSource>,
     val entriesVisited: Int,
@@ -15,7 +28,8 @@ internal data class NexusStorageScanResult(
     val filesSkippedAsTooLarge: Int,
     val extractionErrors: Int,
     val truncated: Boolean,
-    val totalExtractedCharacters: Int
+    val totalExtractedCharacters: Int,
+    val coverageRecords: List<NexusFileCoverage> = emptyList()
 )
 
 /**
@@ -61,6 +75,23 @@ internal object NexusStorageKnowledgeScanner {
         check(root.isDirectory && root.canRead()) { "Shared storage is not readable." }
 
         val sources = mutableListOf<NexusAnalysisSource>()
+        val coverageRecords = mutableListOf<NexusFileCoverage>()
+        fun recordCoverage(
+            file: File,
+            status: NexusFileCoverageStatus,
+            detail: String = "",
+            extractedCharacters: Int = 0
+        ) {
+            val path = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath).take(700)
+            coverageRecords += NexusFileCoverage(
+                name = file.name.take(180),
+                path = path,
+                status = status,
+                sizeBytes = runCatching { file.length() }.getOrDefault(0L),
+                extractedCharacters = extractedCharacters,
+                detail = detail.take(240)
+            )
+        }
         val cachedByPath = NexusEncryptedDocumentIndex.load(context).associateBy { it.path }
         val changedDocuments = mutableListOf<NexusIndexDocument>()
         var reusedFromIndex = 0
@@ -81,17 +112,20 @@ internal object NexusStorageKnowledgeScanner {
             visited++
             if (!NexusFileSearch.isWithinRoot(root, file)) return@forEach
             if (!file.isFile || !file.canRead()) {
+                if (file.isFile) recordCoverage(file, NexusFileCoverageStatus.UNREADABLE, "File is not readable.")
                 onProgress(visited, extracted)
                 return@forEach
             }
             val extension = file.extension.lowercase(Locale.ROOT)
             if (!isSupportedExtension(extension)) {
                 unsupported++
+                recordCoverage(file, NexusFileCoverageStatus.UNSUPPORTED, "Unsupported file extension: .$extension")
                 onProgress(visited, extracted)
                 return@forEach
             }
             if (extracted >= MAX_FILES_EXTRACTED || outputChars >= MAX_TOTAL_EXTRACTED_CHARS) {
                 truncated = true
+                recordCoverage(file, NexusFileCoverageStatus.LIMIT_REACHED, "Scan file-count or extracted-character limit reached.")
                 return@forEach
             }
             if (file.length() <= 0L || file.length() > NexusDocumentExtractor.MAX_INPUT_BYTES ||
@@ -99,6 +133,15 @@ internal object NexusStorageKnowledgeScanner {
                 (extension in text && file.length() > MAX_TEXT_FILE_BYTES)
             ) {
                 tooLarge++
+                val reason = when {
+                    file.length() <= 0L -> "Empty file."
+                    file.length() > NexusDocumentExtractor.MAX_INPUT_BYTES -> "File exceeds the per-file extraction limit."
+                    inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES -> "Total scan input-byte limit reached."
+                    extension in text && file.length() > MAX_TEXT_FILE_BYTES -> "Text file exceeds the text extraction limit."
+                    else -> "File exceeds a configured scan limit."
+                }
+                val status = if (file.length() <= 0L) NexusFileCoverageStatus.EMPTY else NexusFileCoverageStatus.TOO_LARGE
+                recordCoverage(file, status, reason)
                 onProgress(visited, extracted)
                 return@forEach
             }
@@ -107,8 +150,9 @@ internal object NexusStorageKnowledgeScanner {
             val canonicalPath = file.canonicalPath
             val contentSha256 = try {
                 NexusEncryptedDocumentIndex.sha256(file)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 errors++
+                recordCoverage(file, NexusFileCoverageStatus.EXTRACTION_ERROR, "SHA-256 failed: ${error.message.orEmpty()}")
                 onProgress(visited, extracted)
                 return@forEach
             }
@@ -123,6 +167,10 @@ internal object NexusStorageKnowledgeScanner {
                     outputChars += bounded.length
                     extracted++
                     reusedFromIndex++
+                    recordCoverage(file, NexusFileCoverageStatus.REUSED, "Unchanged file reused from encrypted index.", bounded.length)
+                }
+                if (coverageRecords.none { it.path == canonicalPath }) {
+                    recordCoverage(file, NexusFileCoverageStatus.EMPTY, "No reusable text was present in the encrypted index.")
                 }
                 onProgress(visited, extracted)
                 return@forEach
@@ -131,8 +179,9 @@ internal object NexusStorageKnowledgeScanner {
             val content = try {
                 if (extension in text) NexusFileSearch.readTextBounded(file)?.first
                 else NexusDocumentExtractor.extractFileForSearch(context, file)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 errors++
+                recordCoverage(file, NexusFileCoverageStatus.EXTRACTION_ERROR, "Extraction failed: ${error.message.orEmpty()}")
                 null
             }
             if (!content.isNullOrBlank()) {
@@ -148,7 +197,15 @@ internal object NexusStorageKnowledgeScanner {
                     outputChars += bounded.length
                     extracted++
                     if (bounded.length < content.length) truncated = true
+                    recordCoverage(
+                        file,
+                        NexusFileCoverageStatus.EXTRACTED,
+                        if (bounded.length < content.length) "Extracted text was truncated by the collection character limit." else "Text extracted successfully.",
+                        bounded.length
+                    )
                 }
+            } else if (coverageRecords.none { it.path == canonicalPath }) {
+                recordCoverage(file, NexusFileCoverageStatus.EMPTY, "No text could be extracted from this file.")
             }
             onProgress(visited, extracted)
         }
@@ -173,7 +230,8 @@ internal object NexusStorageKnowledgeScanner {
             filesSkippedAsTooLarge = tooLarge,
             extractionErrors = errors,
             truncated = truncated,
-            totalExtractedCharacters = outputChars
+            totalExtractedCharacters = outputChars,
+            coverageRecords = coverageRecords.toList()
         )
     }
 }
