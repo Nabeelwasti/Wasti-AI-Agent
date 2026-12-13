@@ -2166,7 +2166,7 @@ private fun NexusScreen(
                                                 val stageResult = inferWithSelectedRoute(
                                                     remoteStagePrompt, localStagePrompt
                                                 )
-                                                stageReports += stageResult.take(700)
+                                                stageReports += stageResult.take(450)
                                             }
                                             activityStatus = "Synthesizing ${stages.size} completed document-analysis stages…"
                                             streamingResponse = ""
