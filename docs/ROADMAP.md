@@ -88,13 +88,15 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [ ] Per-model task quality, memory, speed, thermal and battery benchmarks on the Redmi Note 14 Pro.
 - [ ] Device acceptance for all twelve catalogue downloads and each model tier; only the smallest entries are plausible on a 3 GB device.
 - [ ] Verified vision, speech, image-generation and fine-tuning models/runtimes before enabling those tasks.
-- [ ] Restore/interruption/retry/checksum-rejection tests for the Drive model archive on a physical device.
+- [x] Google Drive model restore now preserves interrupted `.part` files, verifies the saved prefix against the newly opened source before resuming, and requires exact size, SHA-256 and GGUF metadata validation before atomic installation. JVM tests cover matching, mismatched, short and empty prefixes.
+- [ ] Run real Google Drive provider interruption/resume, process-death and storage-pressure drills on the Redmi device; extend direct-download lifecycle tests across app restart and low-storage conditions.
 
 ## Memory, tools and customer service
 
 - [x] Client-side encrypted local memory snapshots.
 - [x] Optional encrypted snapshot sync/restore API source.
 - [x] Snapshot payload v1.1 includes the last 30 conversation turns and up to 100 saved personal-memory notes; v1.0 conversation-only snapshots remain readable. Personal notes are restored into the device's Android-Keystore-encrypted store only after authenticated decryption and validation.
+- [x] Portable PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM codec extracted and covered by JVM round-trip, wrong-passphrase, ciphertext-tamper and malformed-parameter tests; existing base64url envelope format retained.
 - [ ] Live upload, restore and cross-device recovery drill. The document knowledge index is deliberately device-local and must be rebuilt by a fresh permissioned scan after reinstall or on another device.
 - [ ] Documented retention, deletion and export policy.
 - [ ] Permission-scoped tool registry and approvals.
