@@ -296,6 +296,8 @@ class MainActivity : ComponentActivity() {
                     onRestoreRemoteMemory = { url, key, passphrase -> restoreLatestRemoteMemorySnapshot(url, key, passphrase) },
                     onFetchModels = { url, key -> fetchRemoteModels(url, key) },
                     onSyncMemory = { url, key, turns, passphrase -> syncMemorySnapshot(url, key, turns, passphrase) },
+                    onDeleteLocalMemory = { deleteLatestLocalMemorySnapshot() },
+                    onDeleteRemoteMemory = { url, key -> deleteLatestRemoteMemorySnapshot(url, key) },
                     onSendRemote = { url, key, history, prompt, hybrid, agentId, attachments, allowAgentTools, allowFileContextOnline, approveTool, onCollaboration, onToken ->
                         sendRemote(url, key, history, prompt, hybrid, agentId, attachments, allowAgentTools, allowFileContextOnline, approveTool, onCollaboration, onToken)
                     }
@@ -586,6 +588,38 @@ class MainActivity : ComponentActivity() {
             }
             "Encrypted snapshot ${record.getString("snapshot_id")} saved locally and synced to GitHub."
         }
+    }
+
+    private suspend fun deleteLatestLocalMemorySnapshot(): String = withContext(Dispatchers.IO) {
+        val directory = File(filesDir, "memory/snapshots")
+        val latest = directory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }
+            ?.maxByOrNull { it.lastModified() }
+            ?: throw IllegalStateException("No local encrypted memory snapshots were found.")
+        require(latest.delete()) { "Could not delete the local encrypted memory snapshot." }
+        "Deleted local encrypted snapshot ${latest.name.removeSuffix(".json")}. The open conversation was not changed."
+    }
+
+    private suspend fun deleteLatestRemoteMemorySnapshot(url: String, key: String): String = withContext(Dispatchers.IO) {
+        val root = url.trim().trimEnd('/')
+        require(root.startsWith("https://")) { "Gateway URL must use HTTPS." }
+        require(key.length >= 32) { "Enter a strong remote server bearer key." }
+        val apiRoot = NexusRuntimePolicy.normalizeApiRoot(root)
+        val listRequest = Request.Builder().url("$apiRoot/memory/snapshots?limit=1")
+            .header("Authorization", "Bearer " + key).get().build()
+        val snapshotId = http.newCall(listRequest).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("GitHub memory list returned HTTP ${response.code}: $body")
+            val items = JSONObject(body).optJSONArray("data")
+            require(items != null && items.length() > 0) { "No encrypted GitHub snapshots are available to delete." }
+            items.getJSONObject(0).getString("snapshot_id")
+        }
+        val deleteRequest = Request.Builder().url("$apiRoot/memory/snapshots/$snapshotId")
+            .header("Authorization", "Bearer " + key).delete().build()
+        http.newCall(deleteRequest).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("GitHub memory delete returned HTTP ${response.code}: $body")
+        }
+        "Deleted latest encrypted GitHub snapshot $snapshotId. Any local encrypted copy remains on this phone."
     }
 
     /** Resumable, revision-pinned model download directly to this Android device. */
@@ -1206,6 +1240,8 @@ private fun NexusScreen(
     onRestoreRemoteMemory: suspend (String, String, String) -> List<Pair<String, String>>,
     onFetchModels: suspend (String, String) -> List<String>,
     onSyncMemory: suspend (String, String, List<Pair<String, String>>, String) -> String,
+    onDeleteLocalMemory: suspend () -> String,
+    onDeleteRemoteMemory: suspend (String, String) -> String,
     onSendRemote: suspend (String, String, List<Pair<String, String>>, String, Boolean, String, List<NexusAttachment>, Boolean, Boolean, suspend (NexusAgentToolDraft) -> Boolean, (String) -> Unit, (String) -> Unit) -> String
 ) {
     var url by remember { mutableStateOf(initialUrl) }
@@ -1247,6 +1283,8 @@ private fun NexusScreen(
     var streamingResponse by remember { mutableStateOf("") }
     var remoteConversation by remember { mutableStateOf(initialChatSessions.firstOrNull()?.remoteTurns ?: emptyList()) }
     var memoryPassphrase by remember { mutableStateOf("") }
+    var showDeleteLocalMemoryConfirmation by remember { mutableStateOf(false) }
+    var showDeleteRemoteMemoryConfirmation by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var settingsExpanded by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
@@ -3151,6 +3189,20 @@ private fun NexusScreen(
                     }
                 ) { Text("Sync to GitHub") }
             }
+            OutlinedButton(
+                enabled = !busy,
+                onClick = { showDeleteLocalMemoryConfirmation = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Delete latest local encrypted backup") }
+            OutlinedButton(
+                enabled = !busy && !offlineMode && key.length >= 32,
+                onClick = { showDeleteRemoteMemoryConfirmation = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Delete latest GitHub encrypted backup") }
+            Text(
+                "GitHub backups are encrypted ciphertext in the public repository; filenames and timestamps remain visible. Deleting a GitHub backup does not delete the local copy. The current open conversation is not cleared by either backup deletion.",
+                style = MaterialTheme.typography.bodySmall
+            )
             Text(
                 "Memory uses PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-256-GCM. Use the same 12+ character recovery passphrase on every device. The passphrase is not uploaded or stored by NEXUS; if you forget it, encrypted snapshots cannot be recovered.",
                 style = MaterialTheme.typography.bodySmall
@@ -3435,6 +3487,44 @@ private fun NexusScreen(
                             }
                         },
                         confirmButton = { TextButton(onClick = { showPermissionDashboard = false }) { Text("Close") } }
+                    )
+                }
+                if (showDeleteLocalMemoryConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { showDeleteLocalMemoryConfirmation = false },
+                        title = { Text("Delete latest local encrypted backup?") },
+                        text = { Text("This permanently deletes the newest local backup file only. It does not delete your current open conversation or personal-memory notes.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showDeleteLocalMemoryConfirmation = false
+                                busy = true
+                                scope.launch {
+                                    answer = try { onDeleteLocalMemory() }
+                                    catch (error: Exception) { "Local backup deletion failed: ${error.message}" }
+                                    finally { busy = false }
+                                }
+                            }) { Text("Delete backup") }
+                        },
+                        dismissButton = { TextButton(onClick = { showDeleteLocalMemoryConfirmation = false }) { Text("Cancel") } }
+                    )
+                }
+                if (showDeleteRemoteMemoryConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { showDeleteRemoteMemoryConfirmation = false },
+                        title = { Text("Delete latest GitHub backup?") },
+                        text = { Text("This permanently deletes the newest encrypted snapshot from the configured GitHub repository. Any local copy remains. The public repository may retain commit history and forks; do not treat this as guaranteed erasure from all copies.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showDeleteRemoteMemoryConfirmation = false
+                                busy = true
+                                scope.launch {
+                                    answer = try { onDeleteRemoteMemory(url, key) }
+                                    catch (error: Exception) { "GitHub backup deletion failed: ${error.message}" }
+                                    finally { busy = false }
+                                }
+                            }) { Text("Delete remote backup") }
+                        },
+                        dismissButton = { TextButton(onClick = { showDeleteRemoteMemoryConfirmation = false }) { Text("Cancel") } }
                     )
                 }
                 if (showActionAudit) {
