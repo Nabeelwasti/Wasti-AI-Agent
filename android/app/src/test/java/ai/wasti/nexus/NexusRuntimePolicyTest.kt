@@ -490,4 +490,26 @@ class NexusRuntimePolicyTest {
         assertEquals(original, resolved)
     }
 
+    @Test fun litertlmAdmissionUsesAMinimumFloorInsteadOfModelFileSizeAsRam() {
+        val model = File.createTempFile("gemma4-large", ".litertlm")
+        try {
+            java.io.RandomAccessFile(model, "rw").use { it.setLength(4900L * 1024 * 1024) }
+            assertEquals(
+                768L * 1024 * 1024,
+                NexusRuntimePolicy.minimumLocalAdmissionBytes(model.absolutePath)
+            )
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(model.absolutePath) > 6L * 1024 * 1024 * 1024)
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, ram = 1024L * 1024 * 1024),
+                remoteConfigured = false,
+                prompt = "Hello"
+            )
+            assertEquals(NexusRoute.LOCAL, decision.route)
+            assertTrue(decision.reason.contains("LiteRT-LM", ignoreCase = true).not())
+        } finally {
+            model.delete()
+        }
+    }
+
 }
