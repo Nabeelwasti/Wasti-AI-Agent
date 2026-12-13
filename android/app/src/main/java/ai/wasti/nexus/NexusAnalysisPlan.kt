@@ -152,6 +152,28 @@ internal object NexusAnalysisPlan {
         }
     }
 
+    /** Per-file coverage for one stage, including the exact chunk parts supplied. */
+    fun stageCoverageSummary(stage: NexusAnalysisStage): String {
+        val files = stage.chunks.groupBy { it.sourcePath }.toSortedMap()
+        return buildString {
+            append("Stage ${stage.index}/${stage.totalStages}: ${files.size} files, ${stage.chunks.size} evidence chunks.")
+            files.forEach { (path, chunksForFile) ->
+                val name = chunksForFile.first().sourceName
+                val parts = chunksForFile.map { it.part }.distinct().sorted().joinToString(",")
+                val totalParts = chunksForFile.maxOf { it.totalParts }
+                appendLine()
+                append("$name | $path | included parts: $parts (document parts total: $totalParts)")
+            }
+        }
+    }
+
+    /** Divide a fixed synthesis context budget across all stage reports. */
+    fun stageReportCharacterBudget(totalStages: Int, totalBudgetChars: Int = 24_000): Int {
+        require(totalStages > 0) { "At least one analysis stage is required." }
+        require(totalBudgetChars >= totalStages * 500) { "Synthesis budget must allow at least 500 characters per stage." }
+        return totalBudgetChars / totalStages
+    }
+
     fun buildStagePrompt(
         userRequest: String,
         stage: NexusAnalysisStage,
@@ -168,6 +190,8 @@ internal object NexusAnalysisPlan {
         appendLine("Return a concise structured stage report with: Stage Coverage; Findings; Evidence References; Numeric Facts; Contradictions; Risks; Open Questions; Limitations.")
         appendLine("User request: ${userRequest.take(4_000)}")
         appendLine("STAGE ${stage.index} OF $totalStages")
+        appendLine("PER-FILE STAGE COVERAGE")
+        appendLine(stageCoverageSummary(stage))
         stage.chunks.forEach { chunk ->
             appendLine("--- SOURCE: ${chunk.sourceName} | PATH: ${chunk.sourcePath} | PART ${chunk.part}/${chunk.totalParts} ---")
             appendLine(chunk.text)
