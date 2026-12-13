@@ -296,7 +296,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onLoadLocal = { path -> loadLocalModel(path) },
                     onUnloadLocal = { unloadLocalModel() },
-                    onSendLocal = { prompt, onToken -> sendLocal(prompt, onToken) },
+                    onSendLocal = { prompt, toolsEnabled, approveTool, onToken -> sendLocal(prompt, toolsEnabled, approveTool, onToken) },
                     onSaveMemory = { turns, passphrase -> saveMemorySnapshot(turns, passphrase) },
                     onRestoreMemory = { passphrase -> restoreLatestLocalMemorySnapshot(passphrase) },
                     onRestoreRemoteMemory = { url, key, passphrase -> restoreLatestRemoteMemorySnapshot(url, key, passphrase) },
