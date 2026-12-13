@@ -1,6 +1,6 @@
 # Current mainline snapshot — 2026-12-13
 
-**Current main HEAD:** `a6ea3bd955751ac46b239521c931fa4f8a2d2228`  
+**Application/release candidate commit:** `fc136fac0cb207c51e66211dbf59c197b3c80174`  
 **Android source candidate:** WASTI NEXUS 0.5.38 (`versionCode 43`)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
