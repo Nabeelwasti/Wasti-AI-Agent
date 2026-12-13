@@ -68,6 +68,67 @@ internal object NexusFileSearch {
         return searchVerb && fileTarget
     }
 
+    internal fun wantsDeepAnalysis(prompt: String): Boolean {
+        val value = prompt.lowercase(Locale.ROOT)
+        return listOf(
+            "analyze", "analyse", "read my", "review my", "inspect my", "compare",
+            "summarize", "summarise", "explain my", "understand my", "extract",
+            "what does my", "what is in my", "tell me about my"
+        ).any(value::contains)
+    }
+
+    /**
+     * Re-opens only the top, already-matched files for a user-requested deep read.
+     * Paths are revalidated against shared storage before any content is read.
+     * Total extracted context is bounded to protect small on-device models.
+     */
+    internal fun expandForAnalysis(
+        context: Context,
+        prompt: String,
+        hits: List<NexusFileHit>
+    ): List<NexusFileHit> {
+        val root = Environment.getExternalStorageDirectory().canonicalFile
+        val terms = queryTerms(prompt)
+        var remaining = 12_000
+        return hits.map { hit ->
+            if (remaining <= 0) return@map hit.copy(excerpt = "")
+            val file = File(hit.path)
+            if (!file.isFile || !file.canRead() || !isWithinRoot(root, file)) return@map hit
+            val extension = file.extension.lowercase(Locale.ROOT)
+            val extracted = runCatching {
+                when {
+                    extension in textExtensions -> readTextBounded(file)?.first
+                    extension in setOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "jpg", "jpeg", "png", "webp") ->
+                        NexusDocumentExtractor.extractFileForSearch(context, file)
+                    else -> null
+                }
+            }.getOrNull()
+            if (extracted.isNullOrBlank()) return@map hit
+            val perFileBudget = when {
+                hits.size == 1 -> 8_000
+                hits.size == 2 -> 5_000
+                hits.size <= 4 -> 2_500
+                else -> 1_200
+            }.coerceAtMost(remaining)
+            val excerpt = selectRelevantExcerpt(extracted, terms, perFileBudget)
+            remaining -= excerpt.length
+            if (excerpt.isBlank()) hit else hit.copy(excerpt = excerpt)
+        }
+    }
+
+    internal fun selectRelevantExcerpt(text: String, terms: List<String>, maxChars: Int): String {
+        require(maxChars >= 0) { "Excerpt budget cannot be negative." }
+        if (maxChars == 0 || text.isEmpty()) return ""
+        if (text.length <= maxChars) return text
+        val lower = text.lowercase(Locale.ROOT)
+        val matchAt = terms.asSequence()
+            .map { lower.indexOf(it.lowercase(Locale.ROOT)) }
+            .filter { it >= 0 }
+            .minOrNull() ?: 0
+        val start = (matchAt - maxChars / 4).coerceAtLeast(0)
+        return text.substring(start, (start + maxChars).coerceAtMost(text.length))
+    }
+
     fun search(
         context: Context,
         prompt: String,
@@ -250,6 +311,11 @@ internal object NexusFileSearch {
             appendLine()
             appendLine("CANDIDATE FILES (already ranked by local retrieval; independently assess the evidence):")
             var remaining = 12_000
+            val perFileBudget = when {
+                hits.size <= 2 -> 5_000
+                hits.size <= 4 -> 2_500
+                else -> 1_200
+            }
             hits.forEachIndexed { index, hit ->
                 if (remaining <= 0) return@forEachIndexed
                 val header = buildString {
@@ -262,7 +328,7 @@ internal object NexusFileSearch {
                 append(header)
                 remaining -= header.length
                 if (hit.excerpt.isNotBlank() && remaining > 0) {
-                    val excerpt = hit.excerpt.take(minOf(1_200, remaining))
+                    val excerpt = hit.excerpt.take(minOf(perFileBudget, remaining))
                     appendLine("Extracted text excerpt (partial; not the complete file):")
                     appendLine(excerpt)
                     remaining -= excerpt.length + 65
