@@ -2393,7 +2393,7 @@ private fun NexusScreen(
                                                 inferWithSelectedRoute(synthesisPrompt, synthesisPrompt)
                                             }
                                         } else {
-                                            inferWithSelectedRoute(appAwarePrompt, localAppAwarePrompt)
+                                            inferWithSelectedRoute(appAwarePrompt, localRagPrompt)
                                         }
                                         val displayPrompt = submittedPrompt +
                                             submittedAttachments.takeIf { it.isNotEmpty() }?.joinToString(prefix = "\n\n[Attached: ", postfix = "]") { it.name }.orEmpty()
