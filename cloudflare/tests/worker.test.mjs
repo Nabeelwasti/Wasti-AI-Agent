@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../src/index.js";
+import worker, { trimOuterSlashes } from "../src/index.js";
 
 const apiKey = "nexus-test-key-".padEnd(40, "x");
 const token = "github-test-token-".padEnd(32, "x");
@@ -1285,4 +1285,14 @@ test("Hybrid tool calls run only on the synthesis brain and continue after an ap
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("memory prefix trimming preserves valid paths and avoids pathological regex work", () => {
+  assert.equal(trimOuterSlashes("///memory/personal/encrypted///"), "memory/personal/encrypted");
+  assert.equal(trimOuterSlashes("////"), "");
+  const pathological = "prefix" + "/".repeat(20000) + "tail";
+  const started = performance.now();
+  assert.equal(trimOuterSlashes(pathological), pathological);
+  assert.ok(performance.now() - started < 500, "path normalization must stay linear and bounded");
 });
