@@ -82,9 +82,15 @@ internal object NexusRuntimePolicy {
     fun resolveAgentToolRoute(
         decision: NexusRouteDecision,
         toolsEnabled: Boolean,
-        termuxAvailable: Boolean
+        termuxAvailable: Boolean,
+        nativeToolsAvailable: Boolean = false
     ): NexusRouteDecision {
         if (!toolsEnabled || decision.route != NexusRoute.LOCAL) return decision
+        if (nativeToolsAvailable) {
+            return decision.copy(
+                reason = "Agent tools are enabled; using the native LiteRT-LM tool interface with per-call NEXUS approval and audit."
+            )
+        }
         return if (termuxAvailable) {
             decision.copy(
                 route = NexusRoute.TERMUX,
@@ -92,7 +98,7 @@ internal object NexusRuntimePolicy {
             )
         } else {
             decision.copy(
-                reason = decision.reason + " Agent tools are unavailable in the native Android runtime; continuing with normal text-only local chat. No phone action will be performed."
+                reason = decision.reason + " Agent tools are unavailable in the selected native GGUF runtime; continuing with normal text-only local chat. No phone action will be performed."
             )
         }
     }
