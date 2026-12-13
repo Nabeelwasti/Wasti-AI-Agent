@@ -18,20 +18,21 @@ case "$3" in
   *) echo "Unexpected APK path" >&2; exit 1;;
 esac
 EOF
-cat > "$TMP/bin/adb" <<EOF
+export NEXUS_TEST_TMP="$TMP"
+cat > "$TMP/bin/adb" <<'EOF'
 #!/bin/sh
-STATE="$TMP/installed-version"
+STATE="$NEXUS_TEST_TMP/installed-version"
 case "$1" in
   install)
     case "$2" in
-      *old.apk) echo versionCode=40 > "$TMP/installed-version";;
-      *current.apk) echo versionCode=41 > "$TMP/installed-version";;
+      *old.apk) echo versionCode=40 > "$NEXUS_TEST_TMP/installed-version";;
+      *current.apk) echo versionCode=41 > "$NEXUS_TEST_TMP/installed-version";;
       *) echo "Unexpected APK install path" >&2; exit 1;;
     esac
     ;;
   shell)
     case "$2:$3" in
-      dumpsys:package) cat "$TMP/installed-version";;
+      dumpsys:package) cat "$NEXUS_TEST_TMP/installed-version";;
       pm:path) echo "package:/data/app/ai.wasti.nexus/base.apk";;
       am:start) printf "Status: ok\n";;
       pidof:ai.wasti.nexus) echo 1234;;
