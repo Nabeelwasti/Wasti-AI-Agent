@@ -65,7 +65,7 @@ internal class NexusLiteRtLmRuntime(cacheDirectory: File) : Closeable {
             ?: throw IllegalStateException("Load a compatible .litertlm model before sending a message.")
         val output = StringBuilder()
         activeConversation.sendMessageAsync(prompt).collect { message ->
-            val chunk = message.text
+            val chunk = message.toString()
             if (chunk.isNotEmpty()) {
                 output.append(chunk)
                 onToken(chunk)
