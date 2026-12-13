@@ -471,10 +471,11 @@ async def chat_completions(req: ChatRequest):
             )
             answer = final["content"]
         except Exception as exc:
+            logger.exception("Synthesis provider %s failed (trace_id=%s)", synthesis_agent, trace_id)
             raise HTTPException(
                 status_code=502,
                 detail={
-                    "message": f"Synthesis agent failed: {str(exc)[:300]}",
+                    "message": "Synthesis provider request failed",
                     "trace_id": trace_id,
                     "specialist_results": successful,
                     "peer_reviews": review_reports,
