@@ -71,7 +71,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Single-model SSE stream proxy and Android incremental rendering.
 - [x] Reject private/reserved provider endpoint addresses; require HTTPS and reject credential-bearing URLs.
 - [x] Default customer-mode rate limiting and master-only personal-memory access.
-- [ ] Deploy the current Worker source and verify the deployed version while preserving secrets/rate-limit bindings; the live Worker currently lacks the latest repository changes.
+- [x] Deployed the merged Worker source to `wasti-nexus-gateway` on 2026-12-13 (deployment `ea1a3f5e-2b57-40ca-b603-d53cf0d34a3b`); verified the existing `NEXUS_API_KEY`, `NEXUS_GITHUB_TOKEN`, plaintext configuration and rate-limit bindings remained present. Workers AI remains unbound and disabled.
 - [ ] Configure an owner-controlled provider catalogue and provider secret; the deployed Worker currently has no inference models configured.
 - [ ] Authenticated end-to-end text inference smoke test against a real configured provider.
 - [ ] Authenticated end-to-end vision inference smoke test against a verified vision provider (requires provider configuration).
