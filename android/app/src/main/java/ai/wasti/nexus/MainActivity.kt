@@ -2018,6 +2018,7 @@ private fun NexusScreen(
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
                                         val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
                                         var storageAnalysisStages: List<NexusAnalysisStage> = emptyList()
+                                        var storageAnalysisEmptyEvidenceMessage: String? = null
                                         var searchedFileHits: List<NexusFileHit> = emptyList()
                                         if (!storageAnalysisRequest) {
                                             lastAnalysisSourceFiles = emptyList()
@@ -2068,6 +2069,7 @@ private fun NexusScreen(
                                                 }
                                             }
                                             lastAnalysisSourceFiles = scan.sources.map { it.path }
+                                            storageAnalysisEmptyEvidenceMessage = NexusStorageScanDiagnostics.emptyEvidenceMessage(scan)
                                             lastAnalysisCoverage = "Visited ${scan.entriesVisited} shared-storage entries; extracted ${scan.filesExtracted} supported files (${scan.filesReusedFromIndex} reused from the encrypted on-device index, ${scan.filesAddedOrUpdatedInIndex} added/updated, ${scan.filesRemovedFromIndex} deleted entries pruned); ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. Extracted text is stored only in an AES-256-GCM encrypted local index. All extracted text is divided into bounded inference stages; each model request receives only one stage. Scanner limits and extraction errors remain explicit coverage limitations."
                                             activityStatus = "Building evidence index from ${scan.filesExtracted} extracted files…"
                                             val evidence = NexusAnalysisPlan.selectRelevantEvidence(
@@ -2389,7 +2391,8 @@ private fun NexusScreen(
                                         val result = if (storageAnalysisRequest) {
                                             val stages = storageAnalysisStages
                                             check(stages.isNotEmpty()) {
-                                                "No supported document text was extracted. Check scan coverage and extraction errors."
+                                                storageAnalysisEmptyEvidenceMessage
+                                                    ?: "No readable text was extracted. Retry with a folder containing supported documents."
                                             }
                                             val stageReports = mutableListOf<String>()
                                             var singleStageReport: String? = null
