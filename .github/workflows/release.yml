@@ -120,7 +120,7 @@ jobs:
           printf '%s\n' "NOT VERIFIED: emulator test has not run." > android/app/build/outputs/apk/release/emulator-upgrade-test.txt
       - name: Verify in-place update and launch on Android emulator
         id: emulator_upgrade
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -137,7 +137,7 @@ jobs:
           script: |
             set -euo pipefail
             APK=android/app/build/outputs/apk/release/app-release.apk
-            OLD_APK="$(find previous-release -type f -name app-release.apk -print -quit)"
+            OLD_APK="${{ steps.previous_apk.outputs.path }}"
             test -n "$OLD_APK"
             test -s "$OLD_APK"
             test -s "$APK"
