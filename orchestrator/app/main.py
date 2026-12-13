@@ -353,7 +353,7 @@ async def chat_completions(req: ChatRequest):
         try:
             result = await call_agent(agent_id, cfg[agent_id], user_messages, req.temperature, req.max_tokens)
         except (httpx.HTTPError, ValueError, KeyError) as exc:
-            logger.exception("Provider %s failed during single-model request (trace_id=%s)", agent_id, trace_id)
+            logger.error("Single-model provider request failed (trace_id=%s, error_type=%s)", trace_id, type(exc).__name__)
             raise HTTPException(status_code=502, detail="Upstream provider request failed") from exc
         return {
             "id": f"nexus-{trace_id}",
@@ -471,7 +471,7 @@ async def chat_completions(req: ChatRequest):
             )
             answer = final["content"]
         except Exception as exc:
-            logger.exception("Synthesis provider %s failed (trace_id=%s)", synthesis_agent, trace_id)
+            logger.error("Hybrid synthesis provider request failed (trace_id=%s, error_type=%s)", trace_id, type(exc).__name__)
             raise HTTPException(
                 status_code=502,
                 detail={

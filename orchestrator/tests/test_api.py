@@ -90,7 +90,7 @@ def test_auto_mode_fails_closed_for_image_without_vision_provider(monkeypatch):
 
 
 
-def test_single_mode_does_not_expose_upstream_exception(monkeypatch):
+def test_single_mode_does_not_expose_upstream_exception_or_log_untrusted_provider_data(monkeypatch, caplog):
     import httpx
 
     os.environ["NEXUS_AGENTS_JSON"] = json.dumps({
@@ -121,9 +121,12 @@ def test_single_mode_does_not_expose_upstream_exception(monkeypatch):
     assert response.json()["detail"] == "Upstream provider request failed"
     assert "private-inference.example" not in response.text
     assert "/srv/weights" not in response.text
+    assert "private-provider" not in caplog.text
+    assert "private-inference.example" not in caplog.text
+    assert "/srv/weights" not in caplog.text
 
 
-def test_hybrid_synthesis_error_does_not_expose_upstream_details(monkeypatch):
+def test_hybrid_synthesis_error_does_not_expose_upstream_details_or_log_untrusted_data(monkeypatch, caplog):
     import httpx
 
     os.environ["NEXUS_AGENTS_JSON"] = json.dumps({
@@ -161,3 +164,6 @@ def test_hybrid_synthesis_error_does_not_expose_upstream_details(monkeypatch):
     assert response.json()["detail"]["message"] == "Synthesis provider request failed"
     assert "private-synthesis.example" not in response.text
     assert "/srv/model-cache" not in response.text
+    assert "synth-model" not in caplog.text
+    assert "private-synthesis.example" not in caplog.text
+    assert "/srv/model-cache" not in caplog.text
