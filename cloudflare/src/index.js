@@ -1408,8 +1408,10 @@ export default {
       }, 200, headers);
     }
 
+    let authorizationContext = null;
     if (url.pathname.startsWith("/v1/")) {
       const authorization = await authorizeRequest(request, env, url.pathname);
+      authorizationContext = authorization;
       if (!authorization.ok) {
         const status = authorization.status || 401;
         return json({
@@ -1464,7 +1466,7 @@ export default {
         return await hybrid(request, env, headers);
       }
       if (request.method === "POST" && url.pathname === "/v1/tasks/batch") {
-        return await batchTasks(request, env, headers, authorization);
+        return await batchTasks(request, env, headers, authorizationContext);
       }
       if (env.ASSETS) return env.ASSETS.fetch(request);
       return json({ error: { message: "Not found" } }, 404, headers);
