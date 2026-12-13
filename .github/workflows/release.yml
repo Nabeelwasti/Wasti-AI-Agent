@@ -143,7 +143,6 @@ jobs:
         env:
           # GitHub-hosted Linux runners may lack KVM. The emulator explicitly requires this opt-in for TCG.
           ANDROID_I_WANT_MY_TCG: "yes"
-        env:
           NEXUS_OLD_APK: ${{ steps.previous_apk.outputs.path }}
           NEXUS_CURRENT_APK: android/app/build/outputs/apk/release/app-release.apk
           NEXUS_REPORT: android/app/build/outputs/apk/release/emulator-upgrade-test.txt
