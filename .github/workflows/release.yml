@@ -152,33 +152,12 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 -skin 480x800
           disable-animations: true
           script: |
-            set -euo pipefail
-            REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
-            trap 'status=$?; if [ "$status" -ne 0 ]; then printf "FAIL: emulator upgrade script exited with status %s.\\n" "$status" > "$REPORT"; fi' 0
-            APK=android/app/build/outputs/apk/release/app-release.apk
-            OLD_APK="${{ steps.previous_apk.outputs.path }}"
-            test -n "$OLD_APK"
-            test -s "$OLD_APK"
-            test -s "$APK"
-            adb install "$OLD_APK"
-            OLD_VERSION_CODE="$(aapt dump badging "$OLD_APK" | sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p")"
-            test -n "$OLD_VERSION_CODE"
-            CURRENT_VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' android/app/build.gradle.kts)"
-            test "$CURRENT_VERSION_CODE" -gt "$OLD_VERSION_CODE"
-            adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=$OLD_VERSION_CODE"
-            adb install -r "$APK"
-            CURRENT_VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' android/app/build.gradle.kts)"
-            adb shell dumpsys package ai.wasti.nexus | grep -F "versionCode=$CURRENT_VERSION_CODE"
-            adb shell pm path ai.wasti.nexus
-            adb logcat -c
-            START_OUTPUT="$(adb shell am start -W -n ai.wasti.nexus/.MainActivity)"
-            printf '%s\n' "$START_OUTPUT"
-            printf '%s\n' "$START_OUTPUT" | grep -F "Status: ok"
-            sleep 10
-            PID="$(adb shell pidof ai.wasti.nexus | tr -d '\r')"
-            test -n "$PID"
-            adb logcat -d -t 1000 -s AndroidRuntime:E | grep -F "FATAL EXCEPTION" && { echo "Android runtime reported a fatal exception during cold start."; exit 1; }
-            printf '%s\n' "PASS: previous signed build upgraded in place; app cold-started, stayed alive for 10 seconds and emitted no fatal AndroidRuntime exception." > android/app/build/outputs/apk/release/emulator-upgrade-test.txt
+            sh android/scripts/verify-emulator-upgrade.sh \
+              "${{ steps.previous_apk.outputs.path }}" \
+              android/app/build/outputs/apk/release/app-release.apk \
+              android/app/build/outputs/apk/release/emulator-upgrade-test.txt \
+              android/app/build.gradle.kts \
+              "$ANDROID_HOME/build-tools/36.0.0/aapt"
       - name: Record emulator test result without blocking signed artifact
         if: always()
         run: |
