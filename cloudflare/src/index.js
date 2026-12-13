@@ -866,6 +866,15 @@ async function batchTasks(request, env, headers) {
         if (!task.request || typeof task.request !== "object" || Array.isArray(task.request)) {
           throw new GatewayError("Task request must be a JSON object.", 400);
         }
+        if (task.request.stream === true) {
+          throw new GatewayError("Parallel batch tasks require stream=false.", 400);
+        }
+        const taskMessages = Array.isArray(task.request.messages) ? task.request.messages : [];
+        if ((Array.isArray(task.request.tools) && task.request.tools.length > 0) ||
+            taskMessages.some(message => message && (message.role === "tool" ||
+              (message.role === "assistant" && Array.isArray(message.tool_calls) && message.tool_calls.length > 0)))) {
+          throw new GatewayError("Device tool calls must run in interactive chat so each action can receive its own user approval.", 400);
+        }
         const taskRequest = new Request(request.url, {
           method: "POST",
           headers: request.headers,
