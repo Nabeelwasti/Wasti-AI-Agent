@@ -2003,7 +2003,7 @@ private fun NexusScreen(
                                         // local chat and clearly avoid claiming that phone tools ran.
                                         val decision = NexusRuntimePolicy.resolveAgentToolRoute(
                                             policyDecision,
-                                            toolsEnabled = agentToolsEnabled && mode != NexusMode.ONLINE,
+                                            toolsEnabled = agentToolsEnabled && !storageAnalysisRequest && mode != NexusMode.ONLINE,
                                             termuxAvailable = localServerAvailable
                                         )
                                         if (fileContextRequest && decision.route == NexusRoute.REMOTE && !allowFileContextOnline) {
@@ -2012,6 +2012,7 @@ private fun NexusScreen(
                                             )
                                         }
                                         val inferenceHistory = if (storageAnalysisRequest) emptyList() else remoteConversation
+                                        val toolsForInference = agentToolsEnabled && !storageAnalysisRequest
 
                                         suspend fun sendTermuxWithAutoFallback(requestPrompt: String): String {
                                             try {
@@ -2022,7 +2023,7 @@ private fun NexusScreen(
                                                 )
                                                 val response = onSendRemote(
                                                     termuxUrl, termuxKey, inferenceHistory, requestPrompt, false,
-                                                    termuxModel, emptyList(), agentToolsEnabled, allowFileContextOnline,
+                                                    termuxModel, emptyList(), toolsForInference, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
                                                     { token -> queueStreamToken(token) }
@@ -2122,7 +2123,7 @@ private fun NexusScreen(
                                                 loadedModelPath = ""
                                                 onSave(url, key)
                                                 usedRemote = true
-                                                val toolsForThisRequest = agentToolsEnabled
+                                                val toolsForThisRequest = toolsForInference
                                                 val remoteAgent = NexusRuntimePolicy.selectRemoteModelId(
                                                     task, remoteModels, agentId,
                                                     preferGatewayAuto = mode == NexusMode.AUTO && !toolsForThisRequest
