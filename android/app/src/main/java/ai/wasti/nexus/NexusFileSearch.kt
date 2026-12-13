@@ -58,7 +58,7 @@ internal object NexusFileSearch {
             "spreadsheet", "presentation", "screenshot", "download", "resume", "curriculum vitae",
             " cv", "payslip", "pay slip", "salary slip", "invoice", "receipt", "passport",
             "certificate", "cnic", "id card", "bank statement", "contract", "assignment",
-            "lecture notes", "notes", "textbook", "assignment", "project", "report", "voice note", "audio", "video"
+            "lecture notes", "notes", "textbook", "project", "report", "voice note", "audio", "video"
         ).any(value::contains)
         return searchVerb && fileTarget
     }
@@ -266,7 +266,7 @@ internal object NexusFileSearch {
             "their", "this", "that", "these", "those", "local", "internal", "shared", "drive",
             "download", "downloads", "folder", "folders", "three", "all", "myself",
             "week", "weeks", "month", "months", "year", "years", "today", "yesterday",
-            "tomorrow", "previous", "recently", "downloaded"
+            "tomorrow", "previous", "recently", "downloaded", "from", "into", "over", "under", "with", "without", "near"
         )
         val terms = Regex("[\\p{L}\\p{N}._-]{2,}").findAll(prompt.lowercase(Locale.ROOT))
             .map { it.value.trim('.', '_', '-') }
