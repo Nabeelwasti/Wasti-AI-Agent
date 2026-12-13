@@ -281,6 +281,8 @@ class MainActivity : ComponentActivity() {
                     onRestoreRemoteMemory = { url, key, passphrase -> restoreLatestRemoteMemorySnapshot(url, key, passphrase) },
                     onFetchModels = { url, key -> fetchRemoteModels(url, key) },
                     onSyncMemory = { url, key, turns, passphrase -> syncMemorySnapshot(url, key, turns, passphrase) },
+                    onDeleteLocalMemory = { deleteLatestLocalMemorySnapshot() },
+                    onDeleteRemoteMemory = { url, key -> deleteLatestRemoteMemorySnapshot(url, key) },
                     onSendRemote = { url, key, history, prompt, hybrid, agentId, attachments, allowAgentTools, allowFileContextOnline, approveTool, onCollaboration, onToken ->
                         sendRemote(url, key, history, prompt, hybrid, agentId, attachments, allowAgentTools, allowFileContextOnline, approveTool, onCollaboration, onToken)
                     }
@@ -1191,6 +1193,8 @@ private fun NexusScreen(
     onRestoreRemoteMemory: suspend (String, String, String) -> List<Pair<String, String>>,
     onFetchModels: suspend (String, String) -> List<String>,
     onSyncMemory: suspend (String, String, List<Pair<String, String>>, String) -> String,
+    onDeleteLocalMemory: suspend () -> String,
+    onDeleteRemoteMemory: suspend (String, String) -> String,
     onSendRemote: suspend (String, String, List<Pair<String, String>>, String, Boolean, String, List<NexusAttachment>, Boolean, Boolean, suspend (NexusAgentToolDraft) -> Boolean, (String) -> Unit, (String) -> Unit) -> String
 ) {
     var url by remember { mutableStateOf(initialUrl) }
@@ -1232,6 +1236,8 @@ private fun NexusScreen(
     var streamingResponse by remember { mutableStateOf("") }
     var remoteConversation by remember { mutableStateOf(initialChatSessions.firstOrNull()?.remoteTurns ?: emptyList()) }
     var memoryPassphrase by remember { mutableStateOf("") }
+    var showDeleteLocalMemoryConfirmation by remember { mutableStateOf(false) }
+    var showDeleteRemoteMemoryConfirmation by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var settingsExpanded by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
