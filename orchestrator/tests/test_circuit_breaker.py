@@ -18,3 +18,13 @@ def test_success_resets_provider_failures():
     breaker.record_success("provider-a")
     assert breaker.available("provider-a", now=101)
     assert breaker.snapshot(now=101)["provider-a"]["consecutive_failures"] == 0
+
+
+def test_circuit_snapshot_never_exposes_exception_message():
+    breaker = ProviderCircuitBreaker(failure_threshold=1, cooldown_seconds=10)
+    breaker.record_failure("provider-a", RuntimeError("secret host and internal filesystem path"))
+
+    snapshot = breaker.snapshot(now=100)
+    assert snapshot["provider-a"]["last_error"] == "RuntimeError"
+    assert "secret host" not in str(snapshot)
+    assert "filesystem path" not in str(snapshot)
