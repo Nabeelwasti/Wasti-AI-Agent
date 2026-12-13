@@ -124,4 +124,15 @@ if NEXUS_ADB_INSTALL_TIMEOUT_SECONDS=30 sh "$VERIFY" "$TMP/old.apk" "$TMP/curren
   exit 1
 fi
 
+# A release with the same versionCode as the installed APK cannot be upgraded in place.
+cat > "$TMP/non-increasing.gradle.kts" <<'EOF'
+versionCode = 40
+EOF
+if sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/non-increasing-report.txt" "$TMP/non-increasing.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" >"$TMP/non-increasing.stdout" 2>"$TMP/non-increasing.stderr"; then
+  echo "Expected a non-increasing versionCode to fail upgrade verification." >&2
+  exit 1
+fi
+grep -q '^FAIL: validating current version is newer than previous release (exit status 1).' "$TMP/non-increasing-report.txt"
+grep -q 'must be greater than previous release versionCode 40' "$TMP/non-increasing.stderr"
+
 printf '%s\n' "PASS: emulator upgrade verifier covers both invocation modes, bounded install timeouts, non-fatal logcat reset failures, asynchronous cold-start monitoring and app-process crash detection."
