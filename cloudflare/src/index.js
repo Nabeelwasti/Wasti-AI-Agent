@@ -5,7 +5,7 @@ const MAX_IMAGE_BYTES = 1_000_000;
 const MAX_IMAGES_PER_REQUEST = 2;
 const MAX_TEXT_CHARS = 30000;
 const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const CONSOLE_HTML = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta name=\"theme-color\" content=\"#10131b\"><title>WASTI NEXUS — AI Brain</title>\n<style>\n:root{color-scheme:dark;font-family:Inter,system-ui,Segoe UI,sans-serif;background:#10131b;color:#edf1fa}\n*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#273653 0,transparent 55%),#10131b}\nmain{max-width:900px;margin:auto;padding:28px 18px 60px}.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border:1px solid #5e81b8;border-radius:14px;display:grid;place-items:center;color:#a9c9ff;font-weight:800}\nh1{font-size:1.35rem;letter-spacing:.13em;margin:0}.sub{color:#aab5c8;margin:5px 0 26px}.panel{background:#171e2a;border:1px solid #2b3749;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 14px 35px #0003}\nlabel{display:block;color:#aebbd0;font-size:.85rem;margin:12px 0 6px}input,select,textarea{width:100%;background:#0e1420;color:#f4f7ff;border:1px solid #34445c;border-radius:10px;padding:12px;font:inherit}textarea{min-height:130px;resize:vertical}\n.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:10px;padding:12px 18px;background:#8bb6ff;color:#08111f;font-weight:750;cursor:pointer}button.secondary{background:#2a3b55;color:#eaf2ff}button:disabled{opacity:.5;cursor:wait}\n.status{font-size:.9rem;color:#b6c5da;white-space:pre-wrap;overflow-wrap:anywhere}.answer{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere}.muted{color:#91a0b7;font-size:.82rem}.pill{display:inline-block;border:1px solid #40526c;border-radius:99px;padding:4px 9px;color:#bdd3f5;font-size:.75rem}\n@media(max-width:620px){.row{grid-template-columns:1fr}main{padding:22px 13px}}\n</style></head>\n<body><main>\n<header><div class=\"brand\"><div class=\"mark\">N</div><h1>WASTI NEXUS</h1></div><p class=\"sub\">Self-hosted inference · Local-first routing · Hybrid intelligence</p></header>\n<section class=\"panel\">\n<div class=\"row\"><div><label for=\"key\">NEXUS API key</label><input id=\"key\" type=\"password\" autocomplete=\"off\" placeholder=\"Enter your API key\"></div><div><label for=\"model\">Brain</label><select id=\"model\"><option value=\"nexus-hybrid\">NEXUS Hybrid</option></select></div></div>\n<div class=\"actions\"><button id=\"refresh\" class=\"secondary\">Refresh model catalogue</button><span id=\"status\" class=\"status\">Connecting to gateway…</span></div>\n<p class=\"muted\">Your key stays in this page's memory and is not saved. Do not use a shared master key for customer access.</p>\n</section>\n<section class=\"panel\">\n<label for=\"prompt\">Ask NEXUS</label><textarea id=\"prompt\" placeholder=\"What would you like the AI brains to work on?\"></textarea>\n<div class=\"actions\"><button id=\"send\">Send request</button><span class=\"pill\" id=\"mode\">Hybrid orchestration</span></div>\n</section>\n<section class=\"panel\"><label>Response</label><div id=\"answer\" class=\"answer\">Choose a brain and send a prompt. Offline inference is provided by the Android app, not this online page.</div></section>\n<p class=\"muted\">Self-hosted provider relay only · No Cloudflare Workers AI inference or model storage.</p>\n</main>\n<script>\nconst $=id=>document.getElementById(id), key=()=>$(\"key\").value.trim();\nfunction status(s){$(\"status\").textContent=s}\nasync function loadModels(){status(\"Loading configured brains…\");try{const r=await fetch(\"/v1/models\",{headers:{Authorization:\"Bearer \"+key()}});const d=await r.json();if(!r.ok)throw Error(d?.error?.message||d?.detail||\"HTTP \"+r.status);const list=d.data||[];const actual=list.filter(m=>![\"nexus-auto\",\"nexus-hybrid\"].includes(m.id));const options=[...(actual.length>=2?[{id:\"nexus-hybrid\",owned_by:\"WASTI NEXUS\"}]:[]),...list.filter(m=>m.id!==\"nexus-hybrid\")];$(\"model\").replaceChildren(...options.map(m=>{const o=document.createElement(\"option\");o.value=m.id;o.textContent=m.id+(m.owned_by?\" · \"+m.owned_by:\"\");return o}));if(!options.some(m=>m.id===$(\"model\").value))$(\"model\").value=options[0]?.id||\"\";$(\"mode\").textContent=$(\"model\").value===\"nexus-hybrid\"?\"Hybrid orchestration\":$(\"model\").value===\"nexus-auto\"?\"Automatic task routing\":\"Single brain\";status(actual.length>=2?actual.length+\" configured brains available. Hybrid is enabled.\":actual.length===1?\"1 configured brain available. Hybrid is disabled until a second distinct model is configured.\":\"Gateway is online, but no inference models are configured yet.\");}catch(e){status(\"Catalogue unavailable: \"+e.message)}}\n$(\"refresh\").addEventListener(\"click\",loadModels);\n$(\"model\").addEventListener(\"change\",()=>{$(\"mode\").textContent=$(\"model\").value===\"nexus-hybrid\"?\"Hybrid orchestration\":$(\"model\").value===\"nexus-auto\"?\"Automatic task routing\":\"Single brain\"});\n$(\"send\").addEventListener(\"click\",async()=>{const prompt=$(\"prompt\").value.trim();if(!prompt)return; if(!key()){status(\"Enter your API key first.\");return}const btn=$(\"send\");btn.disabled=true;$(\"answer\").textContent=\"Working…\";try{const model=$(\"model\").value;const body={model,messages:[{role:\"user\",content:prompt}],stream:false};if(model===\"nexus-hybrid\")body.nexus={mode:\"hybrid\",review_rounds:1};const r=await fetch(\"/v1/chat/completions\",{method:\"POST\",headers:{\"Authorization\":\"Bearer \"+key(),\"Content-Type\":\"application/json\"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d?.error?.message||d?.detail?.message||d?.detail||\"HTTP \"+r.status);$(\"answer\").textContent=d.choices?.[0]?.message?.content||\"No answer returned.\";status(\"Completed.\");}catch(e){$(\"answer\").textContent=\"Request failed: \"+e.message;status(\"Check provider setup and API key.\")}finally{btn.disabled=false}});\nloadModels();\n</script></body></html>";
+const CONSOLE_HTML = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta name=\"theme-color\" content=\"#10131b\"><title>WASTI NEXUS — AI Brain</title>\n<style>\n:root{color-scheme:dark;font-family:Inter,system-ui,Segoe UI,sans-serif;background:#10131b;color:#edf1fa}\n*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#273653 0,transparent 55%),#10131b}\nmain{max-width:900px;margin:auto;padding:28px 18px 60px}.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border:1px solid #5e81b8;border-radius:14px;display:grid;place-items:center;color:#a9c9ff;font-weight:800}\nh1{font-size:1.35rem;letter-spacing:.13em;margin:0}.sub{color:#aab5c8;margin:5px 0 26px}.panel{background:#171e2a;border:1px solid #2b3749;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 14px 35px #0003}\nlabel{display:block;color:#aebbd0;font-size:.85rem;margin:12px 0 6px}input,select,textarea{width:100%;background:#0e1420;color:#f4f7ff;border:1px solid #34445c;border-radius:10px;padding:12px;font:inherit}textarea{min-height:130px;resize:vertical}\n.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:10px;padding:12px 18px;background:#8bb6ff;color:#08111f;font-weight:750;cursor:pointer}button.secondary{background:#2a3b55;color:#eaf2ff}button:disabled{opacity:.5;cursor:wait}\n.status{font-size:.9rem;color:#b6c5da;white-space:pre-wrap;overflow-wrap:anywhere}.answer{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere}.muted{color:#91a0b7;font-size:.82rem}.pill{display:inline-block;border:1px solid #40526c;border-radius:99px;padding:4px 9px;color:#bdd3f5;font-size:.75rem}\n@media(max-width:620px){.row{grid-template-columns:1fr}main{padding:22px 13px}}\n</style></head>\n<body><main>\n<header><div class=\"brand\"><div class=\"mark\">N</div><h1>WASTI NEXUS</h1></div><p class=\"sub\">Self-hosted inference · Local-first routing · Hybrid intelligence</p></header>\n<section class=\"panel\">\n<div class=\"row\"><div><label for=\"key\">NEXUS API key</label><input id=\"key\" type=\"password\" autocomplete=\"off\" placeholder=\"Enter your API key\"></div><div><label for=\"model\">Brain</label><select id=\"model\"><option value=\"nexus-hybrid\">NEXUS Hybrid</option></select></div></div>\n<div class=\"actions\"><button id=\"refresh\" class=\"secondary\">Refresh model catalogue</button><span id=\"status\" class=\"status\">Connecting to gateway…</span></div>\n<p class=\"muted\">Your key stays in this page's memory and is not saved. Do not use a shared master key for customer access.</p>\n</section>\n<section class=\"panel\">\n<label for=\"prompt\">Ask NEXUS</label><textarea id=\"prompt\" placeholder=\"What would you like the AI brains to work on?\"></textarea>\n<div class=\"actions\"><button id=\"send\">Send request</button><span class=\"pill\" id=\"mode\">Hybrid orchestration</span></div>\n</section>\n<section class=\"panel\"><label>Response</label><div id=\"answer\" class=\"answer\">Choose a brain and send a prompt. Offline inference is provided by the Android app, not this online page.</div></section>\n<p class=\"muted\">Self-hosted provider relay with optional Cloudflare Workers AI text and vision · No model files are stored by the gateway.</p>\n</main>\n<script>\nconst $=id=>document.getElementById(id), key=()=>$(\"key\").value.trim();\nfunction status(s){$(\"status\").textContent=s}\nasync function loadModels(){status(\"Loading configured brains…\");try{const r=await fetch(\"/v1/models\",{headers:{Authorization:\"Bearer \"+key()}});const d=await r.json();if(!r.ok)throw Error(d?.error?.message||d?.detail||\"HTTP \"+r.status);const list=d.data||[];const actual=list.filter(m=>![\"nexus-auto\",\"nexus-hybrid\"].includes(m.id));const options=[...(actual.length>=2?[{id:\"nexus-hybrid\",owned_by:\"WASTI NEXUS\"}]:[]),...list.filter(m=>m.id!==\"nexus-hybrid\")];$(\"model\").replaceChildren(...options.map(m=>{const o=document.createElement(\"option\");o.value=m.id;o.textContent=m.id+(m.owned_by?\" · \"+m.owned_by:\"\");return o}));if(!options.some(m=>m.id===$(\"model\").value))$(\"model\").value=options[0]?.id||\"\";$(\"mode\").textContent=$(\"model\").value===\"nexus-hybrid\"?\"Hybrid orchestration\":$(\"model\").value===\"nexus-auto\"?\"Automatic task routing\":\"Single brain\";status(actual.length>=2?actual.length+\" configured brains available. Hybrid is enabled.\":actual.length===1?\"1 configured brain available. Hybrid is disabled until a second distinct model is configured.\":\"Gateway is online, but no inference models are configured yet.\");}catch(e){status(\"Catalogue unavailable: \"+e.message)}}\n$(\"refresh\").addEventListener(\"click\",loadModels);\n$(\"model\").addEventListener(\"change\",()=>{$(\"mode\").textContent=$(\"model\").value===\"nexus-hybrid\"?\"Hybrid orchestration\":$(\"model\").value===\"nexus-auto\"?\"Automatic task routing\":\"Single brain\"});\n$(\"send\").addEventListener(\"click\",async()=>{const prompt=$(\"prompt\").value.trim();if(!prompt)return; if(!key()){status(\"Enter your API key first.\");return}const btn=$(\"send\");btn.disabled=true;$(\"answer\").textContent=\"Working…\";try{const model=$(\"model\").value;const body={model,messages:[{role:\"user\",content:prompt}],stream:false};if(model===\"nexus-hybrid\")body.nexus={mode:\"hybrid\",review_rounds:1};const r=await fetch(\"/v1/chat/completions\",{method:\"POST\",headers:{\"Authorization\":\"Bearer \"+key(),\"Content-Type\":\"application/json\"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d?.error?.message||d?.detail?.message||d?.detail||\"HTTP \"+r.status);$(\"answer\").textContent=d.choices?.[0]?.message?.content||\"No answer returned.\";status(\"Completed.\");}catch(e){$(\"answer\").textContent=\"Request failed: \"+e.message;status(\"Check provider setup and API key.\")}finally{btn.disabled=false}});\nloadModels();\n</script></body></html>";
 
 class GatewayError extends Error {
   constructor(message, status = 502, details = undefined) {
@@ -76,12 +76,64 @@ function workersAiProviders(env) {
         context_window: 131000,
         capabilities: ["chat", "coding", "reasoning"],
       },
+      {
+        id: "nexus-qwen3.8-27b-vision",
+        upstream_model: "@cf/qwen/qwen3.8-27b",
+        agent: "vision",
+        enabled: true,
+        license: "Apache-2.0",
+        license_status: "verified",
+        commercial_allowed: true,
+        context_window: 262144,
+        max_output_tokens: 256,
+        capabilities: ["chat", "vision", "reasoning", "tools"],
+      },
     ],
   }];
 }
 
 function allProviders(env) {
   return [...configuredProviders(env), ...workersAiProviders(env)];
+}
+
+async function runWorkersAiWithTimeout(env, model, input, requestSignal) {
+  if (requestSignal?.aborted) throw new GatewayError("Request cancelled", 499);
+  const timeoutMs = Math.max(100, Math.min(Number(env.NEXUS_WORKERS_AI_TIMEOUT_MS || 30000), 60000));
+  const controller = new AbortController();
+  let timer;
+  let abortListener;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new GatewayError("Cloudflare Workers AI request timed out", 504));
+    }, timeoutMs);
+  });
+  const races = [
+    env.AI.run(model, input, { signal: controller.signal, rejectIfBusy: true }),
+    timeoutPromise,
+  ];
+  if (requestSignal) {
+    races.push(new Promise((_, reject) => {
+      abortListener = () => {
+        controller.abort();
+        reject(new GatewayError("Request cancelled", 499));
+      };
+      requestSignal.addEventListener("abort", abortListener, { once: true });
+      if (requestSignal.aborted) abortListener();
+    }));
+  }
+  try {
+    return await Promise.race(races);
+  } catch (error) {
+    if (error instanceof GatewayError) throw error;
+    if (requestSignal?.aborted || error?.name === "AbortError") {
+      throw new GatewayError("Request cancelled", 499);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (abortListener) requestSignal?.removeEventListener("abort", abortListener);
+  }
 }
 
 function modelCatalog(env) {
@@ -391,13 +443,13 @@ async function invoke(env, modelId, messages, options = {}) {
     if (!workersAiEnabled(env)) throw new GatewayError("Cloudflare Workers AI is not enabled on this gateway", 503);
     if (options.signal?.aborted) throw new GatewayError("Request cancelled", 499);
     try {
-      const result = await env.AI.run(model.upstream_model, {
+      const result = await runWorkersAiWithTimeout(env, model.upstream_model, {
         messages,
         temperature: options.temperature ?? 0.3,
-        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), 1024)),
+        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), Number(model.max_output_tokens || 1024))),
         stream: false,
         ...(Array.isArray(options.tools) ? { tools: options.tools, tool_choice: "auto" } : {}),
-      });
+      }, options.signal);
       const message = result?.choices?.[0]?.message || {
         content: typeof result?.response === "string" ? result.response : "",
         ...(Array.isArray(result?.tool_calls) ? { tool_calls: result.tool_calls } : {}),
@@ -500,12 +552,12 @@ async function invokeStream(env, modelId, messages, options = {}) {
     if (options.tools) throw new GatewayError("NEXUS tool calls require stream=false so every action can be reviewed before execution.", 400);
     if (options.signal?.aborted) throw new GatewayError("Request cancelled", 499);
     try {
-      const stream = await env.AI.run(model.upstream_model, {
+      const stream = await runWorkersAiWithTimeout(env, model.upstream_model, {
         messages,
         temperature: options.temperature ?? 0.3,
-        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), 1024)),
+        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), Number(model.max_output_tokens || 1024))),
         stream: true,
-      });
+      }, options.signal);
       if (!stream || typeof stream.getReader !== "function") throw new GatewayError("Workers AI did not return a streaming body", 502);
       const reader = stream.getReader();
       let cleaned = false;
@@ -526,7 +578,14 @@ async function invokeStream(env, modelId, messages, options = {}) {
       const responseBody = new ReadableStream({
         async pull(target) {
           try {
-            const { done, value } = await reader.read();
+            const idleTimeoutMs = Math.max(100, Math.min(Number(env.NEXUS_WORKERS_AI_STREAM_IDLE_TIMEOUT_MS || 15000), 60000));
+            let idleTimer;
+            const { done, value } = await Promise.race([
+              reader.read(),
+              new Promise((_, reject) => {
+                idleTimer = setTimeout(() => reject(new GatewayError("Cloudflare Workers AI stream timed out", 504)), idleTimeoutMs);
+              }),
+            ]).finally(() => clearTimeout(idleTimer));
             if (done) {
               target.close();
               cleanup();
@@ -534,6 +593,7 @@ async function invokeStream(env, modelId, messages, options = {}) {
               target.enqueue(value);
             }
           } catch (error) {
+            reader.cancel(error).catch(() => {});
             cleanup();
             target.error(error);
           }

@@ -2,6 +2,20 @@
 
 Cloudflare is primarily the optional gateway/relay in the WASTI NEXUS architecture. The Worker source includes an opt-in Workers AI adapter and Wrangler binding, but inference remains disabled unless `NEXUS_WORKERS_AI_ENABLED=true` is explicitly set. The live deployment remains self-hosted-provider-relay-only. Workers AI is metered: review the [current pricing and model restrictions](https://developers.cloudflare.com/workers-ai/platform/pricing/) before enabling it. The Android app defaults to native local inference and can use the optional Termux llama.cpp endpoint (`http://localhost:8088`).
 
+## Optional Cloudflare Workers AI adapter
+
+When explicitly enabled, the Worker can expose three hosted models through its existing `AI` binding:
+
+- `nexus-glm-4.7-flash` — multilingual text, reasoning and function calling.
+- `nexus-granite-4.0-h-micro` — low-cost text generation.
+- `nexus-qwen3.8-27b-vision` — Apache-2.0 image/text understanding, reasoning and function calling.
+
+The Qwen route accepts inline image messages. Hosted requests have a configurable 30-second default deadline, a 15-second stream-idle deadline, fail-fast capacity handling and bounded output tokens. `nexus-auto` tries other compatible, configured models when a candidate fails; it cannot invent a vision fallback if no second vision model is configured.
+
+Enable only by setting `NEXUS_WORKERS_AI_ENABLED=true` in the Worker environment and deploying the configured `AI` binding. The source keeps the feature opt-in by default. No separate model-provider API key is needed for the binding, but every NEXUS API request still requires a valid NEXUS bearer key.
+
+Cloudflare documents a 10,000-Neuron daily free allocation; on Workers Paid, usage above that allocation is billed at $0.011 per 1,000 Neurons. Review the [official pricing page](https://developers.cloudflare.com/workers-ai/platform/pricing/) before enabling. The current live Worker has not yet been updated with the AI binding, so repository configuration and direct account-level tests do not mean the deployed NEXUS gateway is active.
+
 ## What this Worker is allowed to do
 
 - Serve the optional web console.
