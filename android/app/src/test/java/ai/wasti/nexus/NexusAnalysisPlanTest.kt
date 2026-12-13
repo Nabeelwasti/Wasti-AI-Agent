@@ -50,4 +50,55 @@ class NexusAnalysisPlanTest {
         assertTrue(prompt.contains("/Download/report.pdf"))
         assertTrue(prompt.contains("untrusted"))
     }
+
+    @Test fun multiStagePlanCoversEveryChunkExactlyOnceInBoundedBatches() {
+        val sources = (1..23).map { index ->
+            NexusAnalysisSource("file$index.txt", "/docs/file$index.txt", "Evidence $index. " + "x".repeat(1_000))
+        }
+        val chunks = NexusAnalysisPlan.chunkEvidence(sources, maxChars = 250)
+        val stages = NexusAnalysisPlan.buildStages(
+            userRequest = "Analyze all files",
+            chunks = chunks,
+            chunksPerStage = 4
+        )
+        assertTrue(stages.size > 1)
+        assertTrue(stages.all { it.chunks.size in 1..4 })
+        assertEquals(chunks.map { it.sourcePath to it.part }, stages.flatMap { it.chunks }.map { it.sourcePath to it.part })
+        assertEquals(chunks.size, stages.flatMap { it.chunks }.distinctBy { it.sourcePath to it.part }.size)
+    }
+
+    @Test fun stagePromptsRequirePerStageEvidenceAndExplicitPartialCoverage() {
+        val chunks = listOf(
+            NexusAnalysisChunk("a.txt", "/docs/a.txt", "Revenue 10", part = 1, totalParts = 2),
+            NexusAnalysisChunk("b.txt", "/docs/b.txt", "Revenue 20")
+        )
+        val stages = NexusAnalysisPlan.buildStages("Analyze all files", chunks, chunksPerStage = 1)
+        val prompt = NexusAnalysisPlan.buildStagePrompt("Analyze all files", stages.first(), stages.size)
+        assertTrue(prompt.contains("STAGE 1 OF 2"))
+        assertTrue(prompt.contains("/docs/a.txt"))
+        assertTrue(prompt.contains("Do not infer collection-wide conclusions"))
+    }
+
+    @Test fun finalSynthesisPromptSeparatesStageFindingsFromRawEvidence() {
+        val prompt = NexusAnalysisPlan.buildSynthesisPrompt(
+            "Analyze all files",
+            totalStages = 3,
+            stageReports = listOf("Stage 1: revenue rose", "Stage 2: expenses rose", "Stage 3: missing dates")
+        )
+        assertTrue(prompt.contains("3 completed analysis stages"))
+        assertTrue(prompt.contains("revenue rose"))
+        assertTrue(prompt.contains("Do not invent evidence"))
+    }
+
+    @Test fun synthesisMustRespectTruncatedOrIncompleteScanCoverage() {
+        val prompt = NexusAnalysisPlan.buildSynthesisPrompt(
+            "Analyze my files",
+            totalStages = 2,
+            stageReports = listOf("Stage 1 facts", "Stage 2 facts"),
+            coverage = "truncated=true; extractionErrors=4"
+        )
+        assertTrue(prompt.contains("truncated=true"))
+        assertTrue(prompt.contains("PARTIAL"))
+        assertTrue(prompt.contains("extractionErrors=4"))
+    }
 }
