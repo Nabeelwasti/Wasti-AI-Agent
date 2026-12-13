@@ -56,7 +56,10 @@ internal object NexusFileSearch {
             "find", "search", "locate", "look for", "show me", "where is", "open my",
             "read my", "analyze my", "analyse my", "review my", "inspect my", "compare my",
             "summarize my", "summarise my", "explain my", "understand my", "extract",
-            "compare", "what does my", "what is in my", "tell me about my"
+            "analyze this", "analyse this", "read the", "review the", "inspect the",
+            "compare the", "summarize this", "summarise this", "what does this",
+            "what is in this", "tell me about this", "compare", "what does my",
+            "what is in my", "tell me about my"
         ).any(value::contains)
         val fileTarget = listOf(
             "file", "document", "pdf", "docx", "photo", "picture", "image", "gallery",
@@ -73,7 +76,10 @@ internal object NexusFileSearch {
         return listOf(
             "analyze", "analyse", "read my", "review my", "inspect my", "compare",
             "summarize", "summarise", "explain my", "understand my", "extract",
-            "what does my", "what is in my", "tell me about my"
+            "analyze this", "analyse this", "read the", "review the", "inspect the",
+            "compare the", "summarize this", "summarise this", "what does this",
+            "what is in this", "tell me about this", "what does my", "what is in my",
+            "tell me about my"
         ).any(value::contains)
     }
 
