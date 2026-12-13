@@ -43,13 +43,13 @@ internal object NexusAgentToolRuntime {
         "nexus_get_location", "nexus_health_summary"
     )
 
-    fun definitions(): JSONArray {
+    fun definitions(localOnly: Boolean = false): JSONArray {
         val specs = listOf(
-            Triple("nexus_read_screen", "Read visible screen labels. The user must approve sending the captured text to the configured online model.", emptySchema()),
-            Triple("nexus_read_notifications", "Read up to 25 active notifications. The user must approve sending notification content to the configured online model.", emptySchema()),
+            Triple("nexus_read_screen", if (localOnly) "Read visible screen labels for the local model only. The user must approve each read; nothing is sent online." else "Read visible screen labels. The user must approve sending the captured text to the configured online model.", emptySchema()),
+            Triple("nexus_read_notifications", if (localOnly) "Read up to 25 active notifications for the local model only. The user must approve each read; nothing is sent online." else "Read up to 25 active notifications. The user must approve sending notification content to the configured online model.", emptySchema()),
             Triple("nexus_dismiss_notifications", "Dismiss up to 25 active non-ongoing notifications after user approval.", emptySchema()),
             Triple("nexus_search_contacts", "Search contact names only. Phone numbers are never returned to the model.", schema("query" to "string")),
-            Triple("nexus_search_shared_files", "Search user-visible shared storage and return bounded excerpts. Requires the separate online file-sharing setting and per-call approval.", schema("query" to "string")),
+            Triple("nexus_search_shared_files", if (localOnly) "Search user-visible shared storage and return bounded excerpts to the local model only; per-call approval is required." else "Search user-visible shared storage and return bounded excerpts. Requires the separate online file-sharing setting and per-call approval.", schema("query" to "string")),
             Triple("nexus_create_reminder", "Create a one-shot local reminder. Use ISO-8601 with an explicit UTC offset for the trigger time.", schema("title" to "string", "trigger_at" to "string")),
             Triple("nexus_click_visible_control", "Click one unique, exact visible control label. This may change the foreground app; each click requires approval.", schema("label" to "string")),
             Triple("nexus_scroll", "Scroll the current screen forward or backward.", schema("direction" to "string")),
@@ -58,8 +58,8 @@ internal object NexusAgentToolRuntime {
             Triple("nexus_compose_sms", "Find one unambiguous contact and open the Android SMS composer with a draft. The user must review and press Send manually.", schema("contact_name" to "string", "message" to "string")),
             Triple("nexus_open_sms_inbox", "Open the system messaging app so the user can read their SMS inbox. NEXUS does not read SMS history.", emptySchema()),
             Triple("nexus_open_call_history", "Open the system dialer so the user can review Recents. NEXUS does not read call-log history.", emptySchema()),
-            Triple("nexus_get_location", "Request one approximate foreground location fix. Coordinates are shared with the online model only after the user's approval.", emptySchema()),
-            Triple("nexus_health_summary", "Read seven-day aggregate steps and average heart rate from Health Connect. Only a summary is shared with the online model after approval.", emptySchema())
+            Triple("nexus_get_location", if (localOnly) "Request one approximate foreground location fix and return coordinates only to the local model after approval." else "Request one approximate foreground location fix. Coordinates are shared with the online model only after the user's approval.", emptySchema()),
+            Triple("nexus_health_summary", if (localOnly) "Read seven-day aggregate steps and average heart rate from Health Connect and return the summary only to the local model after approval." else "Read seven-day aggregate steps and average heart rate from Health Connect. Only a summary is shared with the online model after approval.", emptySchema())
         )
         return JSONArray().apply {
             specs.forEach { (name, description, parameters) ->
