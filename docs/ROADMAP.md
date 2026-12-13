@@ -5,7 +5,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 ## Repository security
 
 - [x] Scheduled and push-triggered CodeQL security-extended analysis for Java/Kotlin, Python and JavaScript/TypeScript; successful three-language run recorded in [STATUS.md](STATUS.md).
-- [x] Review and triage current GitHub CodeQL inventory on commit bee35441810c78a6499245d2086e9348b8f85a07: zero open alerts (0 critical, 0 high, 0 medium). Re-run after every security-sensitive merge.
+- [x] Review and triage current GitHub CodeQL inventory on main commit 3d652fa76642d687333bc5e466dcfeaee4630f27: zero open alerts (0 critical, 0 high, 0 medium). Re-run after every security-sensitive merge.
 
 ## Android client
 
