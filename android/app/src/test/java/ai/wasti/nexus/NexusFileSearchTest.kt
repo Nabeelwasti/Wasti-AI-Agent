@@ -44,6 +44,68 @@ class NexusFileSearchTest {
         assertTrue(output.contains("not a full analysis"))
     }
 
+    @Test fun detectsPersonalFileRequestsWithoutGenericFileNouns() {
+        assertTrue(NexusFileSearch.isSearchRequest("Find my CV"))
+        assertTrue(NexusFileSearch.isSearchRequest("Locate my passport"))
+        assertTrue(NexusFileSearch.isSearchRequest("Show my latest payslip"))
+        assertTrue(NexusFileSearch.isSearchRequest("Where is my bank statement"))
+        assertFalse(NexusFileSearch.isSearchRequest("Find a better way to study"))
+        assertFalse(NexusFileSearch.isSearchRequest("Find a better way to study photosynthesis"))
+    }
+
+    @Test fun identifiesDeepAnalysisIntentsSeparatelyFromSimpleFileLookup() {
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("Analyze my CV"))
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("Analyze this PDF"))
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("Compare my last two payslips"))
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("What does my bank statement say?"))
+        assertFalse(NexusFileSearch.wantsDeepAnalysis("Find my CV"))
+    }
+
+    @Test fun selectsARelevantBoundedExcerptAroundTheSearchTerms() {
+        val text = "opening text ".repeat(200) + "PAYROLL TOTAL 54000 " + "closing text ".repeat(200)
+        val excerpt = NexusFileSearch.selectRelevantExcerpt(text, listOf("payroll"), 200)
+        assertTrue(excerpt.contains("PAYROLL TOTAL 54000"))
+        assertTrue(excerpt.length <= 200)
+        assertFalse(excerpt.startsWith("opening text opening text"))
+    }
+
+    @Test fun detectsTargetedReadAnalyzeAndCompareRequestsForPersonalFiles() {
+        assertTrue(NexusFileSearch.isSearchRequest("Analyze my CV"))
+        assertTrue(NexusFileSearch.isSearchRequest("Analyze this PDF"))
+        assertTrue(NexusFileSearch.isSearchRequest("Read my employment contract"))
+        assertTrue(NexusFileSearch.isSearchRequest("Compare my last two payslips"))
+        assertTrue(NexusFileSearch.isSearchRequest("What does my bank statement say?"))
+        assertTrue(NexusFileSearch.isSearchRequest("Summarize my latest invoice"))
+        assertFalse(NexusFileSearch.isSearchRequest("Explain how photosynthesis works"))
+    }
+
+    @Test fun understandsWordNumberResultLimitsAndIgnoresIntentVerbsAsSearchTerms() {
+        assertEquals(2, NexusFileSearch.requestedResultLimit("Compare my last two payslips"))
+        val terms = NexusFileSearch.queryTerms("Compare my last two payslips")
+        assertFalse(terms.contains("compare"))
+        assertFalse(terms.contains("two"))
+        assertTrue(terms.contains("salary"))
+    }
+
+    @Test fun expandsCommonPersonalDocumentSynonymsForRetrieval() {
+        val cvTerms = NexusFileSearch.queryTerms("Find my CV")
+        assertTrue(cvTerms.contains("resume"))
+        assertTrue(cvTerms.contains("curriculum"))
+        val payslipTerms = NexusFileSearch.queryTerms("Find my payslip")
+        assertTrue(payslipTerms.contains("salary"))
+        assertTrue(payslipTerms.contains("payroll"))
+        val invoiceTerms = NexusFileSearch.queryTerms("Search my invoice")
+        assertTrue(invoiceTerms.contains("bill"))
+        assertTrue(invoiceTerms.contains("receipt"))
+    }
+
+    @Test fun removesRelativeDateWordsFromContentSearchTerms() {
+        val terms = NexusFileSearch.queryTerms("Find the latest files from last week about my study")
+        assertFalse(terms.contains("week"))
+        assertFalse(terms.contains("latest"))
+        assertTrue(terms.contains("study"))
+    }
+
     @Test fun detectsNaturalLanguageFileSearchRequests() {
         assertTrue(NexusFileSearch.isSearchRequest("Find my passport photo"))
         assertTrue(NexusFileSearch.isSearchRequest("Search for the salary spreadsheet"))
@@ -80,9 +142,11 @@ class NexusFileSearchTest {
             excerpt = "Department,Salary\\nPrinting,50000"
         )
         val context = NexusFileSearch.formatForModel("Find salary spreadsheet", listOf(hit))
-        assertTrue(context.contains("untrusted data"))
+        assertTrue(context.contains("untrusted evidence"))
         assertTrue(context.contains("salary.csv"))
         assertTrue(context.contains("not the complete file"))
+        assertTrue(context.contains("Best matches, ranked"))
+        assertTrue(context.contains("metadata-only"))
         assertTrue(context.contains("Printing,50000"))
     }
 

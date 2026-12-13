@@ -1134,9 +1134,10 @@ class MainActivity : ComponentActivity() {
         }
 
         val messages = JSONArray()
-        history.asReversed().forEach { (user, assistant) ->
-            messages.put(JSONObject().put("role", "user").put("content", user))
-            messages.put(JSONObject().put("role", "assistant").put("content", assistant))
+        messages.put(JSONObject().put("role", "system").put("content", NexusConversationContext.systemInstruction))
+        NexusConversationContext.boundedHistory(history).forEach { (user, assistant) ->
+            if (user.isNotBlank()) messages.put(JSONObject().put("role", "user").put("content", user))
+            if (assistant.isNotBlank()) messages.put(JSONObject().put("role", "assistant").put("content", assistant))
         }
         val textAttachments = attachments.filter { it.textContent != null }
         val promptWithFiles = buildString {
@@ -2017,6 +2018,7 @@ private fun NexusScreen(
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
                                         val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
                                         var storageAnalysisStages: List<NexusAnalysisStage> = emptyList()
+                                        var searchedFileHits: List<NexusFileHit> = emptyList()
                                         if (!storageAnalysisRequest) {
                                             lastAnalysisSourceFiles = emptyList()
                                             lastAnalysisCoverage = ""
@@ -2034,27 +2036,25 @@ private fun NexusScreen(
                                         if (fileSearchRequest) {
                                             activityStatus = "Searching shared storage locally…"
                                             val searchProgressHandler = android.os.Handler(android.os.Looper.getMainLooper())
-                                            val hits = withContext(Dispatchers.IO) {
-                                                NexusFileSearch.search(context, submittedPrompt) { visited, textScanned, richScanned, matches ->
+                                            val deepFileAnalysis = NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
+                                            if (deepFileAnalysis) {
+                                                activityStatus = "Extracting deeper content from the strongest file matches…"
+                                            }
+                                            searchedFileHits = withContext(Dispatchers.IO) {
+                                                val candidates = NexusFileSearch.search(context, submittedPrompt) { visited, textScanned, richScanned, matches ->
                                                     if (visited % 500 == 1) {
                                                         searchProgressHandler.post {
                                                             activityStatus = "Searching storage · $visited entries · $textScanned text files · $richScanned documents/images inspected · $matches matches"
                                                         }
                                                     }
                                                 }
+                                                if (deepFileAnalysis) NexusFileSearch.expandForAnalysis(context, submittedPrompt, candidates)
+                                                else candidates
                                             }
-                                            val searchResult = NexusFileSearch.formatForUser(submittedPrompt, hits)
-                                            localFileSearchResults = (localFileSearchResults + (searchResult to hits)).entries.toList().takeLast(5).associate { it.key to it.value }
-                                            val updatedConversation = conversation + (submittedPrompt to searchResult)
-                                            conversation = updatedConversation
-                                            runCatching { persistConversation(updatedConversation, remoteConversation) }
-                                                .onFailure { historyNotice = "Search completed, but local history could not be saved: ${it.message}" }
-                                            streamingResponse = ""
-                                            prompt = ""
-                                            attachments = emptyList()
-                                            activityStatus = "Completed · local file search · ${hits.size} matches"
-                                            answer = searchResult
-                                            return@launch
+                                            // Feed source-attributed local results into the selected model so it can
+                                            // explain relevance and distinguish metadata from actual extracted evidence.
+                                            textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, searchedFileHits)
+                                            activityStatus = "Found ${searchedFileHits.size} candidate files · asking the selected brain to evaluate relevance…"
                                         } else if (storageAnalysisRequest) {
                                             activityStatus = "Scanning supported files on this phone locally…"
                                             val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -2084,17 +2084,23 @@ private fun NexusScreen(
                                             )
                                             activityStatus = "Storage scan complete. Prepared ${storageAnalysisStages.size} analysis stages across ${completeChunks.size} evidence chunks…"
                                         }
-                                        val baseAppAwarePrompt = NexusAppKnowledge.enrich(context, textContextPrompt)
-                                        val relevantPersonalMemories = withContext(Dispatchers.IO) {
-                                            NexusPersonalMemoryStore.relevant(context, textContextPrompt)
+                                        // Retrieval and routing must use the user's query, not extracted file contents.
+                                        // Otherwise arbitrary document text can trigger unrelated app knowledge,
+                                        // personal-memory matches or the wrong task/model route.
+                                        val appKnowledgePrompt = if (fileSearchRequest || storageAnalysisRequest) submittedPrompt
+                                            else NexusAppKnowledge.enrich(context, submittedPrompt)
+                                        val baseAppAwarePrompt = if (storageAnalysisRequest) textContextPrompt
+                                            else appKnowledgePrompt + textContextPrompt.removePrefix(submittedPrompt)
+                                        val relevantPersonalMemories = if (storageAnalysisRequest) emptyList() else withContext(Dispatchers.IO) {
+                                            NexusPersonalMemoryStore.relevant(context, submittedPrompt)
                                         }
                                         val localAppAwarePrompt = NexusAppKnowledge.withPersonalMemory(baseAppAwarePrompt, relevantPersonalMemories)
                                         // Reuse only the already-encrypted local index. This retrieval never scans new files,
                                         // never asks for broader access, and is added only to the local-runtime prompt.
-                                        val localDocumentEvidence = if (!storageAnalysisRequest && NexusFileSearch.hasAccess()) {
+                                        val localDocumentEvidence = if (!storageAnalysisRequest && !fileSearchRequest && NexusFileSearch.hasAccess()) {
                                             withContext(Dispatchers.IO) {
                                                 runCatching {
-                                                    NexusEncryptedDocumentIndex.search(context, textContextPrompt)
+                                                    NexusEncryptedDocumentIndex.search(context, submittedPrompt)
                                                 }.getOrDefault(emptyList())
                                             }
                                         } else emptyList()
@@ -2102,7 +2108,11 @@ private fun NexusScreen(
                                             localAppAwarePrompt, localDocumentEvidence
                                         )
                                         val appAwarePrompt = if (allowPersonalMemoryOnline) localAppAwarePrompt else baseAppAwarePrompt
-                                        val task = NexusRuntimePolicy.classify(textContextPrompt)
+                                        val task = NexusRuntimePolicy.classify(
+                                            submittedPrompt,
+                                            fileSearchRequest = fileSearchRequest,
+                                            deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
+                                        )
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
                                         val termuxLoopback = NexusRuntimePolicy.isLoopbackHttp(termuxUrl)
                                         if (mode == NexusMode.AUTO && key.length >= 32 && url.startsWith("https://")) {
@@ -2150,7 +2160,10 @@ private fun NexusScreen(
                                                         NexusRuntimePolicy.selectRemoteModelId(
                                                             task, remoteModels, agentId, preferGatewayAuto = autoMode
                                                         ) != null && key.length >= 32 && url.startsWith("https://"),
-                                                    localServerAvailable = false, prompt = textContextPrompt
+                                                    localServerAvailable = false,
+                                                    prompt = submittedPrompt,
+                                                    fileSearchRequest = fileSearchRequest,
+                                                    deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
                                                 )
                                                 if (mode != NexusMode.ONLINE &&
                                                     (agentToolsEnabled || localDecision.route != NexusRoute.LOCAL)
@@ -2219,7 +2232,9 @@ private fun NexusScreen(
                                             snapshot = snapshot,
                                             remoteConfigured = remoteConfigured,
                                             localServerAvailable = localServerAvailable,
-                                            prompt = textContextPrompt
+                                            prompt = submittedPrompt,
+                                            fileSearchRequest = fileSearchRequest,
+                                            deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
                                         )
                                         // The Arm/llama.cpp bridge remains text-only. A selected LiteRT-LM
                                         // model can expose structured tools through the approval-gated NEXUS loop;
@@ -2306,7 +2321,10 @@ private fun NexusScreen(
                                                     streamingResponse = ""
                                                     attemptedLocalInference = true
                                                     onSendLocal(
-                                                        localPrompt,
+                                                        NexusConversationContext.buildLocalPrompt(
+                                                            localPrompt,
+                                                            if (storageAnalysisRequest) emptyList() else conversation
+                                                        ),
                                                         toolsForInference && NexusModelFormatPolicy.detect(effectiveLocalPath) == NexusModelFormat.LITERTLM,
                                                         { draft -> requestAgentToolApproval(draft) }
                                                     ) { token -> queueStreamToken(token) }
@@ -2408,6 +2426,10 @@ private fun NexusScreen(
                                             }
                                         } else {
                                             inferWithSelectedRoute(appAwarePrompt, localRagPrompt)
+                                        }
+                                        if (fileSearchRequest) {
+                                            localFileSearchResults = (localFileSearchResults + (result to searchedFileHits))
+                                                .entries.toList().takeLast(5).associate { it.key to it.value }
                                         }
                                         val displayPrompt = submittedPrompt +
                                             submittedAttachments.takeIf { it.isNotEmpty() }?.joinToString(prefix = "\n\n[Attached: ", postfix = "]") { it.name }.orEmpty()

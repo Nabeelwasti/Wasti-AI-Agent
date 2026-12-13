@@ -46,16 +46,35 @@ internal object NexusRuntimePolicy {
     private const val SEVERE_THERMAL_STATUS = 3
     private const val LOW_BATTERY_PERCENT = 12
 
-    fun classify(prompt: String): NexusTask {
+    fun classify(
+        prompt: String,
+        fileSearchRequest: Boolean = false,
+        deepFileAnalysis: Boolean = false
+    ): NexusTask {
+        if (fileSearchRequest) return if (deepFileAnalysis) NexusTask.REASONING else NexusTask.GENERAL
         val value = prompt.lowercase()
+        val visionIntent = listOf(
+            "analyze this image", "analyze image", "image of", "attached image",
+            "what is in this picture", "what is in this photo", "describe this photo",
+            "visual inspection"
+        ).any(value::contains) ||
+            Regex("\\b(photo|photos|picture|pictures|image|images|screenshot|screenshots)\\b")
+                .containsMatchIn(value)
         return when {
             listOf("generate image", "create an image", "create image", "draw ", "draw me", "image generation", "flux").any(value::contains) -> NexusTask.IMAGE_GENERATION
             listOf("transcribe", "speech to text", "voice note", "audio transcription").any(value::contains) -> NexusTask.SPEECH_TO_TEXT
             listOf("read aloud", "text to speech", "speak this", "voice output").any(value::contains) -> NexusTask.TEXT_TO_SPEECH
-            listOf("analyze this image", "analyze image", "image of", "attached image", "what is in this picture", "what is in this photo", "describe this photo", "visual inspection", "photo").any(value::contains) -> NexusTask.VISION
+            visionIntent -> NexusTask.VISION
             listOf("fine tune", "fine-tune", "lora", "qlora", "train an adapter", "training dataset").any(value::contains) -> NexusTask.TRAINING
             listOf("debug", "write code", "show code", "program", "programming", "python", "kotlin", "javascript", "stack trace", "compile", "fix this bug").any(value::contains) -> NexusTask.CODING
-            listOf("compare", "evaluate", "strategy", "analyze", "reason", "plan", "math proof", "research").any(value::contains) -> NexusTask.REASONING
+            listOf(
+                "why", "explain", "difference between", "compare", "contrast", "evaluate",
+                "strategy", "analyze", "analyse", "reason", "reasoning", "logic", "plan",
+                "math proof", "research", "teach me", "step by step", "break down",
+                "troubleshoot", "root cause", "investigate", "summarize", "summarise",
+                "pros and cons", "which is better", "recommend", "derive", "prove",
+                "how does", "how do", "how can"
+            ).any(value::contains) -> NexusTask.REASONING
             else -> NexusTask.GENERAL
         }
     }
@@ -295,8 +314,16 @@ internal object NexusRuntimePolicy {
         }
     }
 
-    fun decide(mode: NexusMode, snapshot: NexusRuntimeSnapshot, remoteConfigured: Boolean, localServerAvailable: Boolean = false, prompt: String): NexusRouteDecision {
-        val task = classify(prompt)
+    fun decide(
+        mode: NexusMode,
+        snapshot: NexusRuntimeSnapshot,
+        remoteConfigured: Boolean,
+        localServerAvailable: Boolean = false,
+        prompt: String,
+        fileSearchRequest: Boolean = false,
+        deepFileAnalysis: Boolean = false
+    ): NexusRouteDecision {
+        val task = classify(prompt, fileSearchRequest, deepFileAnalysis)
         val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
         val memoryEnough = modelExists && snapshot.availableRamBytes >= minimumLocalAdmissionBytes(snapshot.localModelPath)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
