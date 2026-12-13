@@ -1445,3 +1445,51 @@ test("batch endpoint rejects duplicate task IDs and oversized batches", async ()
   }), env);
   assert.equal(tooMany.status, 400);
 });
+
+
+test("batch rejects streaming and unapproved device-tool flows before provider dispatch", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return Response.json({ choices: [{ message: { content: "should not run" } }] });
+  };
+  try {
+    const configured = {
+      ...env,
+      NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+        id: "batch-host",
+        base_url: "https://batch.example/v1",
+        api_key_env: "BATCH_KEY",
+        models: [{
+          id: "batch-model",
+          enabled: true,
+          commercial_allowed: true,
+          license_status: "verified",
+          capabilities: ["chat", "tools"],
+        }],
+      }] }),
+      BATCH_KEY: "batch-provider-secret",
+    };
+    const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
+      tasks: [
+        { task_id: "stream", request: { model: "batch-model", messages: [{ role: "user", content: "hello" }], stream: true } },
+        { task_id: "tools", request: {
+          model: "batch-model",
+          messages: [{ role: "user", content: "read screen" }],
+          tools: [{ type: "function", function: { name: "nexus_read_screen", parameters: { type: "object", properties: {} } } }],
+        } },
+      ],
+    }), configured);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.failed, 2);
+    assert.equal(data.results[0].error.status_code, 400);
+    assert.match(data.results[0].error.detail, /stream=false/);
+    assert.equal(data.results[1].error.status_code, 400);
+    assert.match(data.results[1].error.detail, /user approval/);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
