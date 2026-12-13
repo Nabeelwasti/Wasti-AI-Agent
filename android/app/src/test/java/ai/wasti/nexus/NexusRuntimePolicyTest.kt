@@ -215,6 +215,14 @@ class NexusRuntimePolicyTest {
         }
     }
 
+    @Test fun classifierRoutesNaturalLanguageExplanationsToReasoningModels() {
+        assertEquals(NexusTask.REASONING, NexusRuntimePolicy.classify("Why does my phone battery drain quickly?"))
+        assertEquals(NexusTask.REASONING, NexusRuntimePolicy.classify("Explain photosynthesis in simple words"))
+        assertEquals(NexusTask.REASONING, NexusRuntimePolicy.classify("Compare these two options step by step"))
+        assertEquals(NexusTask.REASONING, NexusRuntimePolicy.classify("Help me troubleshoot the root cause"))
+        assertEquals(NexusTask.GENERAL, NexusRuntimePolicy.classify("Hello, how are you?"))
+    }
+
     @Test fun classifierRecognizesOrdinaryImageAndCodeRequests() {
         assertEquals(NexusTask.VISION, NexusRuntimePolicy.classify("What is in this photo?"))
         assertEquals(NexusTask.VISION, NexusRuntimePolicy.classify("Describe the image of a dog"))
