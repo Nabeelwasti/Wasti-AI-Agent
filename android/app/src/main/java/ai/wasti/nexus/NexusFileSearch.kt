@@ -61,13 +61,19 @@ internal object NexusFileSearch {
             "what is in this", "tell me about this", "compare", "what does my",
             "what is in my", "tell me about my"
         ).any(value::contains)
-        val fileTarget = listOf(
+        val wordTargets = listOf(
             "file", "document", "pdf", "docx", "photo", "picture", "image", "gallery",
-            "spreadsheet", "presentation", "screenshot", "download", "resume", "curriculum vitae",
-            " cv", "payslip", "pay slip", "salary slip", "invoice", "receipt", "passport",
-            "certificate", "cnic", "id card", "bank statement", "contract", "assignment",
-            "lecture notes", "notes", "textbook", "project", "report", "voice note", "audio", "video"
-        ).any(value::contains)
+            "spreadsheet", "presentation", "screenshot", "download", "resume", "cv",
+            "payslip", "invoice", "receipt", "passport", "certificate", "cnic",
+            "contract", "assignment", "notes", "textbook", "project", "report", "audio", "video"
+        )
+        val phraseTargets = listOf(
+            "curriculum vitae", "pay slip", "salary slip", "id card", "bank statement",
+            "lecture notes", "voice note"
+        )
+        val fileTarget = phraseTargets.any(value::contains) || wordTargets.any { target ->
+            Regex("\\b${Regex.escape(target)}s?\\b").containsMatchIn(value)
+        }
         return searchVerb && fileTarget
     }
 
