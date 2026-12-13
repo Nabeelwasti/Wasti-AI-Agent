@@ -2011,6 +2011,8 @@ private fun NexusScreen(
                                                 "Your file contents stayed on this phone. Switch to Offline mode or explicitly enable online file-context sharing in Settings before using a remote brain."
                                             )
                                         }
+                                        val inferenceHistory = if (storageAnalysisRequest) emptyList() else remoteConversation
+
                                         suspend fun sendTermuxWithAutoFallback(requestPrompt: String): String {
                                             try {
                                                 val termuxModel = NexusRuntimePolicy.selectRemoteModelId(
@@ -2019,7 +2021,7 @@ private fun NexusScreen(
                                                     "The running Termux server has no model compatible with this task."
                                                 )
                                                 val response = onSendRemote(
-                                                    termuxUrl, termuxKey, remoteConversation, requestPrompt, false,
+                                                    termuxUrl, termuxKey, inferenceHistory, requestPrompt, false,
                                                     termuxModel, emptyList(), agentToolsEnabled, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
@@ -2053,7 +2055,7 @@ private fun NexusScreen(
                                                 activityStatus = "Termux failed; trying the configured online provider…"
                                                 onSave(url, key)
                                                 val response = onSendRemote(
-                                                    url, key, remoteConversation, requestPrompt, false,
+                                                    url, key, inferenceHistory, requestPrompt, false,
                                                     fallbackModel, emptyList(), false, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
@@ -2097,7 +2099,7 @@ private fun NexusScreen(
                                                                 task, remoteModels, agentId, preferGatewayAuto = autoMode
                                                             ) ?: throw IllegalStateException("No compatible online model is available for fallback.")
                                                             onSendRemote(
-                                                                url, key, remoteConversation, remotePrompt, false,
+                                                                url, key, inferenceHistory, remotePrompt, false,
                                                                 fallbackRemoteModel, emptyList(), false, allowFileContextOnline,
                                                                 { draft -> requestAgentToolApproval(draft) },
                                                                 { collaborationTrace = it },
@@ -2126,7 +2128,7 @@ private fun NexusScreen(
                                                     preferGatewayAuto = mode == NexusMode.AUTO && !toolsForThisRequest
                                                 ) ?: throw IllegalStateException("No compatible online model is available for this task.")
                                                 onSendRemote(
-                                                    url, key, remoteConversation, remotePrompt,
+                                                    url, key, inferenceHistory, remotePrompt,
                                                     hybrid && mode != NexusMode.AUTO, remoteAgent, emptyList(),
                                                     toolsForThisRequest, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
