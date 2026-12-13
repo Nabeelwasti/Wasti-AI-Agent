@@ -29,11 +29,11 @@ test -s "$CURRENT_APK"
 test -x "$AAPT"
 
 STAGE="reading previous APK version metadata"
-OLD_VERSION_CODE="$("$AAPT" dump badging "$OLD_APK" | sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p")"
+OLD_VERSION_CODE="$("$AAPT" dump badging "$OLD_APK" | sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p")"
 test -n "$OLD_VERSION_CODE"
 
 STAGE="reading current APK version metadata"
-CURRENT_VERSION_CODE="$(sed -n 's/.*versionCode = \\([0-9][0-9]*\\).*/\\1/p' "$GRADLE_FILE")"
+CURRENT_VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' "$GRADLE_FILE")"
 test -n "$CURRENT_VERSION_CODE"
 test "$CURRENT_VERSION_CODE" -gt "$OLD_VERSION_CODE"
 
