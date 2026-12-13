@@ -21,7 +21,6 @@ on:
 permissions:
   contents: read
   actions: read
-  actions: read
 
 concurrency:
   group: nexus-release-emulator-v3-${{ github.ref }}
