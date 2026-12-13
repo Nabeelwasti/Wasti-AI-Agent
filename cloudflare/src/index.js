@@ -76,12 +76,64 @@ function workersAiProviders(env) {
         context_window: 131000,
         capabilities: ["chat", "coding", "reasoning"],
       },
+      {
+        id: "nexus-qwen3.8-27b-vision",
+        upstream_model: "@cf/qwen/qwen3.8-27b",
+        agent: "vision",
+        enabled: true,
+        license: "Apache-2.0",
+        license_status: "verified",
+        commercial_allowed: true,
+        context_window: 262144,
+        max_output_tokens: 256,
+        capabilities: ["chat", "vision", "reasoning", "tools"],
+      },
     ],
   }];
 }
 
 function allProviders(env) {
   return [...configuredProviders(env), ...workersAiProviders(env)];
+}
+
+async function runWorkersAiWithTimeout(env, model, input, requestSignal) {
+  if (requestSignal?.aborted) throw new GatewayError("Request cancelled", 499);
+  const timeoutMs = Math.max(100, Math.min(Number(env.NEXUS_WORKERS_AI_TIMEOUT_MS || 30000), 60000));
+  const controller = new AbortController();
+  let timer;
+  let abortListener;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new GatewayError("Cloudflare Workers AI request timed out", 504));
+    }, timeoutMs);
+  });
+  const races = [
+    env.AI.run(model, input, { signal: controller.signal, rejectIfBusy: true }),
+    timeoutPromise,
+  ];
+  if (requestSignal) {
+    races.push(new Promise((_, reject) => {
+      abortListener = () => {
+        controller.abort();
+        reject(new GatewayError("Request cancelled", 499));
+      };
+      requestSignal.addEventListener("abort", abortListener, { once: true });
+      if (requestSignal.aborted) abortListener();
+    }));
+  }
+  try {
+    return await Promise.race(races);
+  } catch (error) {
+    if (error instanceof GatewayError) throw error;
+    if (requestSignal?.aborted || error?.name === "AbortError") {
+      throw new GatewayError("Request cancelled", 499);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (abortListener) requestSignal?.removeEventListener("abort", abortListener);
+  }
 }
 
 function modelCatalog(env) {
@@ -391,13 +443,13 @@ async function invoke(env, modelId, messages, options = {}) {
     if (!workersAiEnabled(env)) throw new GatewayError("Cloudflare Workers AI is not enabled on this gateway", 503);
     if (options.signal?.aborted) throw new GatewayError("Request cancelled", 499);
     try {
-      const result = await env.AI.run(model.upstream_model, {
+      const result = await runWorkersAiWithTimeout(env, model.upstream_model, {
         messages,
         temperature: options.temperature ?? 0.3,
-        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), 1024)),
+        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), Number(model.max_output_tokens || 1024))),
         stream: false,
         ...(Array.isArray(options.tools) ? { tools: options.tools, tool_choice: "auto" } : {}),
-      });
+      }, options.signal);
       const message = result?.choices?.[0]?.message || {
         content: typeof result?.response === "string" ? result.response : "",
         ...(Array.isArray(result?.tool_calls) ? { tool_calls: result.tool_calls } : {}),
@@ -500,12 +552,12 @@ async function invokeStream(env, modelId, messages, options = {}) {
     if (options.tools) throw new GatewayError("NEXUS tool calls require stream=false so every action can be reviewed before execution.", 400);
     if (options.signal?.aborted) throw new GatewayError("Request cancelled", 499);
     try {
-      const stream = await env.AI.run(model.upstream_model, {
+      const stream = await runWorkersAiWithTimeout(env, model.upstream_model, {
         messages,
         temperature: options.temperature ?? 0.3,
-        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), 1024)),
+        max_completion_tokens: Math.max(1, Math.min(Number(options.max_tokens || 768), Number(model.max_output_tokens || 1024))),
         stream: true,
-      });
+      }, options.signal);
       if (!stream || typeof stream.getReader !== "function") throw new GatewayError("Workers AI did not return a streaming body", 502);
       const reader = stream.getReader();
       let cleaned = false;
@@ -526,7 +578,14 @@ async function invokeStream(env, modelId, messages, options = {}) {
       const responseBody = new ReadableStream({
         async pull(target) {
           try {
-            const { done, value } = await reader.read();
+            const idleTimeoutMs = Math.max(100, Math.min(Number(env.NEXUS_WORKERS_AI_STREAM_IDLE_TIMEOUT_MS || 15000), 60000));
+            let idleTimer;
+            const { done, value } = await Promise.race([
+              reader.read(),
+              new Promise((_, reject) => {
+                idleTimer = setTimeout(() => reject(new GatewayError("Cloudflare Workers AI stream timed out", 504)), idleTimeoutMs);
+              }),
+            ]).finally(() => clearTimeout(idleTimer));
             if (done) {
               target.close();
               cleanup();
