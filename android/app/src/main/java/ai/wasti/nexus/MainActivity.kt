@@ -380,40 +380,18 @@ class MainActivity : ComponentActivity() {
             .toByteArray(Charsets.UTF_8)
         require(plaintext.size <= 700 * 1024) { "Memory snapshot is too large. Save a shorter conversation." }
 
-        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
-        val key = deriveMemoryKey(passphrase, salt)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        val nonce = Base64.encodeToString(
-            cipher.iv,
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        )
-        val ciphertext = Base64.encodeToString(
-            cipher.doFinal(plaintext),
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        )
+        val encrypted = NexusMemorySnapshotCrypto.encrypt(plaintext, passphrase)
         return JSONObject()
             .put("snapshot_id", UUID.randomUUID().toString())
             .put("created_at", java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).toString())
-            .put("key_id", "pbkdf2-sha256-600k-v1")
-            .put("kdf", "PBKDF2-HMAC-SHA256")
-            .put("iterations", 600000)
-            .put("salt", Base64.encodeToString(salt, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
-            .put("nonce", nonce)
-            .put("ciphertext", ciphertext)
+            .put("key_id", NexusMemorySnapshotCrypto.KEY_ID)
+            .put("kdf", NexusMemorySnapshotCrypto.KDF)
+            .put("iterations", NexusMemorySnapshotCrypto.ITERATIONS)
+            .put("salt", encrypted.salt)
+            .put("nonce", encrypted.nonce)
+            .put("ciphertext", encrypted.ciphertext)
             .put("content_type", "conversation-summary")
             .put("tags", JSONArray().put("wasti-nexus").put("android"))
-    }
-
-    private fun deriveMemoryKey(passphrase: String, salt: ByteArray): javax.crypto.SecretKey {
-        val spec = javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(), salt, 600000, 256)
-        return try {
-            val bytes = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                .generateSecret(spec).encoded
-            javax.crypto.spec.SecretKeySpec(bytes, "AES")
-        } finally {
-            spec.clearPassword()
-        }
     }
 
     private suspend fun saveMemorySnapshot(
@@ -437,16 +415,18 @@ class MainActivity : ComponentActivity() {
 
     private fun decryptMemoryEnvelope(record: JSONObject, passphrase: String): List<Pair<String, String>> {
         require(passphrase.length >= 12) { "Enter the same memory recovery passphrase used when saving this snapshot." }
-        require(record.optString("kdf") == "PBKDF2-HMAC-SHA256" && record.optInt("iterations") == 600000) {
-            "Unsupported memory key-derivation settings."
+        require(record.optString("key_id") == NexusMemorySnapshotCrypto.KEY_ID) {
+            "Unsupported memory snapshot key version."
         }
-        val salt = Base64.decode(record.getString("salt"), Base64.URL_SAFE or Base64.NO_WRAP)
-        require(salt.size == 16) { "Memory recovery salt is invalid." }
-        val nonce = Base64.decode(record.getString("nonce"), Base64.URL_SAFE or Base64.NO_WRAP)
-        val ciphertext = Base64.decode(record.getString("ciphertext"), Base64.URL_SAFE or Base64.NO_WRAP)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, deriveMemoryKey(passphrase, salt), GCMParameterSpec(128, nonce))
-        val payload = JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+        val plaintext = NexusMemorySnapshotCrypto.decrypt(
+            passphrase,
+            record.optString("kdf"),
+            record.optInt("iterations"),
+            record.getString("salt"),
+            record.getString("nonce"),
+            record.getString("ciphertext")
+        )
+        val payload = JSONObject(String(plaintext, Charsets.UTF_8))
         require(payload.optString("schema_version") in setOf("1.0", "1.1")) {
             "Unsupported memory snapshot payload version."
         }
