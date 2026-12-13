@@ -1038,7 +1038,7 @@ class MainActivity : ComponentActivity() {
                                     }.distinct()
                                 }.orEmpty()
                                 val report = if (participantNames.isNotEmpty()) {
-                                    content + "\\n\\nParticipating brains: " + participantNames.joinToString(", ")
+                                    content + "\n\nParticipating brains: " + participantNames.joinToString(", ")
                                 } else content
                                 "task-${index + 1}" to report
                             }
