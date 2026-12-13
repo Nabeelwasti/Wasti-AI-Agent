@@ -126,6 +126,19 @@ internal object NexusRuntimePolicy {
         return estimatedModelBytes + LOCAL_RUNTIME_RESERVE_BYTES
     }
 
+    /**
+     * LiteRT-LM can use disk-backed weight loading, so file size is not a safe
+     * proxy for resident RAM. This is only a minimum admission floor, NOT a
+     * guarantee that a particular model will fit. Runtime load/OS pressure can
+     * still fail; device-specific profiling remains mandatory.
+     */
+    fun minimumLocalAdmissionBytes(modelPath: String): Long =
+        if (NexusModelFormatPolicy.detect(modelPath) == NexusModelFormat.LITERTLM) {
+            768L * 1024 * 1024
+        } else {
+            estimatedLocalWorkingSet(modelPath)
+        }
+
     fun localCanHandle(task: NexusTask, modelPath: String): Boolean {
         val name = modelPath.substringAfterLast('/').lowercase()
         return when (task) {
@@ -273,7 +286,7 @@ internal object NexusRuntimePolicy {
     fun decide(mode: NexusMode, snapshot: NexusRuntimeSnapshot, remoteConfigured: Boolean, localServerAvailable: Boolean = false, prompt: String): NexusRouteDecision {
         val task = classify(prompt)
         val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
-        val memoryEnough = modelExists && snapshot.availableRamBytes >= estimatedLocalWorkingSet(snapshot.localModelPath)
+        val memoryEnough = modelExists && snapshot.availableRamBytes >= minimumLocalAdmissionBytes(snapshot.localModelPath)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
         // Battery level is advisory, not a hard inference gate. The user may need
         // an answer urgently; Android still owns power management and may stop work
