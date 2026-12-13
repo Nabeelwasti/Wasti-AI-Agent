@@ -55,7 +55,14 @@ internal object NexusRuntimePolicy {
             listOf("analyze this image", "analyze image", "image of", "attached image", "what is in this picture", "what is in this photo", "describe this photo", "visual inspection", "photo").any(value::contains) -> NexusTask.VISION
             listOf("fine tune", "fine-tune", "lora", "qlora", "train an adapter", "training dataset").any(value::contains) -> NexusTask.TRAINING
             listOf("debug", "write code", "show code", "program", "programming", "python", "kotlin", "javascript", "stack trace", "compile", "fix this bug").any(value::contains) -> NexusTask.CODING
-            listOf("compare", "evaluate", "strategy", "analyze", "reason", "plan", "math proof", "research").any(value::contains) -> NexusTask.REASONING
+            listOf(
+                "why", "explain", "difference between", "compare", "contrast", "evaluate",
+                "strategy", "analyze", "analyse", "reason", "reasoning", "logic", "plan",
+                "math proof", "research", "teach me", "step by step", "break down",
+                "troubleshoot", "root cause", "investigate", "summarize", "summarise",
+                "pros and cons", "which is better", "recommend", "derive", "prove",
+                "how does", "how do", "how can"
+            ).any(value::contains) -> NexusTask.REASONING
             else -> NexusTask.GENERAL
         }
     }
