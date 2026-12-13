@@ -58,6 +58,9 @@ import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.arm.aichat.gguf.GgufMetadataReader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -992,45 +995,60 @@ class MainActivity : ComponentActivity() {
         require(root.startsWith("https://") || local) { "Use HTTPS for remote servers; HTTP is permitted only for loopback Termux." }
         require(key.length >= 32) { "Enter a strong remote server bearer key." }
         val apiRoot = NexusRuntimePolicy.normalizeApiRoot(root)
-        val requestTasks = JSONArray()
-        cleanTasks.forEachIndexed { index, task ->
-            val chatRequest = JSONObject()
-                .put("model", "nexus-hybrid")
-                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", task)))
-                .put("stream", false)
-                .put("nexus", JSONObject().put("mode", "hybrid").put("review_rounds", 1))
-            requestTasks.put(
-                JSONObject()
-                    .put("task_id", "task-${index + 1}")
-                    .put("request", chatRequest)
-            )
-        }
-        val payload = JSONObject().put("tasks", requestTasks)
-        val request = Request.Builder()
-            .url("$apiRoot/tasks/batch")
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
-            .header("Authorization", "Bearer " + key)
-            .build()
+        val indexedTasks = cleanTasks.mapIndexed { index, task -> index to task }
 
-        executeCancellable(request).use { response ->
-            val responseText = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw GatewayHttpException(response.code, "Gateway HTTP ${response.code}: $responseText")
-            }
-            val results = JSONObject(responseText).optJSONArray("results")
-                ?: throw IllegalStateException("The gateway returned no parallel-task results.")
-            (0 until results.length()).map { index ->
-                val item = results.optJSONObject(index) ?: JSONObject()
-                val taskId = item.optString("task_id", "task-${index + 1}")
-                if (item.optString("status") == "completed") {
-                    val choices = item.optJSONObject("result")?.optJSONArray("choices")
-                    val message = choices?.optJSONObject(0)?.optJSONObject("message")
-                    taskId to message?.optString("content").orEmpty().ifBlank { "Task completed without a text response." }
-                } else {
-                    val error = item.optJSONObject("error")
-                    val status = error?.optInt("status_code", 0)?.takeIf { it > 0 }?.let { "HTTP $it · " }.orEmpty()
-                    taskId to "Task failed: $status${error?.optString("detail").orEmpty().ifBlank { "No details returned." }}"
-                }
+        // Run at most four independent Hybrid requests at once. Each request fans out
+        // to the gateway's eligible configured models; the phone does not load extra GGUFs.
+        indexedTasks.chunked(4).flatMap { group ->
+            coroutineScope {
+                group.map { (index, task) ->
+                    async {
+                        try {
+                            val chatRequest = JSONObject()
+                                .put("model", "nexus-hybrid")
+                                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", task)))
+                                .put("stream", false)
+                                .put("nexus", JSONObject().put("mode", "hybrid").put("review_rounds", 1))
+                            val request = Request.Builder()
+                                .url("$apiRoot/chat/completions")
+                                .post(chatRequest.toString().toRequestBody("application/json".toMediaType()))
+                                .header("Authorization", "Bearer " + key)
+                                .build()
+                            executeCancellable(request).use { response ->
+                                val responseText = response.body?.string().orEmpty()
+                                if (!response.isSuccessful) {
+                                    throw GatewayHttpException(response.code, "Gateway HTTP ${response.code}: $responseText")
+                                }
+                                val data = JSONObject(responseText)
+                                val message = data.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                                val content = message?.optString("content").orEmpty()
+                                    .ifBlank { "Task completed without a text response." }
+                                val metadata = data.optJSONObject("nexus")
+                                val participants = metadata?.optJSONArray("participants")
+                                    ?: metadata?.optJSONArray("participating_agents")
+                                val participantNames = participants?.let { array ->
+                                    (0 until array.length()).mapNotNull { itemIndex ->
+                                        val item = array.opt(itemIndex)
+                                        when (item) {
+                                            is JSONObject -> item.optString("id").takeIf(String::isNotBlank)
+                                                ?: item.optString("agent").takeIf(String::isNotBlank)
+                                            is String -> item.takeIf(String::isNotBlank)
+                                            else -> null
+                                        }
+                                    }.distinct()
+                                }.orEmpty()
+                                val report = if (participantNames.isNotEmpty()) {
+                                    content + "\\n\\nParticipating brains: " + participantNames.joinToString(", ")
+                                } else content
+                                "task-${index + 1}" to report
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            "task-${index + 1}" to "Task failed: ${error.message ?: "Unknown error"}"
+                        }
+                    }
+                }.awaitAll()
             }
         }
     }
