@@ -274,9 +274,15 @@ internal object NexusRuntimePolicy {
             !localCanHandle(task, snapshot.localModelPath) ->
                 "The selected local model is not compatible with this ${task.name.lowercase()} task. Choose a compatible text/coding/reasoning model or change the task."
             !memoryEnough -> {
-                val requiredMb = estimatedLocalWorkingSet(snapshot.localModelPath) / memoryUnit
+                val requiredMb = minimumLocalAdmissionBytes(snapshot.localModelPath) / memoryUnit
                 val availableMb = snapshot.availableRamBytes / memoryUnit
-                "Not enough free RAM for this model right now: Android reports about $availableMb MB available and the conservative estimate is $requiredMb MB. Close memory-heavy apps or select a smaller GGUF. Offline mode did not use the internet."
+                val detail = if (NexusModelFormatPolicy.detect(snapshot.localModelPath) == NexusModelFormat.LITERTLM) {
+                    "LiteRT-LM's minimum launch floor is $requiredMb MB; it is not a guarantee that this model will fit. "
+                } else {
+                    "The conservative native working-set estimate is $requiredMb MB. "
+                }
+                "Not enough free RAM for this model right now: Android reports about $availableMb MB available. " +
+                    detail + "Close memory-heavy apps or select a smaller compatible model. Offline mode did not use the internet."
             }
             !thermalSafe -> "The phone is too warm for safe local inference. Let it cool down before trying again."
             else -> "No compatible local runtime is currently ready. Check the model and runtime status, then try again."
