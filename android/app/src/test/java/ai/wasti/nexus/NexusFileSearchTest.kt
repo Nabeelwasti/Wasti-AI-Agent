@@ -107,9 +107,11 @@ class NexusFileSearchTest {
             excerpt = "Department,Salary\\nPrinting,50000"
         )
         val context = NexusFileSearch.formatForModel("Find salary spreadsheet", listOf(hit))
-        assertTrue(context.contains("untrusted data"))
+        assertTrue(context.contains("untrusted evidence"))
         assertTrue(context.contains("salary.csv"))
         assertTrue(context.contains("not the complete file"))
+        assertTrue(context.contains("Best matches, ranked"))
+        assertTrue(context.contains("metadata-only"))
         assertTrue(context.contains("Printing,50000"))
     }
 
