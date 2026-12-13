@@ -42,7 +42,7 @@ jobs:
         with:
           packages: "platform-tools"
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-36;google_apis;x86_64"
+        run: sdkmanager "platforms;android-36" "platforms;android-33" "build-tools;36.0.0" "emulator" "system-images;android-33;google_apis;x86_64"
       - name: Find the latest successful signed release artifact
         id: previous_release
         env:
@@ -138,21 +138,23 @@ jobs:
         id: emulator_upgrade
         if: github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         env:
           # GitHub-hosted Linux runners may lack KVM. The emulator explicitly requires this opt-in for TCG.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
+          api-level: 33
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 -skin 480x800
           disable-animations: true
           script: |
             set -euo pipefail
+            REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
+            trap 'printf "FAIL: emulator upgrade script stopped at line %s.\\n" "$LINENO" > "$REPORT"' ERR
             APK=android/app/build/outputs/apk/release/app-release.apk
             OLD_APK="${{ steps.previous_apk.outputs.path }}"
             test -n "$OLD_APK"
