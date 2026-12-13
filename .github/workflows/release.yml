@@ -72,6 +72,7 @@ jobs:
           echo "available=true" >> "$GITHUB_OUTPUT"
           echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
           echo "previous_run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Found previous successful signed release run $RUN_ID with artifact $ARTIFACT_ID."
       - name: Download the last verified signed release for upgrade testing
         if: github.event_name != 'pull_request' && steps.previous_release.outputs.available == 'true'
         uses: actions/download-artifact@v4
