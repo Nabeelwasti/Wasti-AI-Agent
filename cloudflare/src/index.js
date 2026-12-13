@@ -835,6 +835,80 @@ async function single(request, env, headers) {
   }, 200, headers);
 }
 
+async function batchTasks(request, env, headers) {
+  const body = await parseJson(request);
+  if (!Array.isArray(body.tasks) || body.tasks.length < 1 || body.tasks.length > 8) {
+    throw new GatewayError("A batch must contain between one and eight tasks.", 400);
+  }
+  const ids = body.tasks.map(task => task && task.task_id);
+  if (ids.some(id => typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id))) {
+    throw new GatewayError("Every batch task requires a valid task_id.", 400);
+  }
+  if (new Set(ids).size !== ids.length) {
+    throw new GatewayError("task_id values must be unique within a batch.", 400);
+  }
+
+  const configuredLimit = Number(env.NEXUS_MAX_PARALLEL_TASKS ?? 4);
+  const parallelism = Number.isFinite(configuredLimit)
+    ? Math.max(1, Math.min(Math.floor(configuredLimit), 8))
+    : 4;
+  const batchId = crypto.randomUUID();
+  const results = new Array(body.tasks.length);
+  let nextIndex = 0;
+
+  async function runNext() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= body.tasks.length) return;
+      const task = body.tasks[index];
+      try {
+        if (request.signal.aborted) throw new GatewayError("Request cancelled", 499);
+        if (!task.request || typeof task.request !== "object" || Array.isArray(task.request)) {
+          throw new GatewayError("Task request must be a JSON object.", 400);
+        }
+        const taskRequest = new Request(request.url, {
+          method: "POST",
+          headers: request.headers,
+          body: JSON.stringify(task.request),
+          signal: request.signal,
+        });
+        const response = await single(taskRequest, env, headers);
+        const payload = await response.json();
+        if (!response.ok) {
+          results[index] = {
+            task_id: task.task_id,
+            status: "failed",
+            error: { status_code: response.status, detail: payload?.error?.message || "Task request failed" },
+          };
+        } else {
+          results[index] = { task_id: task.task_id, status: "completed", result: payload };
+        }
+      } catch (error) {
+        results[index] = {
+          task_id: task.task_id,
+          status: "failed",
+          error: {
+            status_code: error instanceof GatewayError ? error.status : 500,
+            detail: error instanceof GatewayError ? error.message : "Task execution failed",
+          },
+        };
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(parallelism, body.tasks.length) }, () => runNext()));
+  const completed = results.filter(item => item?.status === "completed").length;
+  return json({
+    id: "nexus-batch-" + batchId,
+    object: "nexus.task_batch",
+    total: results.length,
+    completed,
+    failed: results.length - completed,
+    max_parallel_tasks: parallelism,
+    results,
+  }, 200, headers);
+}
+
 async function hybrid(request, env, headers) {
   const body = await parseJson(request);
   validateGenerationOptions(body);
@@ -1367,6 +1441,9 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/v1/hybrid/chat/completions") {
         return await hybrid(request, env, headers);
+      }
+      if (request.method === "POST" && url.pathname === "/v1/tasks/batch") {
+        return await batchTasks(request, env, headers);
       }
       if (env.ASSETS) return env.ASSETS.fetch(request);
       return json({ error: { message: "Not found" } }, 404, headers);
