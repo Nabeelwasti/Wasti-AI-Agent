@@ -62,6 +62,28 @@ Official upstream repositories supplied for evaluation:
 - https://github.com/ggml-org/whisper.cpp
 - https://github.com/FoundationAgents/OpenManus
 - https://github.com/myshell-ai/AIlice
+- https://github.com/Significant-Gravitas/AutoGPT
+- https://github.com/menloresearch/jan
+- https://github.com/open-webui/open-webui
+- https://github.com/Mintplex-Labs/anything-llm
+- https://github.com/nomic-ai/gpt4all
+- https://github.com/mudler/LocalAI
+- https://github.com/LostRuins/koboldcpp
+- https://github.com/ollama/ollama
+
+## Open-weight model families
+
+The supplied model names — Meta Llama 3.1/3.2/3.3, Alibaba Qwen 2.5/Coder/Qwen 3.x, DeepSeek-R1/V3, Mistral 7B/Nemo/Small, Google Gemma 2/3 and Microsoft Phi-3.5/Phi-4 — are **weight families**, not inference engines or ready-to-install Android packages. A family name does not identify an exact tokenizer, chat template, quantization, multimodal projector, immutable revision or licence.
+
+NEXUS must continue to gate each exact checkpoint separately:
+- Pin the official or explicitly attributed GGUF/converted repository and immutable revision.
+- Record exact file size, SHA-256, architecture, tokenizer/template and any projector or companion files.
+- Preserve the base model and quantizer/converter licences and all NOTICE/acceptable-use terms.
+- Treat custom/community licences and gated weights as review-required; do not infer commercial rights from a model family or from a third-party GGUF repository's licence badge.
+- Keep workstation-scale models such as DeepSeek-V3-class checkpoints out of the phone catalogue unless the measured working set is demonstrably safe. Use a separately configured server only when the owner has explicitly provisioned one.
+- Mark a model installable only after runtime-format validation; mark it device-supported only after a real target-device load, generation and thermal/battery test.
+
+The existing 50-entry governance registry is a candidate/review catalogue, not proof that every named family or checkpoint is downloaded, licence-approved, supported by the current Android binding or usable on the target phone.
 
 ## Architecture required before adding more engines
 
