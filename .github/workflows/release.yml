@@ -50,13 +50,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          RUN_ID="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?branch=main&status=success&per_page=20" --jq '.workflow_runs[0].id // empty')"
+          if ! RUN_ID="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?branch=main&status=success&per_page=20" --jq '.workflow_runs[0].id // empty' 2>/dev/null)"; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Could not query prior release runs; signed APK build will continue without emulator upgrade verification."
+            exit 0
+          fi
           if [ -z "$RUN_ID" ]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "No earlier successful main-branch signed release is available for upgrade testing."
             exit 0
           fi
-          ARTIFACT_ID="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$RUN_ID/artifacts?per_page=100" --jq '.artifacts // [] | map(select(.name == "wasti-nexus-signed-release-apk" and .expired == false)) | sort_by(.created_at) | last | .id // empty')"
+          if ! ARTIFACT_ID="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$RUN_ID/artifacts?per_page=100" --jq '.artifacts // [] | map(select(.name == "wasti-nexus-signed-release-apk" and .expired == false)) | sort_by(.created_at) | last | .id // empty' 2>/dev/null)"; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Could not query the prior run's artifacts; signed APK build will continue without emulator upgrade verification."
+            exit 0
+          fi
           if [ -z "$ARTIFACT_ID" ]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "The previous successful run has no unexpired signed APK artifact."
@@ -68,6 +76,7 @@ jobs:
       - name: Download the last verified signed release for upgrade testing
         if: steps.previous_release.outputs.available == 'true'
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           artifact-ids: ${{ steps.previous_release.outputs.artifact_id }}
           repository: ${{ github.repository }}
@@ -78,6 +87,11 @@ jobs:
         if: steps.previous_release.outputs.available == 'true'
         run: |
           set -euo pipefail
+          if [ ! -d previous-release ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Previous artifact was not extracted; emulator upgrade verification will be skipped."
+            exit 0
+          fi
           echo "Downloaded previous-release contents:"
           find previous-release -maxdepth 5 -type f -printf '%p (%s bytes)\\n'
           OLD_APK="$(find previous-release -type f -iname '*.apk' -print -quit)"
