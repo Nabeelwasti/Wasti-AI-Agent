@@ -1,39 +1,40 @@
 # Latest verified snapshot — 2026-12-13
 
-**Latest signed Android build:** WASTI NEXUS 0.5.28 (versionCode 33)  
-**Exact source commit:** `d091fc26f486686bb4a9e9758400d93c455d361a`  
-**Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)  
-**Release workflow:** [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356)  
-**Signed APK artifact:** `wasti-nexus-signed-release-apk` (artifact ID `16635837379`, 71,786,152 bytes; expires 2027-01-11).  
-**Artifact SHA-256:** `6effce3f4299dcf547a7fb5b99ed7dcc034997139e8fc3517f07707940cf8b2b`.
+**Current main candidate:** WASTI NEXUS 0.5.32 (versionCode 37)  
+**Main commit:** `53efd90d38fc21fbd22cf750b4b399d8380d574d`  
+**Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Exact-commit automated verification
+## Latest signed artifact and release state
 
-- Main CI [run 49017105358](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105358): all four jobs succeeded — Android debug build and JVM tests, Python/source validation, Cloudflare Worker syntax/tests, and deployed self-hosted-only gateway policy smoke test.
-- CodeQL [run 49017105360](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105360): Java/Kotlin, JavaScript/TypeScript and Python analysis jobs completed successfully. This confirms analysis ran; it does **not** mean all alerts have been triaged or that the repository has zero findings.
-- Signed release [run 49017105356](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49017105356): permanent-key signed release assembled; APK signature, package/install metadata, ABI and alignment checks succeeded; signed artifact uploaded.
-- The hosted Android emulator timed out waiting for `sys.boot_completed`; the workflow wrote `NOT VERIFIED: hosted Android emulator did not complete the upgrade test.` The in-place upgrade and app launch therefore did **not** run to completion. The workflow step is `continue-on-error` and its job can still finish successfully when emulator verification is unavailable.
-- Follow-up candidate 0.5.29 / versionCode 34 increases the emulator boot timeout to 600 seconds. Its own CI and release evidence must be checked after merge; this change does not retroactively verify 0.5.28.
+- **Latest completed signed APK:** WASTI NEXUS 0.5.30 (versionCode 35), [release run 49044721501](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49044721501), artifact ID `16647711354`.
+- **APK SHA-256:** `c2bbdeae506e00be70904114220d1640f92c9e8a3496d33663cb4f237bd927be`.
+- Signature, package/install metadata, ABI and zip alignment checks passed.
+- **Emulator upgrade result for 0.5.30: NOT VERIFIED.** The old workflow used a stale hard-coded previous-run reference; the emulator did not complete the in-place upgrade test. The APK artifact is signed, but do not treat its successful workflow as proof of emulator upgrade.
+- The release workflow was corrected in merged PR #65. It now discovers the latest successful main-branch signed artifact by ID, stages the APK under the runner temp directory, and bounds emulator upgrade verification to 15 minutes.
+- PR #65's own signed build, Android/JVM tests, Python/Worker checks and all three CodeQL language jobs passed. Its workflow validation confirmed discovery of run `49044721501`, artifact `16647711354`.
+- **Current 0.5.32 / versionCode 37 main CI, CodeQL and signed release runs are queued:** [CI run 49047164096](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164096), [security run 49047164116](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164116), [signed release run 49047164205](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164205). Do not call 0.5.32 released until the signed artifact is uploaded and the emulator report is inspected.
 
-## Implemented in 0.5.28
+## Merged implementation
 
-- Persistent document index encrypted with AES-256-GCM using Android Keystore, atomic persistence, SHA-256 integrity checks, local-only storage, and stale-entry reconciliation after a complete scan.
-- Incremental refresh on the next user-triggered storage scan: unchanged documents reuse cached extracted text; changed documents are re-extracted; deleted or inaccessible entries are reconciled when the scan completes. There is no continuous background watcher.
-- Local file-search Open and Share actions use Android FileProvider and MIME types, and are limited to validated search-result records and canonical shared-storage paths.
-- PDF extraction covers up to 500 pages, subject to the 20 MB input limit and 200,000-character extracted-output ceiling. Scanned-page OCR remains limited to 20 pages. Office/OpenDocument and image extraction retain their own bounds.
-- Report export supports PDF, PPTX, CSV, JSON, HTML, PNG, JPG/JPEG, TXT and MD. Export progress, path, size, Open, Share and Copy path actions are implemented.
+- **Battery-aware inference:** low battery is advisory; thermal and RAM safety gates remain.
+- **Multi-stage document collection analysis:** every extracted text chunk returned by the user-triggered scan is divided into bounded stages, analyzed, and synthesized with source/path/chunk evidence. One-stage collections return the full stage report. Scan truncation, extraction failures, unsupported formats and scanner caps remain visible limitations; this is not a claim that every file on the device is readable or that background indexing is active.
+- **Encrypted document index:** AES-256-GCM Android-Keystore encryption, integrity checks and incremental refresh on the next user-triggered scan. It is not continuously watched and is not included in the portable memory snapshot.
+- **Encrypted memory snapshot v1.1:** last 30 conversation turns and up to 100 saved personal-memory notes; v1.0 conversation-only snapshots remain readable. The portable codec uses PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-256-GCM; JVM tests cover round-trip, wrong passphrase, tampering and malformed parameters. Notes restore into the device's Keystore-encrypted store only after authenticated decryption and validation.
+- **Drive model restore:** interrupted `.part` downloads are preserved; the saved prefix is compared with the newly opened Drive stream before resuming. Exact size, SHA-256 and GGUF metadata are required before atomic installation. JVM tests cover matching, mismatched, short and empty prefixes.
+- **Release pipeline:** dynamic previous-artifact discovery and staging, read-only Actions API permission, bounded emulator verification, signature and install metadata validation.
 
-## Remaining implementation and release gates
+## Remaining production gates
 
-- **Multi-stage analysis is not complete.** The current analysis request sends a bounded evidence sample (up to 8 chunks × 1,200 characters in the storage-analysis path) to the selected model. The encrypted index improves retrieval but does not mean every indexed character has been analyzed by the model.
-- **Audio/video transcription and semantic video understanding are not implemented.** Media MIME support for file opening is not media understanding.
-- **Native Android GGUF function calling is not implemented.** Tool-capable local tasks require a compatible Termux llama.cpp server; selected online models can use the fixed approved tool loop. Never represent text-only native inference as an autonomous tool runtime.
-- **Background index watching is not implemented.** Incremental refresh happens when the user starts another scan.
-- **Physical device acceptance is outstanding.** Install v0.5.28 as an in-place upgrade without uninstalling or clearing app data, then test on the Redmi/HyperOS device.
-- **Security alert triage, real provider round-trip, encrypted-memory recovery drill, customer tenant isolation/quotas/monitoring and incident response remain separate production gates.**
-- Android shared-storage scanning cannot bypass app sandboxes, Android/data or Android/obb restrictions, permission denial, encrypted files, or unsupported formats. Phone RAM, thermal, battery and model context limits remain real constraints.
+1. **Audio and video:** no audio-file transcription or semantic video-understanding pipeline is implemented. Android image OCR/labels and video MIME support are not equivalent to audio/video understanding.
+2. **Native Android function calling/context:** the current native GGUF bridge remains text-generation only; native tool calling and configurable native context/KV-cache controls are not implemented. Tool-capable local agent tasks require a compatible Termux llama.cpp server; online tool calls remain limited to the fixed approved tool loop.
+3. **Hosted inference:** optional Workers AI/self-hosted routes exist in source, but no live hosted provider is configured and no authenticated production text/vision round-trip has been certified. Enabling a metered provider requires owner-controlled credentials/configuration and explicit cost approval.
+4. **Encrypted-memory recovery drill:** snapshot crypto and payload tests pass, but a live upload, restore-after-reinstall and cross-device recovery drill has not been performed. The document index is device-local and must be rebuilt with a fresh permissioned scan.
+5. **Security and customer isolation:** CodeQL analysis jobs pass, but this does not prove zero findings or completed alert triage. The gateway has scoped client keys and per-key rate limits; full tenant data isolation, quotas, monitoring, incident response and customer operations remain open.
+6. **Physical Redmi Note 14 Pro / HyperOS acceptance:** not run from this environment. Emulator checks do not prove Xiaomi-specific background, storage, permission, thermal, RAM, installer or model-download behavior.
+7. **Model lifecycle on-device:** Drive resume logic is implemented and unit-tested, but real Drive-provider interruption, process-death, low-storage, reinstall and recovery drills on the Redmi remain outstanding. Direct local download lifecycle testing also needs device validation.
+8. **Android shared-storage limits:** Android app sandboxes, Android/data/obb restrictions, denied permissions, encrypted files, unsupported formats and finite RAM/context limits remain real constraints.
 
-**Release classification:** v0.5.28 is a successfully signed release candidate with verified package/signature/metadata checks. Emulator upgrade/launch and physical-device acceptance are not verified. It is not a blanket production certification for all advertised future capabilities or customer deployments.
+**Release classification:** source implementation is substantially advanced and merged. The latest completed signed artifact is 0.5.30 / versionCode 35; its emulator upgrade result is explicitly **NOT VERIFIED**. Version 0.5.32 / versionCode 37 is the current main candidate, pending CI and signed release. No blanket production certification is claimed for unimplemented modalities, native tool calling, hosted inference, full customer isolation or physical-device acceptance.
 
 ---
 
