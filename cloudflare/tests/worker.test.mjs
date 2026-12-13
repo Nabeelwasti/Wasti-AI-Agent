@@ -17,6 +17,19 @@ const env = {
   },
 };
 
+test("CORS preflight permits the protected memory DELETE method for an allowlisted origin", async () => {
+  const response = await worker.fetch(new Request("https://nexus.example/v1/memory/snapshots/" + snapshotId, {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://console.example",
+      "Access-Control-Request-Method": "DELETE",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), { ...env, ALLOWED_ORIGINS: "https://console.example" });
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://console.example");
+  assert.match(response.headers.get("access-control-allow-methods") || "", /DELETE/);
+});
 function encryptedInput(id = snapshotId) {
   return {
     snapshot_id: id,
