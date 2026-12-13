@@ -10,7 +10,7 @@ if [ "$#" -eq 5 ]; then
   REPORT=$3
   GRADLE_FILE=$4
   AAPT=$5
-elif [ "$#" -eq 0 ] && [ -n "${NEXUS_OLD_APK:-}" ] && [ -n "${NEXUS_CURRENT_APK:-}" ] && [ -n "${NEXUS_REPORT:-}" ] && [ -n "${NEXUS_GRADLE_FILE:-}" ] && [ -n "${NEXUS_AAPT:-}" ]; then
+elif [ "$#" -eq 0 ] && [ -n "${NEXUS_OLD_APK:-}" ] && [ -n "${NEXUS_CURRENT_APK:-}" ] && [ -n "${NEXUS_REPORT:-}" ] && [ -n "${NEXUS_GRADLE_FILE:-}" ]; then
   OLD_APK=$NEXUS_OLD_APK
   CURRENT_APK=$NEXUS_CURRENT_APK
   REPORT=$NEXUS_REPORT
