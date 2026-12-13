@@ -579,6 +579,14 @@ test("scoped per-application keys can use self-hosted chat but cannot access per
     }), configured);
     assert.equal(chat.status, 200);
     assert.equal((await chat.json()).choices[0].message.content, "Scoped client inference works.");
+    const batch = await worker.fetch(clientRequest("/v1/tasks/batch", "POST", {
+      tasks: [{
+        task_id: "scoped-task",
+        request: { model: "private-qwen", messages: [{ role: "user", content: "parallel task" }], stream: false },
+      }],
+    }), configured);
+    assert.equal(batch.status, 200);
+    assert.equal((await batch.json()).completed, 1);
     const memory = await worker.fetch(clientRequest("/v1/memory/snapshots"), configured);
     assert.equal(memory.status, 403);
     const deleteMemory = await worker.fetch(clientRequest("/v1/memory/snapshots/00000000-0000-4000-8000-000000000000", "DELETE"), configured);
@@ -656,6 +664,52 @@ test("customer API fails closed without the rate-limit binding", async () => {
     NEXUS_RATE_LIMIT: undefined,
   });
   assert.equal(response.status, 503);
+});
+
+test("customer batch rate limits are charged once per independent task", async () => {
+  let charges = 0;
+  let providerCalls = 0;
+  const configured = {
+    ...env,
+    NEXUS_DEPLOYMENT_MODE: "customer",
+    NEXUS_RATE_LIMIT: {
+      async limit({ key }) {
+        assert.equal(key, "master");
+        charges += 1;
+        return { success: charges < 3 };
+      },
+    },
+    NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+      id: "rate-host",
+      base_url: "https://rate.example/v1",
+      api_key_env: "RATE_HOST_KEY",
+      models: [{
+        id: "rate-model",
+        enabled: true,
+        commercial_allowed: true,
+        license_status: "verified",
+        capabilities: ["chat"],
+      }],
+    }] }),
+    RATE_HOST_KEY: "rate-provider-secret",
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    providerCalls += 1;
+    return Response.json({ choices: [{ message: { content: "should not dispatch" } }] });
+  };
+  try {
+    const tasks = Array.from({ length: 3 }, (_, index) => ({
+      task_id: "rate-" + index,
+      request: { model: "rate-model", messages: [{ role: "user", content: "task" }] },
+    }));
+    const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", { tasks }), configured);
+    assert.equal(response.status, 429);
+    assert.equal(charges, 3);
+    assert.equal(providerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("customer API returns 429 when the per-key rate limit is exceeded", async () => {
