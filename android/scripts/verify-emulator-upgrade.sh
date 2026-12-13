@@ -24,15 +24,21 @@ fi
 STAGE="validating upgrade-test inputs"
 trap 'status=$?; if [ "$status" -ne 0 ]; then printf "FAIL: %s (exit status %s).\n" "$STAGE" "$status" > "$REPORT"; fi' 0
 
+set_stage() {
+  STAGE=$1
+  printf 'NEXUS_UPGRADE_STAGE: %s\n' "$STAGE"
+}
+set_stage "validating upgrade-test inputs"
+
 test -s "$OLD_APK"
 test -s "$CURRENT_APK"
 test -x "$AAPT"
 
-STAGE="reading previous APK version metadata"
+set_stage "reading previous APK version metadata"
 OLD_VERSION_CODE="$("$AAPT" dump badging "$OLD_APK" | sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p")"
 test -n "$OLD_VERSION_CODE"
 
-STAGE="reading current APK version metadata"
+set_stage "reading current APK version metadata"
 CURRENT_VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' "$GRADLE_FILE")"
 test -n "$CURRENT_VERSION_CODE"
 test "$CURRENT_VERSION_CODE" -gt "$OLD_VERSION_CODE"
@@ -43,15 +49,15 @@ install_apk() {
   shift 2
   attempt=1
   while [ "$attempt" -le 2 ]; do
-    STAGE="$label (attempt $attempt/2)"
+    set_stage "$label (attempt $attempt/2)"
     # Non-streaming install avoids a long-lived package-manager streaming pipe
     # on software-rendered, TCG-only GitHub-hosted emulators.
-    if adb install --no-streaming "$@" "$apk"; then
+    if timeout 300s adb install --no-streaming "$@" "$apk"; then
       return 0
     fi
     if [ "$attempt" -lt 2 ]; then
       echo "Install attempt $attempt failed; waiting for Android package services before retry."
-      adb wait-for-device || true
+      timeout 60s adb wait-for-device || true
       sleep 15
       attempt=$((attempt + 1))
     else
@@ -60,39 +66,39 @@ install_apk() {
   done
 }
 
-STAGE="installing previous signed APK"
+set_stage "installing previous signed APK"
 install_apk "installing previous signed APK" "$OLD_APK"
-STAGE="verifying previous package version"
-OLD_PACKAGE_INFO="$(adb shell dumpsys package ai.wasti.nexus)"
+set_stage "verifying previous package version"
+OLD_PACKAGE_INFO="$(timeout 90s adb shell dumpsys package ai.wasti.nexus)"
 printf '%s\n' "$OLD_PACKAGE_INFO" | grep -F "versionCode=$OLD_VERSION_CODE" >/dev/null
 
-STAGE="updating app with current signed APK"
+set_stage "updating app with current signed APK"
 install_apk "updating app with current signed APK" "$CURRENT_APK" -r
-STAGE="verifying updated package version"
-CURRENT_PACKAGE_INFO="$(adb shell dumpsys package ai.wasti.nexus)"
+set_stage "verifying updated package version"
+CURRENT_PACKAGE_INFO="$(timeout 90s adb shell dumpsys package ai.wasti.nexus)"
 printf '%s\n' "$CURRENT_PACKAGE_INFO" | grep -F "versionCode=$CURRENT_VERSION_CODE" >/dev/null
-adb shell pm path ai.wasti.nexus
+timeout 30s adb shell pm path ai.wasti.nexus
 
-STAGE="clearing logcat before cold start"
-adb logcat -c
-STAGE="launching app after in-place update"
-START_OUTPUT="$(adb shell am start -W -n ai.wasti.nexus/.MainActivity)"
+set_stage "clearing logcat before cold start"
+timeout 30s adb logcat -c
+set_stage "launching app after in-place update"
+START_OUTPUT="$(timeout 120s adb shell am start -W -n ai.wasti.nexus/.MainActivity)"
 printf '%s\n' "$START_OUTPUT"
 printf '%s\n' "$START_OUTPUT" | grep -F "Status: ok" >/dev/null
-STAGE="waiting for app cold-start stability"
+set_stage "waiting for app cold-start stability"
 sleep 10
 
-STAGE="verifying app process remains alive"
-PID="$(adb shell pidof ai.wasti.nexus)"
+set_stage "verifying app process remains alive"
+PID="$(timeout 30s adb shell pidof ai.wasti.nexus)"
 PID="$(printf '%s' "$PID" | tr -d '\r')"
 test -n "$PID"
 
-STAGE="checking AndroidRuntime for fatal exceptions"
-LOGCAT="$(adb logcat -d -t 1000 -s AndroidRuntime:E)"
+set_stage "checking AndroidRuntime for fatal exceptions"
+LOGCAT="$(timeout 60s adb logcat -d -t 1000 -s AndroidRuntime:E)"
 if printf '%s\n' "$LOGCAT" | grep -F "FATAL EXCEPTION" >/dev/null; then
   echo "Android runtime reported a fatal exception during cold start." >&2
   exit 1
 fi
 
-STAGE="writing successful upgrade evidence"
+set_stage "writing successful upgrade evidence"
 printf '%s\n' "PASS: previous signed build upgraded in place; app cold-started, stayed alive for 10 seconds and emitted no fatal AndroidRuntime exception." > "$REPORT"
