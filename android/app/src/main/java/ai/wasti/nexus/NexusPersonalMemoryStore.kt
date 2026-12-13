@@ -80,6 +80,21 @@ internal object NexusPersonalMemoryStore {
             .map { it.first.text }
     }
 
+    @Synchronized
+    fun replaceAll(context: Context, notes: List<NexusPersonalMemoryNote>) {
+        require(notes.size <= MAX_NOTES) { "A memory backup may contain at most $MAX_NOTES notes." }
+        val seen = HashSet<String>()
+        notes.forEach { note ->
+            require(note.id.matches(Regex("^[A-Za-z0-9-]{1,64}$"))) { "A memory backup contains an invalid note ID." }
+            require(seen.add(note.id)) { "A memory backup contains duplicate note IDs." }
+            require(note.createdAt > 0L) { "A memory backup contains an invalid creation timestamp." }
+            require(note.text.isNotBlank() && note.text.length <= MAX_NOTE_CHARS) {
+                "A memory backup contains an empty or oversized note."
+            }
+        }
+        writeAll(context, notes)
+    }
+
     private fun readAll(context: Context): List<NexusPersonalMemoryNote> {
         val target = file(context)
         if (!target.baseFile.exists() && !File(target.baseFile.path + ".bak").exists()) return emptyList()
