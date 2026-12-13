@@ -29,3 +29,9 @@ This repository is public. The only permitted personal-memory payload is **clien
 The API lists newest snapshots first and supports cross-device restore when the user enters the same recovery passphrase on each device.
 
 The Cloudflare Worker forwards directly to GitHub's Contents API. It does not use KV, D1, R2, Durable Objects or Vectorize.
+
+## Android portable snapshot payloads
+
+Android snapshot payload version 1.1 contains the last 30 conversation turns and up to 100 explicitly saved personal-memory notes. The entire payload is encrypted client-side with the user's recovery passphrase before it is written locally or sent to the gateway. Personal notes are restored into the device's Keystore-encrypted local store only after authenticated decryption and payload validation succeed.
+
+Version 1.0 conversation-only snapshots remain readable; restoring one leaves existing personal notes unchanged. The encrypted document knowledge index is intentionally not embedded in this snapshot format: it is device-local, tied to the Android Keystore, and can be rebuilt by running a fresh, permissioned storage scan after reinstall or on another device. A backup/restore drill must verify the conversation and notes independently; never claim the document index was backed up by this format.

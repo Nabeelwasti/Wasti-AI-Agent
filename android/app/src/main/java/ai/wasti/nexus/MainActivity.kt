@@ -364,9 +364,18 @@ class MainActivity : ComponentActivity() {
             messages.put(JSONObject().put("role", "user").put("content", user))
             messages.put(JSONObject().put("role", "assistant").put("content", assistant))
         }
+        val personalNotes = JSONArray().apply {
+            NexusPersonalMemoryStore.list(applicationContext).forEach { note ->
+                put(JSONObject()
+                    .put("id", note.id)
+                    .put("created_at", note.createdAt)
+                    .put("text", note.text))
+            }
+        }
         val plaintext = JSONObject()
-            .put("schema_version", "1.0")
+            .put("schema_version", "1.1")
             .put("messages", messages)
+            .put("personal_notes", personalNotes)
             .toString()
             .toByteArray(Charsets.UTF_8)
         require(plaintext.size <= 700 * 1024) { "Memory snapshot is too large. Save a shorter conversation." }
@@ -438,7 +447,11 @@ class MainActivity : ComponentActivity() {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, deriveMemoryKey(passphrase, salt), GCMParameterSpec(128, nonce))
         val payload = JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+        require(payload.optString("schema_version") in setOf("1.0", "1.1")) {
+            "Unsupported memory snapshot payload version."
+        }
         val messages = payload.getJSONArray("messages")
+        require(messages.length() <= 60) { "Memory snapshot contains too many conversation messages." }
         val restored = mutableListOf<Pair<String, String>>()
         var pendingUser: String? = null
         for (index in 0 until messages.length()) {
@@ -455,6 +468,25 @@ class MainActivity : ComponentActivity() {
             }
         }
         require(restored.isNotEmpty()) { "The encrypted snapshot contains no complete conversation turns." }
+        // Version 1.0 snapshots remain compatible and leave existing personal notes untouched.
+        // Version 1.1 restores notes only after the encrypted payload and chat history validate.
+        if (payload.optString("schema_version") == "1.1") {
+            require(payload.has("personal_notes") && payload.optJSONArray("personal_notes") != null) {
+                "Version 1.1 memory snapshot is missing its personal-notes collection."
+            }
+        }
+        payload.optJSONArray("personal_notes")?.let { notesArray ->
+            require(notesArray.length() <= 100) { "Memory snapshot contains too many personal notes." }
+            val notes = (0 until notesArray.length()).map { index ->
+                val item = notesArray.getJSONObject(index)
+                NexusPersonalMemoryNote(
+                    id = item.getString("id"),
+                    createdAt = item.getLong("created_at"),
+                    text = item.getString("text")
+                )
+            }
+            NexusPersonalMemoryStore.replaceAll(applicationContext, notes)
+        }
         return restored
     }
 
