@@ -86,6 +86,44 @@ test("Cloudflare AI bindings are ignored and no first-party hosted inference mod
   assert.equal(response.status, 404);
   assert.equal(calls, 0);
 });
+test("model catalogue exposes the Hybrid alias only when two eligible brains exist", async () => {
+  const oneModelConfig = {
+    ...env,
+    NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+      id: "one-host",
+      base_url: "https://one.example/v1",
+      models: [{
+        id: "one-model",
+        enabled: true,
+        commercial_allowed: true,
+        license_status: "verified",
+        capabilities: ["chat"],
+      }],
+    }] }),
+  };
+  const oneResponse = await worker.fetch(authedRequest("/v1/models"), oneModelConfig);
+  const oneIds = (await oneResponse.json()).data.map(model => model.id);
+  assert.ok(oneIds.includes("nexus-auto"));
+  assert.ok(!oneIds.includes("nexus-hybrid"));
+
+  const twoModelConfig = {
+    ...env,
+    NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+      id: "two-host",
+      base_url: "https://two.example/v1",
+      models: [
+        { id: "brain-a", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] },
+        { id: "brain-b", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] },
+      ],
+    }] }),
+  };
+  const twoResponse = await worker.fetch(authedRequest("/v1/models"), twoModelConfig);
+  const twoIds = (await twoResponse.json()).data.map(model => model.id);
+  assert.ok(twoIds.includes("brain-a"));
+  assert.ok(twoIds.includes("brain-b"));
+  assert.ok(twoIds.includes("nexus-hybrid"));
+});
+
 test("opt-in Cloudflare Workers AI exposes two licence-verified hosted models without a provider API key", async () => {
   const calls = [];
   const configured = {
