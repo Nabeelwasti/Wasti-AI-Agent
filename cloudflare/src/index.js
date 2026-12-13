@@ -836,10 +836,21 @@ async function single(request, env, headers) {
 }
 
 // Reuse the single-chat path per task so licence, capability, request and tool-safety checks stay identical.
-async function batchTasks(request, env, headers) {
+async function batchTasks(request, env, headers, authorization) {
   const body = await parseJson(request);
   if (!Array.isArray(body.tasks) || body.tasks.length < 1 || body.tasks.length > 8) {
     throw new GatewayError("A batch must contain between one and eight tasks.", 400);
+  }
+  if (String(env.NEXUS_DEPLOYMENT_MODE || "customer").toLowerCase() === "customer") {
+    try {
+      for (let unit = 1; unit < body.tasks.length; unit++) {
+        const { success } = await env.NEXUS_RATE_LIMIT.limit({ key: authorization.rate_limit_key });
+        if (!success) throw new GatewayError("Rate limit exceeded. Please retry shortly.", 429);
+      }
+    } catch (error) {
+      if (error instanceof GatewayError) throw error;
+      throw new GatewayError("Gateway rate limiting is temporarily unavailable.", 503);
+    }
   }
   const ids = body.tasks.map(task => task && task.task_id);
   if (ids.some(id => typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id))) {
@@ -1414,27 +1425,12 @@ export default {
           return json({ error: { message: "Gateway rate limiting is not configured." } }, 503, headers);
         }
         try {
-          // Charge batch requests per task, not per HTTP envelope, to prevent
-          // a single client request from multiplying provider work for one quota unit.
-          let rateUnits = 1;
-          if (request.method === "POST" && url.pathname === "/v1/tasks/batch") {
-            try {
-              const batchBody = await request.clone().json();
-              if (Array.isArray(batchBody?.tasks)) {
-                rateUnits = Math.max(1, Math.min(batchBody.tasks.length, 8));
-              }
-            } catch {
-              // The route parser returns the canonical malformed-body response.
-            }
-          }
-          for (let unit = 0; unit < rateUnits; unit++) {
-            const { success } = await env.NEXUS_RATE_LIMIT.limit({ key: authorization.rate_limit_key });
-            if (!success) {
-              return json({ error: { message: "Rate limit exceeded. Please retry shortly." } }, 429, {
-                ...headers,
-                "Retry-After": "60",
-              });
-            }
+          const { success } = await env.NEXUS_RATE_LIMIT.limit({ key: authorization.rate_limit_key });
+          if (!success) {
+            return json({ error: { message: "Rate limit exceeded. Please retry shortly." } }, 429, {
+              ...headers,
+              "Retry-After": "60",
+            });
           }
         } catch {
           return json({ error: { message: "Gateway rate limiting is temporarily unavailable." } }, 503, headers);
@@ -1468,7 +1464,7 @@ export default {
         return await hybrid(request, env, headers);
       }
       if (request.method === "POST" && url.pathname === "/v1/tasks/batch") {
-        return await batchTasks(request, env, headers);
+        return await batchTasks(request, env, headers, authorization);
       }
       if (env.ASSETS) return env.ASSETS.fetch(request);
       return json({ error: { message: "Not found" } }, 404, headers);
