@@ -124,7 +124,7 @@ test("model catalogue exposes the Hybrid alias only when two eligible brains exi
   assert.ok(twoIds.includes("nexus-hybrid"));
 });
 
-test("opt-in Cloudflare Workers AI exposes two licence-verified hosted models without a provider API key", async () => {
+test("opt-in Cloudflare Workers AI exposes licence-verified hosted models without a provider API key", async () => {
   const calls = [];
   const configured = {
     ...env,
@@ -139,13 +139,15 @@ test("opt-in Cloudflare Workers AI exposes two licence-verified hosted models wi
   const health = await worker.fetch(new Request("https://nexus.example/healthz"), configured);
   const healthData = await health.json();
   assert.equal(healthData.cloudflare_ai_enabled, true);
-  assert.equal(healthData.configured_models, 2);
+  assert.equal(healthData.configured_models, 3);
   assert.equal(healthData.inference_backend, "cloudflare-workers-ai-plus-self-hosted-provider-relay");
 
   const catalogue = await worker.fetch(authedRequest("/v1/models"), configured);
   const models = (await catalogue.json()).data;
   assert.ok(models.some(model => model.id === "nexus-glm-4.7-flash" && model.capabilities.includes("tools")));
   assert.ok(models.some(model => model.id === "nexus-granite-4.0-h-micro" && model.license === "Apache-2.0"));
+  assert.ok(models.some(model => model.id === "nexus-qwen3.8-27b-vision" &&
+    model.capabilities.includes("vision") && model.license === "Apache-2.0"));
 
   const response = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
     model: "nexus-glm-4.7-flash",
@@ -162,6 +164,57 @@ test("opt-in Cloudflare Workers AI exposes two licence-verified hosted models wi
   assert.equal(calls[0].options.max_completion_tokens, 1024);
   assert.equal(calls[0].options.stream, false);
   assert.equal("Authorization" in calls[0].options, false);
+});
+
+test("Workers AI vision requests are routed to the Qwen vision model with image content intact", async () => {
+  const calls = [];
+  const configured = {
+    ...env,
+    NEXUS_WORKERS_AI_ENABLED: "true",
+    AI: {
+      async run(model, input, options) {
+        calls.push({ model, input, options });
+        return { choices: [{ message: { role: "assistant", content: "A red rectangle sits beside a blue circle." } }] };
+      },
+    },
+  };
+  const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAABPklEQVR4nO3bQRLCIBBEUWJ5/yvHBWv4hDBM2vTfao36ijIkxuM8z+LafbLfwNMzEGQgyECQgSADQQaCvs1HjmPTW3j2RswrCDIQZCDIQJCBoPZRTK3OUffOcfIfgHBDUp8wx6QNdGmvNsekCjS9jb3KJPklfX+TPz5BD2jVKdDgHDGgtSeII9OUgCJOn3GmElBKMkBxV1/6k2WAstIAir5415mvAZSYANCea7+tVxEAys1AkIEgA0EGggwEGQgyECQAtOe3+9arCADlpgEUvYg68zWAEpMBiltE/ckyQFkpAUUsIpypBFRWG41MEwMq64wG5+gBlRVG4xNUb16on3Diauxb7u6oXWJ64/1BNWR6+x1mtaCdpOSX9M4MBBkIMhBkIMhAkIGg9j7o2f9z25ZXEGQgyECQgSADQQaCfrTjOY0kVUYhAAAAAElFTkSuQmCC";
+  const response = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+    model: "nexus-qwen3.8-27b-vision",
+    messages: [{ role: "user", content: [
+      { type: "text", text: "Describe the image." },
+      { type: "image_url", image_url: { url: image } },
+    ] }],
+    max_tokens: 2048,
+    stream: false,
+  }), configured);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.choices[0].message.content, "A red rectangle sits beside a blue circle.");
+  assert.equal(data.nexus.provider, "cloudflare-workers-ai");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, "@cf/qwen/qwen3.8-27b");
+  assert.equal(calls[0].input.max_completion_tokens, 256);
+  assert.equal(calls[0].input.messages[0].content[1].type, "image_url");
+  assert.equal(calls[0].options.rejectIfBusy, true);
+  assert.ok(calls[0].options.signal instanceof AbortSignal);
+});
+
+test("Workers AI request timeout returns a bounded gateway error", async () => {
+  const configured = {
+    ...env,
+    NEXUS_WORKERS_AI_ENABLED: "true",
+    NEXUS_WORKERS_AI_TIMEOUT_MS: "100",
+    AI: { async run() { return new Promise(() => {}); } },
+  };
+  const response = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+    model: "nexus-glm-4.7-flash",
+    messages: [{ role: "user", content: "Wait forever." }],
+    stream: false,
+  }), configured);
+  assert.equal(response.status, 504);
+  const data = await response.json();
+  assert.match(data.error.message, /timed out/i);
 });
 
 test("Workers AI function calls are schema-validated and tool results continue through the same model", async () => {
