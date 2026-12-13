@@ -153,8 +153,11 @@ internal object DriveModelWorkspace {
 
         fun commitVerifiedTemporary(): String {
             val actualHash = sha256(temporary)
-            require(actualHash.equals(model.sha256, ignoreCase = true)) {
-                "SHA-256 verification failed. The incomplete or damaged Drive transfer was rejected."
+            if (!actualHash.equals(model.sha256, ignoreCase = true)) {
+                temporary.delete()
+                throw IllegalStateException(
+                    "SHA-256 verification failed. The incomplete or damaged Drive transfer was rejected."
+                )
             }
             try {
                 temporary.inputStream().use { GgufMetadataReader.create().readStructuredMetadata(it) }
@@ -254,12 +257,7 @@ internal object DriveModelWorkspace {
         require(copied == expectedSize) {
             "Incomplete Drive transfer. Expected $expectedSize bytes, received $copied. The partial file was preserved; retry to resume."
         }
-        try {
-            commitVerifiedTemporary()
-        } catch (error: Exception) {
-            temporary.delete()
-            throw error
-        }
+        commitVerifiedTemporary()
     }
 
     suspend fun archiveAllModelsToDrive(
