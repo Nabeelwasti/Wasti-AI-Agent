@@ -1251,6 +1251,31 @@ async function memorySnapshots(request, env, headers, url) {
     }
     return json({ object: "memory.snapshot", data: record }, 200, headers);
   }
+  if (request.method === "DELETE" && match) {
+    const snapshotId = match[1].toLowerCase();
+    if (!SNAPSHOT_ID_PATTERN.test(snapshotId)) throw new GatewayError("snapshot_id must be a UUID", 400);
+    const listing = await githubMemoryRequest(config, `${contentsBase}?ref=${encodeURIComponent(config.branch)}`);
+    if (listing.status === 404 || !Array.isArray(listing.data)) throw new GatewayError("Memory snapshot not found", 404);
+    const file = listing.data.find(item =>
+      item?.type === "file" && new RegExp("^\\d{13}-" + snapshotId + "\\.json$", "i").test(String(item.name || ""))
+    );
+    if (!file?.name || typeof file.sha !== "string" || !/^[a-f0-9]{40}$/i.test(file.sha)) {
+      throw new GatewayError("Memory snapshot not found", 404);
+    }
+    const path = `${contentsBase}/${encodeURIComponent(file.name)}`;
+    const deleted = await githubMemoryRequest(config, path, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: `memory: delete encrypted snapshot ${snapshotId}`,
+        sha: file.sha,
+        branch: config.branch,
+      }),
+    });
+    if (deleted.status === 404) throw new GatewayError("Memory snapshot was already deleted", 404);
+    if (deleted.status === 422) throw new GatewayError("Memory snapshot changed before deletion; refresh the backup list and retry", 409);
+    return json({ object: "memory.snapshot.deleted", snapshot_id: snapshotId }, 200, headers);
+  }
   return null;
 }
 
