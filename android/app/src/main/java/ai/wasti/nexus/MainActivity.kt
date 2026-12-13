@@ -2221,9 +2221,9 @@ private fun NexusScreen(
                                             localServerAvailable = localServerAvailable,
                                             prompt = textContextPrompt
                                         )
-                                        // Native Android inference is text-only. If a compatible Termux
-                                        // tool server is available, route there; otherwise preserve ordinary
-                                        // local chat and clearly avoid claiming that phone tools ran.
+                                        // The Arm/llama.cpp bridge remains text-only. A selected LiteRT-LM
+                                        // model can expose structured tools through the approval-gated NEXUS loop;
+                                        // otherwise use the compatible Termux tool server or keep local chat text-only.
                                         val decision = NexusRuntimePolicy.resolveAgentToolRoute(
                                             policyDecision,
                                             toolsEnabled = agentToolsEnabled && !storageAnalysisRequest && mode != NexusMode.ONLINE,
