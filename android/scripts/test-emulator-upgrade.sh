@@ -50,7 +50,7 @@ case "$1" in
         ;;
       --pid=*)
         if [ "${NEXUS_TEST_FATAL:-0}" = "1" ]; then
-          echo "FATAL EXCEPTION: simulated app crash" >&2
+          echo "FATAL EXCEPTION: simulated app crash"
         fi
         ;;
       *) echo "Unexpected adb logcat command: $*" >&2; exit 1;;
