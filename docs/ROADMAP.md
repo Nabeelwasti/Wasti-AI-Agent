@@ -98,6 +98,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Snapshot payload v1.1 includes the last 30 conversation turns and up to 100 saved personal-memory notes; v1.0 conversation-only snapshots remain readable. Personal notes are restored into the device's Android-Keystore-encrypted store only after authenticated decryption and validation.
 - [x] Portable PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM codec extracted and covered by JVM round-trip, wrong-passphrase, ciphertext-tamper and malformed-parameter tests; existing base64url envelope format retained.
 - [x] Explicitly confirmed deletion of the newest local or GitHub encrypted snapshot; the Worker delete route remains master-key-only, checks the current Git blob SHA, and documents that Git history/forks may retain previous ciphertext.
+- [x] Explicitly confirmed deletion of the newest local or GitHub encrypted snapshot; the Worker delete route remains master-key-only, checks the current Git blob SHA, and documents that Git history/forks may retain previous ciphertext.
 - [ ] Live upload, restore and cross-device recovery drill. The document knowledge index is deliberately device-local and must be rebuilt by a fresh permissioned scan after reinstall or on another device.
 - [x] Documented current retention, deletion and export behavior in [DATA_RETENTION_AND_DELETION.md](DATA_RETENTION_AND_DELETION.md), including the limits of GitHub-history deletion and device-bound keys.
 - [ ] Permission-scoped tool registry and approvals.
