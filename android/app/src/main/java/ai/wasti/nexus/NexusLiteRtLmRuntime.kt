@@ -124,19 +124,19 @@ internal class NexusLiteRtLmRuntime(
                 val result = when {
                     draft == null -> {
                         runCatching {
-                            NexusActionAuditStore.append(appContext, call.name, "BLOCKED", "Unsupported or malformed native tool request; no action was executed.")
+                            NexusActionAuditStore.append(appContext, call.name, "DENIED", "Unsupported or malformed native tool request; no action was executed.")
                         }
                         "This tool request was blocked because its name or arguments were invalid. No action was executed."
                     }
                     !toolsEnabled -> {
                         runCatching {
-                            NexusActionAuditStore.append(appContext, draft.name, "BLOCKED", "Native agent tools were disabled for this request.")
+                            NexusActionAuditStore.append(appContext, draft.name, "DENIED", "Native agent tools were disabled for this request.")
                         }
                         "Agent tools are disabled for this request. No phone action was executed."
                     }
                     totalCalls > MAX_TOOL_CALLS -> {
                         runCatching {
-                            NexusActionAuditStore.append(appContext, draft.name, "BLOCKED", "Per-turn native tool-call limit reached.")
+                            NexusActionAuditStore.append(appContext, draft.name, "DENIED", "Per-turn native tool-call limit reached.")
                         }
                         "The safe per-turn tool-call limit was reached. No further action was executed."
                     }
