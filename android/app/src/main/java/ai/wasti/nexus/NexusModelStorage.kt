@@ -46,7 +46,7 @@ internal object NexusModelStorage {
         }
         return directories.filterNotNull()
             .flatMap { directory -> directory.listFiles()?.toList().orEmpty() }
-            .filter(::isUsableGguf)
+            .filter(::isUsableModelFile)
             .distinctBy { it.name.lowercase() }
             .sortedBy { it.name.lowercase() }
             .map { it.canonicalPath }
@@ -55,9 +55,15 @@ internal object NexusModelStorage {
     fun isManagedModel(context: Context, path: String): Boolean {
         val target = runCatching { File(path).canonicalFile }.getOrNull() ?: return false
         val managed = runCatching { directory(context) }.getOrNull() ?: return false
-        return target.parentFile == managed && isUsableGguf(target)
+        return target.parentFile == managed && isUsableModelFile(target)
     }
 
+    internal fun isUsableModelFile(file: File): Boolean =
+        file.isFile &&
+            NexusModelFormatPolicy.canImport(file.name) &&
+            file.length() > 1024L * 1024L
+
+    /** Backward-compatible GGUF predicate for callers that explicitly need GGUF. */
     internal fun isUsableGguf(file: File): Boolean =
         file.isFile && file.extension.equals("gguf", ignoreCase = true) &&
             file.length() > 1024L * 1024L
