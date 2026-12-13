@@ -111,7 +111,7 @@ internal object NexusAgentToolRuntime {
         return NexusAgentToolDraft(id, name, description, args)
     }
 
-    suspend fun execute(context: Context, draft: NexusAgentToolDraft, allowFileContextOnline: Boolean): String =
+    suspend fun execute(\n        context: Context,\n        draft: NexusAgentToolDraft,\n        allowFileContextOnline: Boolean,\n        localOnly: Boolean = false\n    ): String =
         when (draft.name) {
             "nexus_read_screen" -> withContext(Dispatchers.Main.immediate) {
                 val service = NexusAccessibilityService.current()
@@ -164,7 +164,7 @@ internal object NexusAgentToolRuntime {
                 else "Matching contact names (phone numbers withheld):\n" + names.joinToString("\n") { "• $it" }
             }
             "nexus_search_shared_files" -> withContext(Dispatchers.IO) {
-                if (!allowFileContextOnline) return@withContext "Online file sharing is disabled. The user must enable the separate setting before file excerpts can be sent to an online model."
+                if (!localOnly && !allowFileContextOnline) return@withContext "Online file sharing is disabled. The user must enable the separate setting before file excerpts can be sent to an online model."
                 if (!NexusFileSearch.hasAccess()) {
                     val opened = NexusSystemAccess.openFeaturePermissionSettings(context, "shared_storage")
                     return@withContext if (opened) "Android All files access settings opened. Grant access only if you want NEXUS to search shared phone storage, then return and retry. No files were searched." else "Android All files access settings could not be opened. No files were searched."
