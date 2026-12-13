@@ -950,7 +950,7 @@ test("auto model is advertised and routes to a compatible self-hosted model", as
     };
     const catalogue = await worker.fetch(authedRequest("/v1/models"), configured);
     const ids = (await catalogue.json()).data.map(model => model.id);
-    assert.deepEqual(ids, ["general-chat", "qwen-coder", "nexus-auto"]);
+    assert.deepEqual(ids, ["general-chat", "qwen-coder", "nexus-auto", "nexus-hybrid"]);
 
     const response = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
       model: "nexus-auto",
