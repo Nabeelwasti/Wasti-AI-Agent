@@ -985,7 +985,7 @@ class MainActivity : ComponentActivity() {
         key: String,
         tasks: List<String>
     ): List<Pair<String, String>> = withContext(Dispatchers.IO) {
-        val cleanTasks = tasks.map(String::trim).filter(String::isNotEmpty)
+        val cleanTasks = tasks.map { it.trim() }.filter { it.isNotEmpty() }
         require(cleanTasks.size in 1..8) { "Enter between one and eight independent tasks." }
         val root = url.trim().trimEnd('/')
         val local = NexusRuntimePolicy.isLoopbackHttp(root)
@@ -3932,15 +3932,18 @@ private fun NexusScreen(
                                     parallelTasksBusy = true
                                     busy = true
                                     parallelTasksResult = ""
-                                    scope.launch {
+                                    activeGenerationJob = scope.launch {
                                         try {
                                             val results = onRunParallelTasks(url, key, taskLines)
                                             parallelTasksResult = results.joinToString("\n\n") { (id, result) -> "$id\n$result" }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
                                         } catch (error: Exception) {
                                             parallelTasksResult = "Batch request failed: ${error.message ?: "Unknown error"}"
                                         } finally {
                                             parallelTasksBusy = false
                                             busy = false
+                                            activeGenerationJob = null
                                         }
                                     }
                                 }
