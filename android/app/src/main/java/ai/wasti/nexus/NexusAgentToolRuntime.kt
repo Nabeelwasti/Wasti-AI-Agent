@@ -111,7 +111,12 @@ internal object NexusAgentToolRuntime {
         return NexusAgentToolDraft(id, name, description, args)
     }
 
-    suspend fun execute(\n        context: Context,\n        draft: NexusAgentToolDraft,\n        allowFileContextOnline: Boolean,\n        localOnly: Boolean = false\n    ): String =
+    suspend fun execute(
+        context: Context,
+        draft: NexusAgentToolDraft,
+        allowFileContextOnline: Boolean,
+        localOnly: Boolean = false
+    ): String =
         when (draft.name) {
             "nexus_read_screen" -> withContext(Dispatchers.Main.immediate) {
                 val service = NexusAccessibilityService.current()
