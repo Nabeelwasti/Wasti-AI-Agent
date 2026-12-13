@@ -20,6 +20,18 @@ else
   exit 2
 fi
 
+# Large signed APKs can take several minutes to install on software-rendered TCG
+# emulators. Keep the budget configurable, but reject values that are too short
+# to provide meaningful verification or so long that they can exhaust the job.
+INSTALL_TIMEOUT_SECONDS=${NEXUS_ADB_INSTALL_TIMEOUT_SECONDS:-900}
+case "$INSTALL_TIMEOUT_SECONDS" in
+  ''|*[!0-9]*) echo "NEXUS_ADB_INSTALL_TIMEOUT_SECONDS must be an integer." >&2; exit 2 ;;
+esac
+if [ "$INSTALL_TIMEOUT_SECONDS" -lt 300 ] || [ "$INSTALL_TIMEOUT_SECONDS" -gt 1200 ]; then
+  echo "NEXUS_ADB_INSTALL_TIMEOUT_SECONDS must be between 300 and 1200 seconds." >&2
+  exit 2
+fi
+
 # Preserve the exact stage that failed; a generic exit code hid the last CI fault.
 STAGE="validating upgrade-test inputs"
 trap 'status=$?; if [ "$status" -ne 0 ]; then printf "FAIL: %s (exit status %s).\n" "$STAGE" "$status" > "$REPORT"; fi' 0
@@ -51,9 +63,19 @@ install_apk() {
   while [ "$attempt" -le 2 ]; do
     set_stage "$label (attempt $attempt/2)"
     # Non-streaming install avoids a long-lived package-manager streaming pipe
-    # on software-rendered, TCG-only GitHub-hosted emulators.
-    if timeout 300s adb install --no-streaming "$@" "$apk"; then
+    # on software-rendered, TCG-only GitHub-hosted emulators. A full signed APK
+    # can exceed five minutes to transfer and scan on a TCG-only runner.
+    if timeout "${INSTALL_TIMEOUT_SECONDS}s" adb install --no-streaming "$@" "$apk"; then
       return 0
+    else
+      install_status=$?
+      if [ "$install_status" -eq 124 ]; then
+        echo "Timed out installing $label after $INSTALL_TIMEOUT_SECONDS seconds; collecting emulator diagnostics." >&2
+        timeout 30s adb get-state >&2 || true
+        timeout 30s adb shell df -h /data >&2 || true
+        return "$install_status"
+      fi
+      echo "adb install failed for $label with exit status $install_status." >&2
     fi
     if [ "$attempt" -lt 2 ]; then
       echo "Install attempt $attempt failed; waiting for Android package services before retry."
