@@ -53,7 +53,12 @@ test -n "$OLD_VERSION_CODE"
 set_stage "reading current APK version metadata"
 CURRENT_VERSION_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' "$GRADLE_FILE")"
 test -n "$CURRENT_VERSION_CODE"
-test "$CURRENT_VERSION_CODE" -gt "$OLD_VERSION_CODE"
+
+set_stage "validating current version is newer than previous release"
+if [ "$CURRENT_VERSION_CODE" -le "$OLD_VERSION_CODE" ]; then
+  echo "Current versionCode $CURRENT_VERSION_CODE must be greater than previous release versionCode $OLD_VERSION_CODE for an in-place upgrade." >&2
+  exit 1
+fi
 
 install_apk() {
   label=$1
