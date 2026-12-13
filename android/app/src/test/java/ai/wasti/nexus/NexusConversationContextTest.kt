@@ -33,6 +33,12 @@ class NexusConversationContextTest {
         assertTrue(result.contains("Option A and option B."))
     }
 
+    @Test fun localPromptAlwaysIncludesDirectHelpfulAssistantInstructions() {
+        val result = NexusConversationContext.buildLocalPrompt("CURRENT REQUEST: explain this", emptyList())
+        assertTrue(result.contains("Do not refuse ordinary, harmless questions without a specific reason."))
+        assertTrue(result.contains("CURRENT REQUEST: explain this"))
+    }
+
     @Test fun emptyHistoryDoesNotChangePrompt() {
         val prompt = "Answer this new question."
         assertEquals(prompt, NexusConversationContext.appendHistory(prompt, emptyList()))
