@@ -300,7 +300,8 @@ class MainActivity : ComponentActivity() {
                     onDeleteRemoteMemory = { url, key -> deleteLatestRemoteMemorySnapshot(url, key) },
                     onSendRemote = { url, key, history, prompt, hybrid, agentId, attachments, allowAgentTools, allowFileContextOnline, approveTool, onCollaboration, onToken ->
                         sendRemote(url, key, history, prompt, hybrid, agentId, attachments, allowAgentTools, allowFileContextOnline, approveTool, onCollaboration, onToken)
-                    }
+                    },
+                    onRunParallelTasks = { url, key, tasks -> runParallelRemoteTasks(url, key, tasks) }
                     )
                 }
             }
@@ -979,6 +980,61 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private suspend fun runParallelRemoteTasks(
+        url: String,
+        key: String,
+        tasks: List<String>
+    ): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val cleanTasks = tasks.map(String::trim).filter(String::isNotEmpty)
+        require(cleanTasks.size in 1..8) { "Enter between one and eight independent tasks." }
+        val root = url.trim().trimEnd('/')
+        val local = NexusRuntimePolicy.isLoopbackHttp(root)
+        require(root.startsWith("https://") || local) { "Use HTTPS for remote servers; HTTP is permitted only for loopback Termux." }
+        require(key.length >= 32) { "Enter a strong remote server bearer key." }
+        val apiRoot = NexusRuntimePolicy.normalizeApiRoot(root)
+        val requestTasks = JSONArray()
+        cleanTasks.forEachIndexed { index, task ->
+            val chatRequest = JSONObject()
+                .put("model", "nexus-hybrid")
+                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", task)))
+                .put("stream", false)
+                .put("nexus", JSONObject().put("mode", "hybrid").put("review_rounds", 1))
+            requestTasks.put(
+                JSONObject()
+                    .put("task_id", "task-${index + 1}")
+                    .put("request", chatRequest)
+            )
+        }
+        val payload = JSONObject().put("tasks", requestTasks)
+        val request = Request.Builder()
+            .url("$" + "{apiRoot}/tasks/batch")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .header("Authorization", "Bearer " + key)
+            .build()
+
+        executeCancellable(request).use { response ->
+            val responseText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw GatewayHttpException(response.code, "Gateway HTTP ${response.code}: $responseText")
+            }
+            val results = JSONObject(responseText).optJSONArray("results")
+                ?: throw IllegalStateException("The gateway returned no parallel-task results.")
+            (0 until results.length()).map { index ->
+                val item = results.optJSONObject(index) ?: JSONObject()
+                val taskId = item.optString("task_id", "task-${index + 1}")
+                if (item.optString("status") == "completed") {
+                    val choices = item.optJSONObject("result")?.optJSONArray("choices")
+                    val message = choices?.optJSONObject(0)?.optJSONObject("message")
+                    taskId to message?.optString("content").orEmpty().ifBlank { "Task completed without a text response." }
+                } else {
+                    val error = item.optJSONObject("error")
+                    val status = error?.optInt("status_code", 0)?.takeIf { it > 0 }?.let { "HTTP $it · " }.orEmpty()
+                    taskId to "Task failed: $status${error?.optString("detail").orEmpty().ifBlank { "No details returned." }}"
+                }
+            }
+        }
+    }
+
     private suspend fun sendRemote(
         url: String,
         key: String,
@@ -1242,7 +1298,8 @@ private fun NexusScreen(
     onSyncMemory: suspend (String, String, List<Pair<String, String>>, String) -> String,
     onDeleteLocalMemory: suspend () -> String,
     onDeleteRemoteMemory: suspend (String, String) -> String,
-    onSendRemote: suspend (String, String, List<Pair<String, String>>, String, Boolean, String, List<NexusAttachment>, Boolean, Boolean, suspend (NexusAgentToolDraft) -> Boolean, (String) -> Unit, (String) -> Unit) -> String
+    onSendRemote: suspend (String, String, List<Pair<String, String>>, String, Boolean, String, List<NexusAttachment>, Boolean, Boolean, suspend (NexusAgentToolDraft) -> Boolean, (String) -> Unit, (String) -> Unit) -> String,
+    onRunParallelTasks: suspend (String, String, List<String>) -> List<Pair<String, String>>
 ) {
     var url by remember { mutableStateOf(initialUrl) }
     var key by remember { mutableStateOf(initialKey) }
