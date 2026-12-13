@@ -14,7 +14,7 @@ EOF
 cat > "$TMP/android-sdk/build-tools/36.0.0/aapt" <<'EOF'
 #!/bin/sh
 case "$3" in
-  *old.apk) printf "%s\\n" "package: name='ai.wasti.nexus' versionCode='40' versionName='0.5.36'";;
+  *old.apk) printf "%s\n" "package: name='ai.wasti.nexus' versionCode='40' versionName='0.5.36'";;
   *) echo "Unexpected APK path" >&2; exit 1;;
 esac
 EOF
@@ -33,7 +33,7 @@ case "$1" in
     case "$2:$3" in
       dumpsys:package) cat "$TMP/installed-version";;
       pm:path) echo "package:/data/app/ai.wasti.nexus/base.apk";;
-      am:start) printf "Status: ok\\n";;
+      am:start) printf "Status: ok\n";;
       pidof:ai.wasti.nexus) echo 1234;;
       *) echo "Unexpected adb shell command: $*" >&2; exit 1;;
     esac
@@ -63,4 +63,4 @@ unset NEXUS_AAPT
 sh "$VERIFY"
 grep -q '^PASS: previous signed build upgraded in place;' "$TMP/env-report.txt"
 
-printf '%s\\n' "PASS: emulator upgrade verifier accepts both five-argument CLI and environment-driven CI invocation."
+printf '%s\n' "PASS: emulator upgrade verifier accepts both five-argument CLI and environment-driven CI invocation."
