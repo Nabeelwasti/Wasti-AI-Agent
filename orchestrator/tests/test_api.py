@@ -121,3 +121,43 @@ def test_single_mode_does_not_expose_upstream_exception(monkeypatch):
     assert response.json()["detail"] == "Upstream provider request failed"
     assert "private-inference.example" not in response.text
     assert "/srv/weights" not in response.text
+
+
+def test_hybrid_synthesis_error_does_not_expose_upstream_details(monkeypatch):
+    import httpx
+
+    os.environ["NEXUS_AGENTS_JSON"] = json.dumps({
+        "specialist-a": {
+            "model": "model-a", "base_url": "https://a.example/v1",
+            "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified",
+        },
+        "specialist-b": {
+            "model": "model-b", "base_url": "https://b.example/v1",
+            "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified",
+        },
+        "synth": {
+            "model": "synth-model", "base_url": "https://private-synthesis.example/v1",
+            "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified",
+        },
+    })
+
+    async def fake_call(agent_id, config, messages, temperature, max_tokens):
+        if agent_id == "synth":
+            raise httpx.ConnectError("private synthesis host https://private-synthesis.example and /srv/model-cache")
+        return {"agent": agent_id, "model": config["model"], "content": f"Answer from {agent_id}"}
+
+    monkeypatch.setattr("app.main.call_agent", fake_call)
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]},
+        json={
+            "model": "nexus-hybrid",
+            "messages": [{"role": "user", "content": "Compare these perspectives."}],
+            "nexus": {"mode": "hybrid", "agents": ["specialist-a", "specialist-b"], "review_rounds": 0, "synthesis_agent": "synth"},
+        },
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"]["message"] == "Synthesis provider request failed"
+    assert "private-synthesis.example" not in response.text
+    assert "/srv/model-cache" not in response.text
