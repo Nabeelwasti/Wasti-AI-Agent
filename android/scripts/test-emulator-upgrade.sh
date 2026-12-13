@@ -6,8 +6,8 @@ VERIFY="$ROOT/android/scripts/verify-emulator-upgrade.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' 0 HUP INT TERM
 mkdir -p "$TMP/bin" "$TMP/android-sdk/build-tools/36.0.0"
-: > "$TMP/old.apk"
-: > "$TMP/current.apk"
+printf old > "$TMP/old.apk"
+printf current > "$TMP/current.apk"
 cat > "$TMP/app.gradle.kts" <<'EOF'
 versionCode = 41
 EOF
