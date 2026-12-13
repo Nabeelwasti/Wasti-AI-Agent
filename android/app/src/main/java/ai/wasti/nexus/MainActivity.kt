@@ -2081,10 +2081,11 @@ private fun NexusScreen(
                                         // Retrieval and routing must use the user's query, not extracted file contents.
                                         // Otherwise arbitrary document text can trigger unrelated app knowledge,
                                         // personal-memory matches or the wrong task/model route.
-                                        val appKnowledgePrompt = if (fileSearchRequest) submittedPrompt
+                                        val appKnowledgePrompt = if (fileSearchRequest || storageAnalysisRequest) submittedPrompt
                                             else NexusAppKnowledge.enrich(context, submittedPrompt)
-                                        val baseAppAwarePrompt = appKnowledgePrompt + textContextPrompt.removePrefix(submittedPrompt)
-                                        val relevantPersonalMemories = withContext(Dispatchers.IO) {
+                                        val baseAppAwarePrompt = if (storageAnalysisRequest) textContextPrompt
+                                            else appKnowledgePrompt + textContextPrompt.removePrefix(submittedPrompt)
+                                        val relevantPersonalMemories = if (storageAnalysisRequest) emptyList() else withContext(Dispatchers.IO) {
                                             NexusPersonalMemoryStore.relevant(context, submittedPrompt)
                                         }
                                         val localAppAwarePrompt = NexusAppKnowledge.withPersonalMemory(baseAppAwarePrompt, relevantPersonalMemories)
