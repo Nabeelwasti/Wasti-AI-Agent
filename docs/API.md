@@ -58,7 +58,7 @@ The master `NEXUS_API_KEY` can access the personal encrypted-memory endpoints. O
 }
 ```
 
-The default batch parallelism is four tasks. The server setting `NEXUS_MAX_PARALLEL_TASKS` is clamped to 1–8. Results are returned independently with `completed` or `failed` status; one failed task does not cancel successful siblings. Hybrid mode independently fans out to up to 12 configured agents per task, with bounded review rounds and one synthesis step. The API does not promise unlimited provider concurrency.
+The default batch parallelism is four tasks. The server setting `NEXUS_MAX_PARALLEL_TASKS` is clamped to 1–8. Results are returned independently with `completed` or `failed` status; one failed task does not cancel successful siblings. Hybrid mode independently fans out to up to 12 configured agents per task, with bounded review rounds and one synthesis step. The API does not promise unlimited provider concurrency. Streaming and device-tool requests are rejected inside a batch: device actions must remain in interactive chat so each can receive its own approval. The Android Parallel Tasks screen currently sends up to four independent Hybrid requests concurrently through the existing `/v1/chat/completions` route, so that UI does not depend on deploying the new batch route. The `/v1/tasks/batch` Worker route is available in source after the corresponding Worker deployment.
 
 ## Model catalogue and provider setup
 
