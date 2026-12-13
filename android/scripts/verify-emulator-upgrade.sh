@@ -21,13 +21,14 @@ else
 fi
 
 # Preserve the exact stage that failed; a generic exit code hid the last CI fault.
-set_stage "validating upgrade-test inputs"
+STAGE="validating upgrade-test inputs"
 trap 'status=$?; if [ "$status" -ne 0 ]; then printf "FAIL: %s (exit status %s).\n" "$STAGE" "$status" > "$REPORT"; fi' 0
 
 set_stage() {
   STAGE=$1
   printf 'NEXUS_UPGRADE_STAGE: %s\n' "$STAGE"
 }
+set_stage "validating upgrade-test inputs"
 
 test -s "$OLD_APK"
 test -s "$CURRENT_APK"
