@@ -109,37 +109,73 @@ if ! timeout 30s adb logcat -c; then
   echo "WARNING: emulator denied logcat buffer reset; continuing with PID-scoped crash checks." >&2
 fi
 
-set_stage "launching app after in-place update"
-START_OUTPUT="$(timeout 120s adb shell am start -W -n ai.wasti.nexus/.MainActivity)"
-printf '%s\n' "$START_OUTPUT"
-printf '%s\n' "$START_OUTPUT" | grep -F "Status: ok" >/dev/null
+# Avoid am start -W: Android wait-for-launch can time out on software-rendered
+# hosted emulators while the app process is still starting. Start asynchronously,
+# then observe the actual package process.
+APP_START_TIMEOUT_SECONDS=${NEXUS_APP_START_TIMEOUT_SECONDS:-120}
+case "$APP_START_TIMEOUT_SECONDS" in
+  ''|*[!0-9]*) echo "NEXUS_APP_START_TIMEOUT_SECONDS must be an integer." >&2; exit 2 ;;
+esac
+if [ "$APP_START_TIMEOUT_SECONDS" -lt 30 ] || [ "$APP_START_TIMEOUT_SECONDS" -gt 240 ]; then
+  echo "NEXUS_APP_START_TIMEOUT_SECONDS must be between 30 and 240 seconds." >&2
+  exit 2
+fi
 
-set_stage "capturing app process before stability window"
-START_PID="$(timeout 30s adb shell pidof ai.wasti.nexus)"
-START_PID="$(printf '%s' "$START_PID" | tr -d '\r' | awk '{print $1}')"
-test -n "$START_PID"
+set_stage "force-stopping app before cold start"
+timeout 30s adb shell am force-stop ai.wasti.nexus
+
+set_stage "requesting app cold start"
+START_OUTPUT="$(timeout 30s adb shell am start -n ai.wasti.nexus/.MainActivity)"
+printf '%s\n' "$START_OUTPUT"
+if printf '%s\n' "$START_OUTPUT" | grep -E "Error:|Exception" >/dev/null; then
+  echo "Android rejected the app launch request." >&2
+  exit 1
+fi
+
+set_stage "waiting for app process to appear after cold start"
+START_PID=""
+ELAPSED=0
+while [ "$ELAPSED" -lt "$APP_START_TIMEOUT_SECONDS" ]; do
+  PID_OUTPUT="$(timeout 15s adb shell pidof ai.wasti.nexus 2>/dev/null || true)"
+  PID_OUTPUT="$(printf '%s' "$PID_OUTPUT" | tr -d '\r' | awk '{print $1}')"
+  if [ -n "$PID_OUTPUT" ]; then
+    START_PID=$PID_OUTPUT
+    break
+  fi
+  sleep 3
+  ELAPSED=$((ELAPSED + 3))
+done
+if [ -z "$START_PID" ]; then
+  echo "App process did not appear within $APP_START_TIMEOUT_SECONDS seconds. Recent Android startup diagnostics:" >&2
+  timeout 60s adb logcat -d -t 3000 -s AndroidRuntime:E ActivityManager:E ActivityTaskManager:E >&2 || true
+  exit 1
+fi
 
 set_stage "waiting for app cold-start stability"
-sleep 10
+sleep 15
 
 set_stage "verifying app process remains alive and stable"
 END_PID="$(timeout 30s adb shell pidof ai.wasti.nexus)"
 END_PID="$(printf '%s' "$END_PID" | tr -d '\r' | awk '{print $1}')"
 test -n "$END_PID"
 if [ "$END_PID" != "$START_PID" ]; then
-  echo "Application process changed during the 10-second cold-start window (started $START_PID, ended $END_PID)." >&2
+  echo "Application process changed during the 15-second cold-start window (started $START_PID, ended $END_PID)." >&2
   exit 1
 fi
 
-# Scope AndroidRuntime inspection to the app process launched above. This
-# avoids unrelated emulator/system crashes and stale log entries causing
-# false failures when logcat -c is unavailable.
-set_stage "checking app process AndroidRuntime for fatal exceptions"
-LOGCAT="$(timeout 60s adb logcat --pid="$START_PID" -d -t 1000 -s AndroidRuntime:E)"
-if printf '%s\n' "$LOGCAT" | grep -F "FATAL EXCEPTION" >/dev/null; then
+# Inspect the launched app process for fatal exceptions and system activity logs
+# for an ANR or process death attributed to this package.
+set_stage "checking app process for fatal exceptions and startup ANR"
+APP_LOGCAT="$(timeout 60s adb logcat --pid="$START_PID" -d -t 2000)"
+if printf '%s\n' "$APP_LOGCAT" | grep -F "FATAL EXCEPTION" >/dev/null; then
   echo "Android runtime reported a fatal exception in the app process during cold start." >&2
+  exit 1
+fi
+SYSTEM_LOGCAT="$(timeout 60s adb logcat -d -t 3000 -s ActivityManager:E ActivityTaskManager:E)"
+if printf '%s\n' "$SYSTEM_LOGCAT" | grep -E "ANR in ai\.wasti\.nexus|Process ai\.wasti\.nexus.*has died" >/dev/null; then
+  echo "Android reported an ANR or process death for ai.wasti.nexus during cold start." >&2
   exit 1
 fi
 
 set_stage "writing successful upgrade evidence"
-printf '%s\n' "PASS: previous signed build upgraded in place; app cold-started, stayed alive for 10 seconds and emitted no fatal AndroidRuntime exception." > "$REPORT"
+printf '%s\n' "PASS: previous signed build upgraded in place; asynchronous cold-start request accepted, app process stayed alive for 15 seconds and no fatal exception or package ANR was detected." > "$REPORT"
