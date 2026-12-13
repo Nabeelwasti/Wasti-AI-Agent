@@ -200,6 +200,33 @@ test("Workers AI vision requests are routed to the Qwen vision model with image 
   assert.ok(calls[0].options.signal instanceof AbortSignal);
 });
 
+test("nexus-auto falls back to another compatible Workers AI model after a provider failure", async () => {
+  const calls = [];
+  const configured = {
+    ...env,
+    NEXUS_WORKERS_AI_ENABLED: "true",
+    AI: {
+      async run(model) {
+        calls.push(model);
+        if (model === "@cf/zai-org/glm-4.7-flash") throw new Error("capacity unavailable");
+        return { choices: [{ message: { role: "assistant", content: "Fallback model answered." } }] };
+      },
+    },
+  };
+  const response = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
+    model: "nexus-auto",
+    messages: [{ role: "user", content: "Say hello." }],
+    max_tokens: 128,
+    stream: false,
+  }), configured);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.choices[0].message.content, "Fallback model answered.");
+  assert.equal(data.nexus.selected_model, "nexus-granite-4.0-h-micro");
+  assert.equal(data.nexus.failed_models[0].model, "nexus-glm-4.7-flash");
+  assert.deepEqual(calls, ["@cf/zai-org/glm-4.7-flash", "@cf/ibm-granite/granite-4.0-h-micro"]);
+});
+
 test("Workers AI request timeout returns a bounded gateway error", async () => {
   const configured = {
     ...env,
