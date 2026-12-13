@@ -160,7 +160,12 @@ internal object DriveModelWorkspace {
                 )
             }
             try {
-                temporary.inputStream().use { GgufMetadataReader.create().readStructuredMetadata(it) }
+                val metadataInput = temporary.inputStream()
+                try {
+                    GgufMetadataReader.create().readStructuredMetadata(metadataInput)
+                } finally {
+                    metadataInput.close()
+                }
             } catch (metadataError: Exception) {
                 temporary.delete()
                 throw IllegalStateException(
