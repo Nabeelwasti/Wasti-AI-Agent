@@ -54,6 +54,7 @@ class NexusFileSearchTest {
 
     @Test fun identifiesDeepAnalysisIntentsSeparatelyFromSimpleFileLookup() {
         assertTrue(NexusFileSearch.wantsDeepAnalysis("Analyze my CV"))
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("Analyze this PDF"))
         assertTrue(NexusFileSearch.wantsDeepAnalysis("Compare my last two payslips"))
         assertTrue(NexusFileSearch.wantsDeepAnalysis("What does my bank statement say?"))
         assertFalse(NexusFileSearch.wantsDeepAnalysis("Find my CV"))
@@ -69,6 +70,7 @@ class NexusFileSearchTest {
 
     @Test fun detectsTargetedReadAnalyzeAndCompareRequestsForPersonalFiles() {
         assertTrue(NexusFileSearch.isSearchRequest("Analyze my CV"))
+        assertTrue(NexusFileSearch.isSearchRequest("Analyze this PDF"))
         assertTrue(NexusFileSearch.isSearchRequest("Read my employment contract"))
         assertTrue(NexusFileSearch.isSearchRequest("Compare my last two payslips"))
         assertTrue(NexusFileSearch.isSearchRequest("What does my bank statement say?"))
