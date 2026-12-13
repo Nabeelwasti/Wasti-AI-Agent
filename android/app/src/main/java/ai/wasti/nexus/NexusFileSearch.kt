@@ -53,7 +53,7 @@ internal object NexusFileSearch {
     fun isSearchRequest(prompt: String): Boolean {
         val value = prompt.lowercase(Locale.ROOT)
         val searchVerb = listOf(
-            "find", "search", "locate", "look for", "show me", "where is", "open my",
+            "find", "search", "locate", "look for", "show me", "show my", "where is", "open my",
             "read my", "analyze my", "analyse my", "review my", "inspect my", "compare my",
             "summarize my", "summarise my", "explain my", "understand my", "extract",
             "analyze this", "analyse this", "read the", "review the", "inspect the",
