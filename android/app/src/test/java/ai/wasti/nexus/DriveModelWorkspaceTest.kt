@@ -1,5 +1,6 @@
 package ai.wasti.nexus
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,4 +41,49 @@ class DriveModelWorkspaceTest {
         assertFalse(model().copy(sha256 = "not-a-checksum").downloadable)
         assertFalse(model().copy(status = "pending_verification").downloadable)
     }
+    @Test
+    fun matchingPartialDrivePrefixLeavesSourceAtExactResumeOffset() {
+        val partial = java.io.File.createTempFile("nexus-drive-prefix", ".part")
+        try {
+            partial.writeBytes("verified-prefix".toByteArray())
+            val source = java.io.ByteArrayInputStream("verified-prefix-and-rest".toByteArray())
+            assertTrue(DriveModelWorkspace.verifyPartialPrefix(partial, source))
+            assertEquals("-and-rest", String(source.readBytes()))
+        } finally {
+            partial.delete()
+        }
+    }
+
+    @Test
+    fun mismatchedOrShortDriveSourcePrefixIsRejected() {
+        val partial = java.io.File.createTempFile("nexus-drive-prefix", ".part")
+        try {
+            partial.writeBytes("verified-prefix".toByteArray())
+            assertFalse(
+                DriveModelWorkspace.verifyPartialPrefix(
+                    partial, java.io.ByteArrayInputStream("different-prefix".toByteArray())
+                )
+            )
+            assertFalse(
+                DriveModelWorkspace.verifyPartialPrefix(
+                    partial, java.io.ByteArrayInputStream("short".toByteArray())
+                )
+            )
+        } finally {
+            partial.delete()
+        }
+    }
+
+    @Test
+    fun emptyPartialFileDoesNotConsumeDriveSource() {
+        val partial = java.io.File.createTempFile("nexus-drive-prefix", ".part")
+        try {
+            val source = java.io.ByteArrayInputStream("whole-model".toByteArray())
+            assertTrue(DriveModelWorkspace.verifyPartialPrefix(partial, source))
+            assertEquals("whole-model", String(source.readBytes()))
+        } finally {
+            partial.delete()
+        }
+    }
+
 }
