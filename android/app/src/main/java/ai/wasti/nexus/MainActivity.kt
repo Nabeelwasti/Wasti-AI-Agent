@@ -2160,7 +2160,10 @@ private fun NexusScreen(
                                                         NexusRuntimePolicy.selectRemoteModelId(
                                                             task, remoteModels, agentId, preferGatewayAuto = autoMode
                                                         ) != null && key.length >= 32 && url.startsWith("https://"),
-                                                    localServerAvailable = false, prompt = submittedPrompt
+                                                    localServerAvailable = false,
+                                                    prompt = submittedPrompt,
+                                                    fileSearchRequest = fileSearchRequest,
+                                                    deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
                                                 )
                                                 if (mode != NexusMode.ONLINE &&
                                                     (agentToolsEnabled || localDecision.route != NexusRoute.LOCAL)
@@ -2229,7 +2232,9 @@ private fun NexusScreen(
                                             snapshot = snapshot,
                                             remoteConfigured = remoteConfigured,
                                             localServerAvailable = localServerAvailable,
-                                            prompt = submittedPrompt
+                                            prompt = submittedPrompt,
+                                            fileSearchRequest = fileSearchRequest,
+                                            deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
                                         )
                                         // The Arm/llama.cpp bridge remains text-only. A selected LiteRT-LM
                                         // model can expose structured tools through the approval-gated NEXUS loop;
