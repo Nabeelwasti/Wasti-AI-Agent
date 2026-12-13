@@ -270,7 +270,7 @@ internal object NexusRuntimePolicy {
             task !in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING) ->
                 "Offline chat currently supports text tasks only. This request needs a dedicated ${task.name.lowercase().replace('_', ' ')} runtime; no internet request was made."
             !modelExists ->
-                "No valid local GGUF model is selected or installed. Install a small text model, then try again. Offline mode never uses the internet."
+                "No valid local model (.gguf or .litertlm) is selected or installed. Install a compatible text model, then try again. Offline mode never uses the internet."
             !localCanHandle(task, snapshot.localModelPath) ->
                 "The selected local model is not compatible with this ${task.name.lowercase()} task. Choose a compatible text/coding/reasoning model or change the task."
             !memoryEnough -> {
