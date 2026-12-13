@@ -52,6 +52,21 @@ class NexusFileSearchTest {
         assertFalse(NexusFileSearch.isSearchRequest("Find a better way to study"))
     }
 
+    @Test fun identifiesDeepAnalysisIntentsSeparatelyFromSimpleFileLookup() {
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("Analyze my CV"))
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("Compare my last two payslips"))
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("What does my bank statement say?"))
+        assertFalse(NexusFileSearch.wantsDeepAnalysis("Find my CV"))
+    }
+
+    @Test fun selectsARelevantBoundedExcerptAroundTheSearchTerms() {
+        val text = "opening text ".repeat(200) + "PAYROLL TOTAL 54000 " + "closing text ".repeat(200)
+        val excerpt = NexusFileSearch.selectRelevantExcerpt(text, listOf("payroll"), 200)
+        assertTrue(excerpt.contains("PAYROLL TOTAL 54000"))
+        assertTrue(excerpt.length <= 200)
+        assertFalse(excerpt.startsWith("opening text opening text"))
+    }
+
     @Test fun detectsTargetedReadAnalyzeAndCompareRequestsForPersonalFiles() {
         assertTrue(NexusFileSearch.isSearchRequest("Analyze my CV"))
         assertTrue(NexusFileSearch.isSearchRequest("Read my employment contract"))
