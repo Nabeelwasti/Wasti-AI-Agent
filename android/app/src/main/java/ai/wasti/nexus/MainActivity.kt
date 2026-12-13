@@ -2227,7 +2227,8 @@ private fun NexusScreen(
                                         val decision = NexusRuntimePolicy.resolveAgentToolRoute(
                                             policyDecision,
                                             toolsEnabled = agentToolsEnabled && !storageAnalysisRequest && mode != NexusMode.ONLINE,
-                                            termuxAvailable = localServerAvailable
+                                            termuxAvailable = localServerAvailable,
+                                            nativeToolsAvailable = NexusModelFormatPolicy.detect(effectiveLocalPath) == NexusModelFormat.LITERTLM
                                         )
                                         if (fileContextRequest && decision.route == NexusRoute.REMOTE && !allowFileContextOnline) {
                                             throw IllegalStateException(
