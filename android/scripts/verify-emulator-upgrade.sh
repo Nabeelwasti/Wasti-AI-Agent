@@ -13,6 +13,7 @@ GRADLE_FILE=$4
 AAPT=$5
 
 # This script is deliberately POSIX sh: do not use Bash arrays, [[...]] or pipefail.
+# CI validates this file with sh -n; local validation also passed dash -n.
 # The runner invokes this file through POSIX sh. Keep the failure report even
 # when adb, aapt, installation or app startup fails.
 trap 'status=$?; if [ "$status" -ne 0 ]; then printf "FAIL: emulator upgrade script exited with status %s.\n" "$status" > "$REPORT"; fi' 0
