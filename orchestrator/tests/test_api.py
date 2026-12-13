@@ -1,5 +1,7 @@
 import os
 import json
+import asyncio
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -167,3 +169,87 @@ def test_hybrid_synthesis_error_does_not_expose_upstream_details_or_log_untruste
     assert "synth-model" not in caplog.text
     assert "private-synthesis.example" not in caplog.text
     assert "/srv/model-cache" not in caplog.text
+
+
+def _batch_payload(task_ids):
+    return {
+        "tasks": [
+            {
+                "task_id": task_id,
+                "request": {
+                    "model": "nexus-auto",
+                    "messages": [{"role": "user", "content": f"Independent task {task_id}"}],
+                    "nexus": {"mode": "auto"},
+                },
+            }
+            for task_id in task_ids
+        ]
+    }
+
+
+def test_batch_tasks_execute_concurrently_with_a_configurable_bound(monkeypatch):
+    monkeypatch.setenv("NEXUS_MAX_PARALLEL_TASKS", "2")
+    active = 0
+    maximum_active = 0
+
+    async def fake_chat(request):
+        nonlocal active, maximum_active
+        active += 1
+        maximum_active = max(maximum_active, active)
+        await asyncio.sleep(0.03)
+        active -= 1
+        return {"model": request.model, "content": "completed"}
+
+    monkeypatch.setattr("app.main.chat_completions", fake_chat)
+    response = client.post(
+        "/v1/tasks/batch",
+        headers={"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]},
+        json=_batch_payload(["research", "coding", "summary"]),
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 3
+    assert data["completed"] == 3
+    assert data["failed"] == 0
+    assert data["max_parallel_tasks"] == 2
+    assert maximum_active == 2
+    assert {item["task_id"] for item in data["results"]} == {"research", "coding", "summary"}
+    assert all(item["status"] == "completed" for item in data["results"])
+
+
+def test_batch_task_failure_does_not_cancel_other_tasks(monkeypatch):
+    async def fake_chat(request):
+        if "task failed" in request.messages[0].content:
+            raise HTTPException(status_code=503, detail="Provider temporarily unavailable")
+        await asyncio.sleep(0)
+        return {"content": "independent success"}
+
+    monkeypatch.setattr("app.main.chat_completions", fake_chat)
+    payload = _batch_payload(["good", "bad", "also-good"])
+    payload["tasks"][1]["request"]["messages"][0]["content"] = "task failed"
+    response = client.post(
+        "/v1/tasks/batch",
+        headers={"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]},
+        json=payload,
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["completed"] == 2
+    assert data["failed"] == 1
+    by_id = {item["task_id"]: item for item in data["results"]}
+    assert by_id["bad"]["status"] == "failed"
+    assert by_id["bad"]["error"]["status_code"] == 503
+    assert by_id["good"]["status"] == "completed"
+    assert by_id["also-good"]["status"] == "completed"
+
+
+def test_batch_rejects_duplicate_task_ids():
+    response = client.post(
+        "/v1/tasks/batch",
+        headers={"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]},
+        json=_batch_payload(["duplicate", "duplicate"]),
+    )
+    assert response.status_code == 422
+    assert "unique" in response.json()["detail"]
