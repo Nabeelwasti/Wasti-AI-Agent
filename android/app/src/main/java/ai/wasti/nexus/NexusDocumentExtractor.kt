@@ -89,13 +89,15 @@ internal object NexusDocumentExtractor {
             val evidence = mutableListOf<String>()
             try {
                 timestamps.forEachIndexed { index, timestampMs ->
-                    val original = retriever.getFrameAtTime(timestampMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                        ?: return@forEachIndexed
+                    val original = runCatching {
+                        retriever.getFrameAtTime(timestampMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    }.getOrNull() ?: return@forEachIndexed
                     val frame = downscaleVideoFrame(original)
                     try {
                         val input = InputImage.fromBitmap(frame, 0)
-                        val recognized = recognizer.process(input).await().text.trim()
-                        val labels = labeler.process(input).await().sortedByDescending { it.confidence }.take(5)
+                        val recognized = runCatching { recognizer.process(input).await().text.trim() }.getOrDefault("")
+                        val labels = runCatching { labeler.process(input).await().sortedByDescending { it.confidence }.take(5) }
+                            .getOrDefault(emptyList())
                             .map { it.text + " (" + String.format(java.util.Locale.ROOT, "%.2f", it.confidence) + ")" }
                         if (recognized.isNotBlank() || labels.isNotEmpty()) {
                             evidence += buildString {
