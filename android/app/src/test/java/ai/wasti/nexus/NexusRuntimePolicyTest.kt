@@ -512,4 +512,31 @@ class NexusRuntimePolicyTest {
         }
     }
 
+    @Test fun selectedLiteRtLmModelIsPreservedByAutomaticLocalSelection() {
+        val model = File.createTempFile("qwen3-1.7b", ".litertlm")
+        try {
+            model.writeBytes(ByteArray(2 * 1024 * 1024))
+            assertEquals(
+                model.absolutePath,
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL,
+                    listOf(model.absolutePath),
+                    1024L * 1024 * 1024,
+                    model.absolutePath
+                )
+            )
+            assertEquals(
+                "",
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL,
+                    listOf(model.absolutePath),
+                    512L * 1024 * 1024,
+                    model.absolutePath
+                )
+            )
+        } finally {
+            model.delete()
+        }
+    }
+
 }
