@@ -23,7 +23,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: nexus-release-emulator-v3-${{ github.ref }}
+  group: nexus-release-emulator-v3-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -143,6 +143,10 @@ jobs:
         env:
           # GitHub-hosted Linux runners may lack KVM. The emulator explicitly requires this opt-in for TCG.
           ANDROID_I_WANT_MY_TCG: "yes"
+          NEXUS_OLD_APK: ${{ steps.previous_apk.outputs.path }}
+          NEXUS_CURRENT_APK: android/app/build/outputs/apk/release/app-release.apk
+          NEXUS_REPORT: android/app/build/outputs/apk/release/emulator-upgrade-test.txt
+          NEXUS_GRADLE_FILE: android/app/build.gradle.kts
         with:
           api-level: 33
           target: google_apis
@@ -151,13 +155,7 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 -skin 480x800
           disable-animations: true
-          script: |
-            sh android/scripts/verify-emulator-upgrade.sh \
-              "${{ steps.previous_apk.outputs.path }}" \
-              android/app/build/outputs/apk/release/app-release.apk \
-              android/app/build/outputs/apk/release/emulator-upgrade-test.txt \
-              android/app/build.gradle.kts \
-              "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          script: sh android/scripts/verify-emulator-upgrade.sh
       - name: Record emulator test result without blocking signed artifact
         if: always()
         run: |
@@ -210,12 +208,16 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Enforce emulator upgrade evidence after publishing the signed APK
-        if: github.event_name != 'pull_request'
+      - name: Report emulator upgrade evidence without masking a real app failure
+        if: always() && github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
         run: |
           REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
-          if ! grep -q '^PASS: previous signed build upgraded in place;' "$REPORT"; then
-            echo "::error::The signed APK was uploaded, but the emulator upgrade test is not verified. See the artifact report."
+          if grep -q '^PASS: previous signed build upgraded in place;' "$REPORT"; then
+            echo "Previous signed APK upgrade and cold-start verification passed."
+          elif grep -q '^FAIL:' "$REPORT"; then
+            echo "::error::The emulator booted, but the app upgrade/cold-start test failed. See the report."
             exit 1
+          else
+            echo "::warning::The hosted emulator did not become available. The signed APK is verified, but upgrade testing remains NOT VERIFIED; see the artifact report and rerun on a functioning emulator."
           fi

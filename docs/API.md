@@ -25,10 +25,40 @@ The master `NEXUS_API_KEY` can access the personal encrypted-memory endpoints. O
 | GET | `/healthz` | Public | Liveness and safe configured-model count; no secrets |
 | GET | `/v1/models` | Required | List enabled, licence-approved self-hosted models |
 | POST | `/v1/chat/completions` | Required | Single model, Auto routing or Hybrid mode |
+| POST | `/v1/tasks/batch` | Required | Up to eight bounded parallel independent tasks |
 | POST | `/v1/hybrid/chat/completions` | Required | Explicit multi-model Hybrid orchestration |
 | GET | `/v1/memory/snapshots` | Master key | List client-encrypted personal-memory snapshots |
 | POST | `/v1/memory/snapshots` | Master key | Store a client-encrypted snapshot |
 | GET | `/v1/memory/snapshots/{snapshot_id}` | Master key | Retrieve ciphertext for client-side decryption |
+
+## Parallel multi-task execution
+
+`POST /v1/tasks/batch` runs up to eight independent tasks in one authenticated request. Each task contains a unique `task_id` and a normal `ChatRequest` payload, so a batch can mix selected models, Auto routing and Hybrid collaboration.
+
+```json
+{
+  "tasks": [
+    {
+      "task_id": "research",
+      "request": {
+        "model": "nexus-auto",
+        "messages": [{"role": "user", "content": "Research this topic"}],
+        "nexus": {"mode": "auto"}
+      }
+    },
+    {
+      "task_id": "review",
+      "request": {
+        "model": "nexus-hybrid",
+        "messages": [{"role": "user", "content": "Review this code"}],
+        "nexus": {"mode": "hybrid", "agents": ["coder-a", "reviewer-b"]}
+      }
+    }
+  ]
+}
+```
+
+The default batch parallelism is four tasks. The server setting `NEXUS_MAX_PARALLEL_TASKS` is clamped to 1–8. Customer-mode gateway rate limits charge one unit per task, not per batch HTTP request. Results are returned independently with `completed` or `failed` status; one failed task does not cancel successful siblings. Hybrid mode independently fans out to up to 12 configured agents per task, with bounded review rounds and one synthesis step. The API does not promise unlimited provider concurrency. Streaming and device-tool requests are rejected inside a batch: device actions must remain in interactive chat so each can receive its own approval. The Android Parallel Tasks screen currently sends up to four independent Hybrid requests concurrently through the existing `/v1/chat/completions` route, so that UI does not depend on deploying the new batch route. The `/v1/tasks/batch` Worker route is available in source after the corresponding Worker deployment.
 
 ## Model catalogue and provider setup
 

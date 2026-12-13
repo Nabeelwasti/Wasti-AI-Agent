@@ -130,7 +130,7 @@ function constantTimeEqual(left, right) {
 
 function requiredScope(pathname) {
   if (pathname === "/v1/models") return "models";
-  if (pathname.startsWith("/v1/chat/") || pathname.startsWith("/v1/hybrid/")) return "chat";
+  if (pathname.startsWith("/v1/chat/") || pathname.startsWith("/v1/hybrid/") || pathname.startsWith("/v1/tasks/")) return "chat";
   if (pathname.startsWith("/v1/memory/")) return "memory";
   return "unknown";
 }
@@ -835,6 +835,101 @@ async function single(request, env, headers) {
   }, 200, headers);
 }
 
+// Reuse the single-chat path per task so licence, capability, request and tool-safety checks stay identical.
+async function batchTasks(request, env, headers, authorization) {
+  const body = await parseJson(request);
+  if (!Array.isArray(body.tasks) || body.tasks.length < 1 || body.tasks.length > 8) {
+    throw new GatewayError("A batch must contain between one and eight tasks.", 400);
+  }
+  if (String(env.NEXUS_DEPLOYMENT_MODE || "customer").toLowerCase() === "customer") {
+    try {
+      for (let unit = 1; unit < body.tasks.length; unit++) {
+        const { success } = await env.NEXUS_RATE_LIMIT.limit({ key: authorization.rate_limit_key });
+        if (!success) throw new GatewayError("Rate limit exceeded. Please retry shortly.", 429);
+      }
+    } catch (error) {
+      if (error instanceof GatewayError) throw error;
+      throw new GatewayError("Gateway rate limiting is temporarily unavailable.", 503);
+    }
+  }
+  const ids = body.tasks.map(task => task && task.task_id);
+  if (ids.some(id => typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id))) {
+    throw new GatewayError("Every batch task requires a valid task_id.", 400);
+  }
+  if (new Set(ids).size !== ids.length) {
+    throw new GatewayError("task_id values must be unique within a batch.", 400);
+  }
+
+  const configuredLimit = Number(env.NEXUS_MAX_PARALLEL_TASKS ?? 4);
+  const parallelism = Number.isFinite(configuredLimit)
+    ? Math.max(1, Math.min(Math.floor(configuredLimit), 8))
+    : 4;
+  const batchId = crypto.randomUUID();
+  const results = new Array(body.tasks.length);
+  let nextIndex = 0;
+
+  async function runNext() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= body.tasks.length) return;
+      const task = body.tasks[index];
+      try {
+        if (request.signal.aborted) throw new GatewayError("Request cancelled", 499);
+        if (!task.request || typeof task.request !== "object" || Array.isArray(task.request)) {
+          throw new GatewayError("Task request must be a JSON object.", 400);
+        }
+        if (task.request.stream === true) {
+          throw new GatewayError("Parallel batch tasks require stream=false.", 400);
+        }
+        const taskMessages = Array.isArray(task.request.messages) ? task.request.messages : [];
+        if ((Array.isArray(task.request.tools) && task.request.tools.length > 0) ||
+            taskMessages.some(message => message && (message.role === "tool" ||
+              (message.role === "assistant" && Array.isArray(message.tool_calls) && message.tool_calls.length > 0)))) {
+          throw new GatewayError("Device tool calls must run in interactive chat so each action can receive its own user approval.", 400);
+        }
+        const taskRequest = new Request(request.url, {
+          method: "POST",
+          headers: request.headers,
+          body: JSON.stringify(task.request),
+          signal: request.signal,
+        });
+        const response = await single(taskRequest, env, headers);
+        const payload = await response.json();
+        if (!response.ok) {
+          results[index] = {
+            task_id: task.task_id,
+            status: "failed",
+            error: { status_code: response.status, detail: payload?.error?.message || "Task request failed" },
+          };
+        } else {
+          results[index] = { task_id: task.task_id, status: "completed", result: payload };
+        }
+      } catch (error) {
+        results[index] = {
+          task_id: task.task_id,
+          status: "failed",
+          error: {
+            status_code: error instanceof GatewayError ? error.status : 500,
+            detail: error instanceof GatewayError ? error.message : "Task execution failed",
+          },
+        };
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(parallelism, body.tasks.length) }, () => runNext()));
+  const completed = results.filter(item => item?.status === "completed").length;
+  return json({
+    id: "nexus-batch-" + batchId,
+    object: "nexus.task_batch",
+    total: results.length,
+    completed,
+    failed: results.length - completed,
+    max_parallel_tasks: parallelism,
+    results,
+  }, 200, headers);
+}
+
 async function hybrid(request, env, headers) {
   const body = await parseJson(request);
   validateGenerationOptions(body);
@@ -1313,8 +1408,10 @@ export default {
       }, 200, headers);
     }
 
+    let authorizationContext = null;
     if (url.pathname.startsWith("/v1/")) {
       const authorization = await authorizeRequest(request, env, url.pathname);
+      authorizationContext = authorization;
       if (!authorization.ok) {
         const status = authorization.status || 401;
         return json({
@@ -1351,14 +1448,25 @@ export default {
       if (request.method === "GET" && url.pathname === "/v1/models") {
         const models = modelCatalog(env);
         const data = models.length
-          ? [...models, {
-              id: "nexus-auto",
-              object: "model",
-              owned_by: "wasti-nexus",
-              agent: "task-router",
-              capabilities: ["chat", "coding", "reasoning"],
-              inference: "Self-hosted task-aware model selection with sequential fallback",
-            }]
+          ? [
+              ...models,
+              {
+                id: "nexus-auto",
+                object: "model",
+                owned_by: "wasti-nexus",
+                agent: "task-router",
+                capabilities: ["chat", "coding", "reasoning"],
+                inference: "Self-hosted task-aware model selection with sequential fallback",
+              },
+              ...(models.length >= 2 ? [{
+                id: "nexus-hybrid",
+                object: "model",
+                owned_by: "wasti-nexus",
+                agent: "hybrid-orchestrator",
+                capabilities: ["chat", "coding", "reasoning"],
+                inference: "Parallel independent answers, bounded peer review and synthesis",
+              }] : []),
+            ]
           : models;
         return json({ object: "list", data }, 200, headers);
       }
@@ -1367,6 +1475,9 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/v1/hybrid/chat/completions") {
         return await hybrid(request, env, headers);
+      }
+      if (request.method === "POST" && url.pathname === "/v1/tasks/batch") {
+        return await batchTasks(request, env, headers, authorizationContext);
       }
       if (env.ASSETS) return env.ASSETS.fetch(request);
       return json({ error: { message: "Not found" } }, 404, headers);

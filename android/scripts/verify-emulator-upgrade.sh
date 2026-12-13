@@ -1,16 +1,25 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 5 ]; then
-  echo "Usage: verify-emulator-upgrade.sh OLD_APK CURRENT_APK REPORT GRADLE_FILE AAPT" >&2
+# The emulator-runner action invokes its script through `sh -c` and may
+# consume positional arguments as shell parameters. Prefer explicit environment
+# inputs there, while retaining the five-argument CLI for local use and tests.
+if [ "$#" -eq 5 ]; then
+  OLD_APK=$1
+  CURRENT_APK=$2
+  REPORT=$3
+  GRADLE_FILE=$4
+  AAPT=$5
+elif [ "$#" -eq 0 ] && [ -n "${NEXUS_OLD_APK:-}" ] && [ -n "${NEXUS_CURRENT_APK:-}" ] && [ -n "${NEXUS_REPORT:-}" ] && [ -n "${NEXUS_GRADLE_FILE:-}" ]; then
+  OLD_APK=$NEXUS_OLD_APK
+  CURRENT_APK=$NEXUS_CURRENT_APK
+  REPORT=$NEXUS_REPORT
+  GRADLE_FILE=$NEXUS_GRADLE_FILE
+  AAPT=${NEXUS_AAPT:-${ANDROID_HOME:-}/build-tools/36.0.0/aapt}
+else
+  echo "Usage: verify-emulator-upgrade.sh OLD_APK CURRENT_APK REPORT GRADLE_FILE AAPT (or set all NEXUS_* environment inputs)" >&2
   exit 2
 fi
-
-OLD_APK=$1
-CURRENT_APK=$2
-REPORT=$3
-GRADLE_FILE=$4
-AAPT=$5
 
 # This script is deliberately POSIX sh: do not use Bash arrays, [[...]] or pipefail.
 # CI validates this file with sh -n; local validation also passed dash -n.

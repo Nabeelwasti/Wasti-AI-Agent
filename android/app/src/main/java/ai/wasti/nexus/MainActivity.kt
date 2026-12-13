@@ -58,6 +58,9 @@ import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.arm.aichat.gguf.GgufMetadataReader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -300,7 +303,8 @@ class MainActivity : ComponentActivity() {
                     onDeleteRemoteMemory = { url, key -> deleteLatestRemoteMemorySnapshot(url, key) },
                     onSendRemote = { url, key, history, prompt, hybrid, agentId, attachments, allowAgentTools, allowFileContextOnline, approveTool, onCollaboration, onToken ->
                         sendRemote(url, key, history, prompt, hybrid, agentId, attachments, allowAgentTools, allowFileContextOnline, approveTool, onCollaboration, onToken)
-                    }
+                    },
+                    onRunParallelTasks = { url, key, tasks -> runParallelRemoteTasks(url, key, tasks) }
                     )
                 }
             }
@@ -979,6 +983,76 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private suspend fun runParallelRemoteTasks(
+        url: String,
+        key: String,
+        tasks: List<String>
+    ): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val cleanTasks = tasks.map { it.trim() }.filter { it.isNotEmpty() }
+        require(cleanTasks.size in 1..8) { "Enter between one and eight independent tasks." }
+        val root = url.trim().trimEnd('/')
+        val local = NexusRuntimePolicy.isLoopbackHttp(root)
+        require(root.startsWith("https://") || local) { "Use HTTPS for remote servers; HTTP is permitted only for loopback Termux." }
+        require(key.length >= 32) { "Enter a strong remote server bearer key." }
+        val apiRoot = NexusRuntimePolicy.normalizeApiRoot(root)
+        val indexedTasks = cleanTasks.mapIndexed { index, task -> index to task }
+
+        // Run at most four independent Hybrid requests at once. Each request fans out
+        // to the gateway's eligible configured models; the phone does not load extra GGUFs.
+        indexedTasks.chunked(4).flatMap { group ->
+            coroutineScope {
+                group.map { (index, task) ->
+                    async {
+                        try {
+                            val chatRequest = JSONObject()
+                                .put("model", "nexus-hybrid")
+                                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", task)))
+                                .put("stream", false)
+                                .put("nexus", JSONObject().put("mode", "hybrid").put("review_rounds", 1))
+                            val request = Request.Builder()
+                                .url("$apiRoot/chat/completions")
+                                .post(chatRequest.toString().toRequestBody("application/json".toMediaType()))
+                                .header("Authorization", "Bearer " + key)
+                                .build()
+                            executeCancellable(request).use { response ->
+                                val responseText = response.body?.string().orEmpty()
+                                if (!response.isSuccessful) {
+                                    throw GatewayHttpException(response.code, "Gateway HTTP ${response.code}: $responseText")
+                                }
+                                val data = JSONObject(responseText)
+                                val message = data.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                                val content = message?.optString("content").orEmpty()
+                                    .ifBlank { "Task completed without a text response." }
+                                val metadata = data.optJSONObject("nexus")
+                                val participants = metadata?.optJSONArray("participants")
+                                    ?: metadata?.optJSONArray("participating_agents")
+                                val participantNames = participants?.let { array ->
+                                    (0 until array.length()).mapNotNull { itemIndex ->
+                                        val item = array.opt(itemIndex)
+                                        when (item) {
+                                            is JSONObject -> item.optString("id").takeIf(String::isNotBlank)
+                                                ?: item.optString("agent").takeIf(String::isNotBlank)
+                                            is String -> item.takeIf(String::isNotBlank)
+                                            else -> null
+                                        }
+                                    }.distinct()
+                                }.orEmpty()
+                                val report = if (participantNames.isNotEmpty()) {
+                                    content + "\n\nParticipating brains: " + participantNames.joinToString(", ")
+                                } else content
+                                "task-${index + 1}" to report
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            "task-${index + 1}" to "Task failed: ${error.message ?: "Unknown error"}"
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
+    }
+
     private suspend fun sendRemote(
         url: String,
         key: String,
@@ -1242,7 +1316,8 @@ private fun NexusScreen(
     onSyncMemory: suspend (String, String, List<Pair<String, String>>, String) -> String,
     onDeleteLocalMemory: suspend () -> String,
     onDeleteRemoteMemory: suspend (String, String) -> String,
-    onSendRemote: suspend (String, String, List<Pair<String, String>>, String, Boolean, String, List<NexusAttachment>, Boolean, Boolean, suspend (NexusAgentToolDraft) -> Boolean, (String) -> Unit, (String) -> Unit) -> String
+    onSendRemote: suspend (String, String, List<Pair<String, String>>, String, Boolean, String, List<NexusAttachment>, Boolean, Boolean, suspend (NexusAgentToolDraft) -> Boolean, (String) -> Unit, (String) -> Unit) -> String,
+    onRunParallelTasks: suspend (String, String, List<String>) -> List<Pair<String, String>>
 ) {
     var url by remember { mutableStateOf(initialUrl) }
     var key by remember { mutableStateOf(initialKey) }
@@ -1293,6 +1368,10 @@ private fun NexusScreen(
     var archiveProgress by remember { mutableFloatStateOf(0f) }
     var confirmArchiveAll by remember { mutableStateOf(false) }
     var hybrid by remember { mutableStateOf(false) }
+    var parallelTasksDialog by remember { mutableStateOf(false) }
+    var parallelTasksInput by remember { mutableStateOf("") }
+    var parallelTasksResult by remember { mutableStateOf("") }
+    var parallelTasksBusy by remember { mutableStateOf(false) }
     var autoMode by remember { mutableStateOf(false) }
     var offlineMode by remember { mutableStateOf(true) }
     var autoStartTermux by remember {
@@ -1645,6 +1724,15 @@ private fun NexusScreen(
                 NavigationDrawerItem(label = { Text(if (hybrid) "Hybrid Team · On" else "Hybrid Team") }, selected = hybrid, icon = { Icon(Icons.Default.Tune, contentDescription = null) }, onClick = {
                     if (!offlineMode && remoteHybridAvailable) hybrid = !hybrid
                     else answer = "Hybrid Team requires Online mode and at least two configured remote models."
+                    scope.launch { drawerState.close() }
+                })
+                NavigationDrawerItem(label = { Text("Parallel Tasks") }, selected = parallelTasksDialog, icon = { Icon(Icons.Default.Add, contentDescription = null) }, onClick = {
+                    if (!offlineMode && remoteHybridAvailable && key.length >= 32) {
+                        parallelTasksResult = ""
+                        parallelTasksDialog = true
+                    } else {
+                        answer = "Parallel Tasks requires Online mode, a valid gateway key, and at least two configured online brains."
+                    }
                     scope.launch { drawerState.close() }
                 })
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
@@ -3813,6 +3901,75 @@ private fun NexusScreen(
                             }) { Text("Save") }
                         },
                         dismissButton = { TextButton(onClick = { renameSessionId = null }) { Text("Cancel") } }
+                    )
+                }
+                if (parallelTasksDialog) {
+                    val taskLines = parallelTasksInput.lines().map(String::trim).filter(String::isNotEmpty).distinct()
+                    AlertDialog(
+                        onDismissRequest = { if (!parallelTasksBusy) parallelTasksDialog = false },
+                        title = { Text("Run multiple tasks together") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Enter one independent task per line (up to 8). NEXUS runs the tasks concurrently; each task is analysed by all eligible configured online brains through Hybrid Team. Provider limits still apply. Device tools and attachments are disabled in this batch for safety.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                OutlinedTextField(
+                                    value = parallelTasksInput,
+                                    onValueChange = { parallelTasksInput = it.take(8000) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    minLines = 4,
+                                    maxLines = 8,
+                                    label = { Text("One task per line") },
+                                    placeholder = { Text("Research this topic\nReview this code\nCreate an action plan") },
+                                    enabled = !parallelTasksBusy
+                                )
+                                Text(
+                                    "${taskLines.size}/8 tasks ready · Server controls parallel capacity",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (parallelTasksBusy) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Text("Running independent tasks and coordinating the online brains…", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                if (parallelTasksResult.isNotBlank()) {
+                                    HorizontalDivider()
+                                    SelectionContainer {
+                                        Text(parallelTasksResult, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                enabled = !parallelTasksBusy && !busy && taskLines.size in 1..8 && !offlineMode && remoteHybridAvailable && key.length >= 32,
+                                onClick = {
+                                    parallelTasksBusy = true
+                                    busy = true
+                                    parallelTasksResult = ""
+                                    activeGenerationJob = scope.launch {
+                                        try {
+                                            val results = onRunParallelTasks(url, key, taskLines)
+                                            parallelTasksResult = results.joinToString("\n\n") { (id, result) -> "$id\n$result" }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            parallelTasksResult = "Batch request failed: ${error.message ?: "Unknown error"}"
+                                        } finally {
+                                            parallelTasksBusy = false
+                                            busy = false
+                                            activeGenerationJob = null
+                                        }
+                                    }
+                                }
+                            ) { Text(if (parallelTasksBusy) "Running…" else "Run tasks together") }
+                        },
+                        dismissButton = {
+                            TextButton(enabled = !parallelTasksBusy, onClick = { parallelTasksDialog = false }) { Text("Close") }
+                        }
                     )
                 }
                 if (deleteSessionId != null) {

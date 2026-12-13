@@ -24,6 +24,53 @@ Configure multiple agent IDs in `NEXUS_AGENTS_JSON`. Hybrid mode runs independen
 
 Provider URLs must use HTTPS in production. Loopback HTTP is available only when `NEXUS_ALLOW_LOCAL_HTTP=1` is explicitly set for local development. Provider credentials should be supplied through environment variables named by `api_key_env`.
 
+## Concurrent multi-task execution
+
+The orchestrator supports two bounded concurrency levels:
+
+- **Hybrid fan-out:** up to 12 configured agents can independently analyse one task at the same time. Optional peer review runs concurrently per round, then one configured synthesis agent produces the final answer.
+- **Batch tasks:** `POST /v1/tasks/batch` accepts 1–8 independent chat/Auto/Hybrid requests. The default is four simultaneous tasks; set `NEXUS_MAX_PARALLEL_TASKS` from 1 to 8 to change the batch limit. Each task has a unique `task_id` and returns its own completed/failed status. A failed task does not erase successful sibling results. Client cancellation cancels the in-flight batch request.
+
+Example:
+
+```json
+{
+  "tasks": [
+    {
+      "task_id": "research",
+      "request": {
+        "model": "nexus-auto",
+        "messages": [{"role": "user", "content": "Research the options"}],
+        "nexus": {"mode": "auto"}
+      }
+    },
+    {
+      "task_id": "code-review",
+      "request": {
+        "model": "nexus-hybrid",
+        "messages": [{"role": "user", "content": "Review this implementation"}],
+        "nexus": {"mode": "hybrid", "agents": ["qwen-coder", "llama-review"]}
+      }
+    }
+  ]
+}
+```
+
+This is bounded concurrency, not unlimited compute. Remote providers still enforce their own capacity, rate limits and quotas. On the Redmi phone, native GGUF inference intentionally keeps one model loaded at a time; independent local tasks must queue or use a separately provisioned remote runtime. Do not try to load every GGUF into the phone's 3 GB RAM simultaneously.
+
+## Runtime and application compatibility
+
+NEXUS connects to runtimes through configured endpoints; it does not bundle every desktop application inside the Android APK.
+
+- **Direct/local inference backends with compatible server APIs:** Ollama, llama.cpp `llama-server`, LocalAI, KoboldCpp, GPT4All Local API, and Jan's local API can be configured when their endpoint implements the required OpenAI-compatible chat contract. Verify tool calling, vision, streaming and concurrency separately; support is capability-specific, not assumed.
+- **Application/workspace layers:** Open WebUI and AnythingLLM are front ends or orchestration/workspace products. Connect their API only when the selected endpoint and authentication mode are supported; they are not extra model weights and should not be counted as independent brains by themselves.
+- **Mobile inference clients:** PocketPal AI, ChatterUI and MLC Chat are separate Android/iOS applications or runtimes. NEXUS cannot import their private app data, silently control them, or share their in-memory model instances. A documented local API/bridge is required before they can be connected as a provider.
+- **Native NEXUS local runtime:** Android GGUF inference and the optional loopback Termux llama.cpp server are the supported on-device paths. The phone runs one native local model at a time by design.
+
+Provider configuration should include a stable ID, `runtime` label, `base_url`, exact `model`, `capabilities`, `license`, `license_status`, `commercial_allowed`, `enabled`, `priority` and optional `api_key_env`. Only declare capabilities that have passed a real request test. Keep all provider keys on the orchestrator/Worker host, never in the Android APK.
+
+Open-weight families such as Llama 3.x, Qwen 2.5/Coder, DeepSeek R1/V3, Mistral 7B/Nemo/Small, Gemma 2/3 and Phi-3.5/Phi-4 are model families, not runtimes. A model is not activated merely because its name appears in a list: pin the exact checkpoint and immutable revision, verify the licence and SHA-256, confirm runtime/architecture support, and benchmark memory, context, heat and latency. Large DeepSeek V3-class weights are not suitable for direct loading on a low-RAM phone; use a separately configured server if the exact licence and provider terms permit it.
+
 ## GitHub-backed personal memory snapshots
 
 The optional memory adapter stores client-encrypted snapshots as immutable files in the explicitly public GitHub repository. It does not decrypt the data.

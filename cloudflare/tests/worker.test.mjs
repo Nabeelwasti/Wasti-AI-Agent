@@ -86,6 +86,44 @@ test("Cloudflare AI bindings are ignored and no first-party hosted inference mod
   assert.equal(response.status, 404);
   assert.equal(calls, 0);
 });
+test("model catalogue exposes the Hybrid alias only when two eligible brains exist", async () => {
+  const oneModelConfig = {
+    ...env,
+    NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+      id: "one-host",
+      base_url: "https://one.example/v1",
+      models: [{
+        id: "one-model",
+        enabled: true,
+        commercial_allowed: true,
+        license_status: "verified",
+        capabilities: ["chat"],
+      }],
+    }] }),
+  };
+  const oneResponse = await worker.fetch(authedRequest("/v1/models"), oneModelConfig);
+  const oneIds = (await oneResponse.json()).data.map(model => model.id);
+  assert.ok(oneIds.includes("nexus-auto"));
+  assert.ok(!oneIds.includes("nexus-hybrid"));
+
+  const twoModelConfig = {
+    ...env,
+    NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+      id: "two-host",
+      base_url: "https://two.example/v1",
+      models: [
+        { id: "brain-a", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] },
+        { id: "brain-b", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] },
+      ],
+    }] }),
+  };
+  const twoResponse = await worker.fetch(authedRequest("/v1/models"), twoModelConfig);
+  const twoIds = (await twoResponse.json()).data.map(model => model.id);
+  assert.ok(twoIds.includes("brain-a"));
+  assert.ok(twoIds.includes("brain-b"));
+  assert.ok(twoIds.includes("nexus-hybrid"));
+});
+
 test("opt-in Cloudflare Workers AI exposes two licence-verified hosted models without a provider API key", async () => {
   const calls = [];
   const configured = {
@@ -579,6 +617,14 @@ test("scoped per-application keys can use self-hosted chat but cannot access per
     }), configured);
     assert.equal(chat.status, 200);
     assert.equal((await chat.json()).choices[0].message.content, "Scoped client inference works.");
+    const batch = await worker.fetch(clientRequest("/v1/tasks/batch", "POST", {
+      tasks: [{
+        task_id: "scoped-task",
+        request: { model: "private-qwen", messages: [{ role: "user", content: "parallel task" }], stream: false },
+      }],
+    }), configured);
+    assert.equal(batch.status, 200);
+    assert.equal((await batch.json()).completed, 1);
     const memory = await worker.fetch(clientRequest("/v1/memory/snapshots"), configured);
     assert.equal(memory.status, 403);
     const deleteMemory = await worker.fetch(clientRequest("/v1/memory/snapshots/00000000-0000-4000-8000-000000000000", "DELETE"), configured);
@@ -656,6 +702,52 @@ test("customer API fails closed without the rate-limit binding", async () => {
     NEXUS_RATE_LIMIT: undefined,
   });
   assert.equal(response.status, 503);
+});
+
+test("customer batch rate limits are charged once per independent task", async () => {
+  let charges = 0;
+  let providerCalls = 0;
+  const configured = {
+    ...env,
+    NEXUS_DEPLOYMENT_MODE: "customer",
+    NEXUS_RATE_LIMIT: {
+      async limit({ key }) {
+        assert.equal(key, "master");
+        charges += 1;
+        return { success: charges < 3 };
+      },
+    },
+    NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+      id: "rate-host",
+      base_url: "https://rate.example/v1",
+      api_key_env: "RATE_HOST_KEY",
+      models: [{
+        id: "rate-model",
+        enabled: true,
+        commercial_allowed: true,
+        license_status: "verified",
+        capabilities: ["chat"],
+      }],
+    }] }),
+    RATE_HOST_KEY: "rate-provider-secret",
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    providerCalls += 1;
+    return Response.json({ choices: [{ message: { content: "should not dispatch" } }] });
+  };
+  try {
+    const tasks = Array.from({ length: 3 }, (_, index) => ({
+      task_id: "rate-" + index,
+      request: { model: "rate-model", messages: [{ role: "user", content: "task" }] },
+    }));
+    const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", { tasks }), configured);
+    assert.equal(response.status, 429);
+    assert.equal(charges, 3);
+    assert.equal(providerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("customer API returns 429 when the per-key rate limit is exceeded", async () => {
@@ -858,7 +950,7 @@ test("auto model is advertised and routes to a compatible self-hosted model", as
     };
     const catalogue = await worker.fetch(authedRequest("/v1/models"), configured);
     const ids = (await catalogue.json()).data.map(model => model.id);
-    assert.deepEqual(ids, ["general-chat", "qwen-coder", "nexus-auto"]);
+    assert.deepEqual(ids, ["general-chat", "qwen-coder", "nexus-auto", "nexus-hybrid"]);
 
     const response = await worker.fetch(authedRequest("/v1/chat/completions", "POST", {
       model: "nexus-auto",
@@ -1325,4 +1417,171 @@ test("memory prefix trimming preserves valid paths and avoids pathological regex
   const started = performance.now();
   assert.equal(trimOuterSlashes(pathological), pathological);
   assert.ok(performance.now() - started < 500, "path normalization must stay linear and bounded");
+});
+
+
+test("batch endpoint executes independent model tasks concurrently within its configured limit", async () => {
+  const originalFetch = globalThis.fetch;
+  let active = 0;
+  let maximumActive = 0;
+  let calls = 0;
+  globalThis.fetch = async (_input, init = {}) => {
+    const body = JSON.parse(init.body);
+    calls += 1;
+    active += 1;
+    maximumActive = Math.max(maximumActive, active);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    active -= 1;
+    return Response.json({
+      choices: [{ message: { role: "assistant", content: "Completed " + body.messages[0].content } }],
+    });
+  };
+  try {
+    const configured = {
+      ...env,
+      NEXUS_MAX_PARALLEL_TASKS: "2",
+      NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+        id: "batch-host",
+        base_url: "https://batch.example/v1",
+        api_key_env: "BATCH_KEY",
+        models: [{
+          id: "batch-model",
+          enabled: true,
+          commercial_allowed: true,
+          license_status: "verified",
+          capabilities: ["chat"],
+        }],
+      }] }),
+      BATCH_KEY: "batch-provider-secret",
+    };
+    const tasks = ["research", "coding", "summary"].map(task_id => ({
+      task_id,
+      request: {
+        model: "batch-model",
+        messages: [{ role: "user", content: task_id }],
+        stream: false,
+      },
+    }));
+    const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", { tasks }), configured);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.total, 3);
+    assert.equal(data.completed, 3);
+    assert.equal(data.failed, 0);
+    assert.equal(data.max_parallel_tasks, 2);
+    assert.equal(maximumActive, 2);
+    assert.equal(calls, 3);
+    assert.deepEqual(data.results.map(item => item.task_id).sort(), ["coding", "research", "summary"]);
+    assert.ok(data.results.every(item => item.status === "completed"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("batch endpoint isolates a failed task and preserves successful sibling results", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_input, init = {}) => Response.json({
+    choices: [{ message: { role: "assistant", content: "Success: " + JSON.parse(init.body).model } }],
+  });
+  try {
+    const configured = {
+      ...env,
+      NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+        id: "batch-host",
+        base_url: "https://batch.example/v1",
+        api_key_env: "BATCH_KEY",
+        models: [{
+          id: "batch-model",
+          enabled: true,
+          commercial_allowed: true,
+          license_status: "verified",
+          capabilities: ["chat"],
+        }],
+      }] }),
+      BATCH_KEY: "batch-provider-secret",
+    };
+    const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
+      tasks: [
+        { task_id: "ok", request: { model: "batch-model", messages: [{ role: "user", content: "hello" }] } },
+        { task_id: "bad", request: { model: "not-configured", messages: [{ role: "user", content: "hello" }] } },
+      ],
+    }), configured);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.completed, 1);
+    assert.equal(data.failed, 1);
+    const byId = Object.fromEntries(data.results.map(item => [item.task_id, item]));
+    assert.equal(byId.ok.status, "completed");
+    assert.equal(byId.bad.status, "failed");
+    assert.equal(byId.bad.error.status_code, 404);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("batch endpoint rejects duplicate task IDs and oversized batches", async () => {
+  const duplicate = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
+    tasks: [
+      { task_id: "same", request: { model: "model", messages: [{ role: "user", content: "one" }] } },
+      { task_id: "same", request: { model: "model", messages: [{ role: "user", content: "two" }] } },
+    ],
+  }), env);
+  assert.equal(duplicate.status, 400);
+  assert.match((await duplicate.json()).error.message, /unique/);
+
+  const tooMany = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
+    tasks: Array.from({ length: 9 }, (_, index) => ({
+      task_id: "task-" + index,
+      request: { model: "model", messages: [{ role: "user", content: "task" }] },
+    })),
+  }), env);
+  assert.equal(tooMany.status, 400);
+});
+
+
+test("batch rejects streaming and unapproved device-tool flows before provider dispatch", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return Response.json({ choices: [{ message: { content: "should not run" } }] });
+  };
+  try {
+    const configured = {
+      ...env,
+      NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+        id: "batch-host",
+        base_url: "https://batch.example/v1",
+        api_key_env: "BATCH_KEY",
+        models: [{
+          id: "batch-model",
+          enabled: true,
+          commercial_allowed: true,
+          license_status: "verified",
+          capabilities: ["chat", "tools"],
+        }],
+      }] }),
+      BATCH_KEY: "batch-provider-secret",
+    };
+    const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
+      tasks: [
+        { task_id: "stream", request: { model: "batch-model", messages: [{ role: "user", content: "hello" }], stream: true } },
+        { task_id: "tools", request: {
+          model: "batch-model",
+          messages: [{ role: "user", content: "read screen" }],
+          tools: [{ type: "function", function: { name: "nexus_read_screen", parameters: { type: "object", properties: {} } } }],
+        } },
+      ],
+    }), configured);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.failed, 2);
+    assert.equal(data.results[0].error.status_code, 400);
+    assert.match(data.results[0].error.detail, /stream=false/);
+    assert.equal(data.results[1].error.status_code, 400);
+    assert.match(data.results[1].error.detail, /user approval/);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

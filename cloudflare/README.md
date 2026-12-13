@@ -25,6 +25,7 @@ Cloudflare Workers still has platform request, CPU, memory, concurrency and plan
 - `GET /v1/models` — authenticated list of configured, enabled and licence-approved self-hosted provider models, plus a synthetic `nexus-auto` router when at least one eligible model exists.
 - `POST /v1/chat/completions` — explicit model requests or task-aware `nexus-auto` routing (general, coding, reasoning and capability-gated vision) across configured self-hosted OpenAI-compatible providers. Image inputs are inline JPEG/PNG/WebP data URLs only, at most two per request and 1 MB each. Unsupported image/audio/training tasks are rejected.
 - `POST /v1/hybrid/chat/completions` — bounded multi-model review using at least two distinct configured self-hosted model IDs.
+- `POST /v1/tasks/batch` — up to eight independent chat/Auto/Hybrid tasks with bounded concurrency, isolated outcomes and per-task customer rate-limit charging; streaming and device-tool requests are rejected. This route is in source and requires a Worker deployment before it is available on the live gateway.
 - `GET/POST /v1/memory/snapshots` — encrypted memory sync through GitHub Contents API; this is separate from the Google Drive model archive.
 
 ## Configure a self-hosted provider (optional)

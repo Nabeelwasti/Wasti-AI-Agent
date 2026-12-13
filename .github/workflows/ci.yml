@@ -54,7 +54,10 @@ jobs:
       - name: Validate Termux companion script
         run: bash -n termux/nexus
       - name: Validate POSIX emulator upgrade script
-        run: sh -n android/scripts/verify-emulator-upgrade.sh
+        run: |
+          sh -n android/scripts/verify-emulator-upgrade.sh
+          sh -n android/scripts/test-emulator-upgrade.sh
+          sh android/scripts/test-emulator-upgrade.sh
       - name: Validate JSON files
         run: |
           python -m json.tool models/registry.json > /dev/null
