@@ -1,29 +1,29 @@
 # Latest verified snapshot — 2026-12-13
 
-**Current main:** WASTI NEXUS 0.5.32 (versionCode 37)  
-**Code commit:** `53efd90d38fc21fbd22cf750b4b399d8380d574d`  
+**Current main candidate:** WASTI NEXUS 0.5.33 (versionCode 38)  
+**Code commit:** `8791ad31b3bc66ac7bc20bc82907040fe7f2a8fb`  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
 ## Latest signed APK
 
-- **Version:** 0.5.32 / versionCode 37
+- **Latest completed signed artifact:** 0.5.32 / versionCode 37.
 - **Actions run:** [49047164205](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164205)
 - **Artifact ID:** `16648290411`
 - **APK SHA-256:** `afbf4801c1f382172aff2881a348c9f988a342d58441b495051f74ee43b6373f`
 - Signature, package metadata, ABI and zip-alignment checks passed.
-- **Emulator upgrade result: NOT VERIFIED.** The workflow found the previous signed release artifact `16647711354`, but the download action queried the current run by default because its previous `run-id` was not passed. It found zero artifacts, so the upgrade/launch test was skipped. The APK is signed, but this release is not evidence of a successful emulator upgrade.
+- **Emulator upgrade result: NOT VERIFIED.** The previous artifact was discovered, but the download action initially queried the current run instead of the previous run. The artifact was therefore not extracted and the upgrade test was skipped. This was diagnosed from the actual workflow logs and the artifact's `emulator-upgrade-test.txt`.
 
-## Latest main-branch checks
+## Cross-run release correction
 
-- Main CI [49047164096](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164096): **passed**.
-- Main security analysis [49047164116](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164116): **passed** for the configured CodeQL language jobs. This does not prove that the repository has zero open security alerts.
-- Main signed release [49047164205](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164205): **completed successfully**, with the emulator upgrade report explicitly **NOT VERIFIED** as described above.
-
-## Next release correction
-
-**PR #66** is open for version 0.5.33 / versionCode 38. It passes the previous successful run ID to `actions/download-artifact`, and it performs the previous-APK download and staging in PR CI as well as main. Its current PR run has completed APK compilation and the cross-run download/staging steps; the remaining checks are still running.
+**PR #66 is merged.** The release workflow now passes both the previous artifact ID and its originating workflow run ID to `actions/download-artifact`. PR CI exercised the real cross-run download: it found previous run `49047164205`, artifact `16648290411`, downloaded one artifact and staged the previous APK successfully. The next main release will run the actual emulator upgrade/launch test using that staged APK. The emulator test is bounded to 15 minutes.
 
 [Open PR #66](https://github.com/Nabeelwasti/Wasti-AI-Agent/pull/66)
+
+## Current main verification
+
+- **0.5.33 / versionCode 38 CI:** [run 49047988002](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047988002) — in progress.
+- **Security analysis:** [run 49047988018](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047988018) — in progress.
+- **Signed release and emulator upgrade:** [run 49047987973](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047987973) — in progress. Do not call 0.5.33 released until the APK is uploaded and `emulator-upgrade-test.txt` reports PASS.
 
 ## Merged implementation
 
@@ -32,7 +32,7 @@
 - **Encrypted document index:** AES-256-GCM Android-Keystore encryption, integrity checks and incremental refresh on the next user-triggered scan. It is not continuously watched and is not included in the portable memory snapshot.
 - **Encrypted memory snapshot v1.1:** last 30 conversation turns and up to 100 saved personal-memory notes; v1.0 conversation-only snapshots remain readable. The portable codec uses PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-256-GCM; JVM tests cover round-trip, wrong passphrase, tampering and malformed parameters. Notes restore into the device's Keystore-encrypted store only after authenticated decryption and validation.
 - **Drive model restore:** interrupted `.part` downloads are preserved; the saved prefix is compared with the newly opened Drive stream before resuming. Exact size, SHA-256 and GGUF metadata are required before atomic installation. JVM tests cover matching, mismatched, short and empty prefixes.
-- **Release pipeline:** dynamic previous-artifact discovery, explicit cross-run download, APK staging, read-only Actions API permission and bounded emulator verification. The cross-run download correction is still under PR #66 review.
+- **Release pipeline:** previous signed artifact discovery and cross-run download are now verified in PR CI; emulator upgrade test is bounded and will run on the next main release.
 
 ## Remaining production gates
 
@@ -41,11 +41,11 @@
 3. **Hosted inference:** optional Workers AI/self-hosted routes exist in source, but no live hosted provider is configured and no authenticated production text/vision round-trip has been certified. Enabling a metered provider requires owner-controlled credentials/configuration and explicit cost approval.
 4. **Encrypted-memory recovery drill:** snapshot crypto and payload tests pass, but a live upload, restore-after-reinstall and cross-device recovery drill has not been performed. The document index is device-local and must be rebuilt with a fresh permissioned scan.
 5. **Security and customer isolation:** CodeQL analysis jobs pass, but this does not prove zero findings or completed alert triage. The gateway has scoped client keys and per-key rate limits; full tenant data isolation, quotas, monitoring, incident response and customer operations remain open.
-6. **Physical Redmi Note 14 Pro / HyperOS acceptance:** not run from this environment. Emulator checks do not prove Xiaomi-specific background, storage, permission, thermal, RAM, installer or model-download behavior.
+6. **Physical Redmi Note 14 Pro / HyperOS acceptance:** not run from this environment. The step-by-step checklist is in [docs/REDMI_NOTE_14_PRO_ACCEPTANCE.md](REDMI_NOTE_14_PRO_ACCEPTANCE.md). Emulator checks do not prove Xiaomi-specific background, storage, permission, thermal, RAM, installer or model-download behavior.
 7. **Model lifecycle on-device:** Drive resume logic is implemented and unit-tested, but real Drive-provider interruption, process-death, low-storage, reinstall and recovery drills on the Redmi remain outstanding. Direct local download lifecycle testing also needs device validation.
 8. **Android shared-storage limits:** Android app sandboxes, Android/data/obb restrictions, denied permissions, encrypted files, unsupported formats and finite RAM/context limits remain real constraints.
 
-**Release classification:** main source and automated CI are passing. The latest signed artifact is 0.5.32 / versionCode 37, but its emulator upgrade result is **NOT VERIFIED**. Version 0.5.33 / versionCode 38 is under PR #66 and must not be treated as released until its cross-run download, CI, signed build and emulator report are verified. No blanket production certification is claimed for unimplemented modalities, native tool calling, hosted inference, full customer isolation or physical-device acceptance.
+**Release classification:** main source, merged PR checks and the v0.5.32 signed artifact are verified. The v0.5.32 emulator upgrade result is **NOT VERIFIED**. Version 0.5.33 / versionCode 38 is the current main candidate; its CI, security and signed release/emulator workflow are still running. No blanket production certification is claimed for unimplemented modalities, native tool calling, hosted inference, full customer isolation or physical-device acceptance.
 
 ---
 
