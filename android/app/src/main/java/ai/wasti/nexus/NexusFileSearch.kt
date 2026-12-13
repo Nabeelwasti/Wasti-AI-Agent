@@ -52,7 +52,12 @@ internal object NexusFileSearch {
 
     fun isSearchRequest(prompt: String): Boolean {
         val value = prompt.lowercase(Locale.ROOT)
-        val searchVerb = listOf("find", "search", "locate", "look for", "show me", "where is", "open my").any(value::contains)
+        val searchVerb = listOf(
+            "find", "search", "locate", "look for", "show me", "where is", "open my",
+            "read my", "analyze my", "analyse my", "review my", "inspect my", "compare my",
+            "summarize my", "summarise my", "explain my", "understand my", "extract",
+            "compare", "what does my", "what is in my", "tell me about my"
+        ).any(value::contains)
         val fileTarget = listOf(
             "file", "document", "pdf", "docx", "photo", "picture", "image", "gallery",
             "spreadsheet", "presentation", "screenshot", "download", "resume", "curriculum vitae",
@@ -277,11 +282,22 @@ internal object NexusFileSearch {
     }
 
     internal fun requestedResultLimit(prompt: String): Int {
-        val match = Regex("(?:\\b(?:top|latest|last|recent)\\s+(\\d{1,2})\\b|\\b(\\d{1,2})\\s+(?:latest|newest|recent|last|files?|results?)\\b)", RegexOption.IGNORE_CASE)
-            .find(prompt)
-        val count = match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+        val numberWords = mapOf(
+            "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5,
+            "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
+            "eleven" to 11, "twelve" to 12, "thirteen" to 13, "fourteen" to 14,
+            "fifteen" to 15, "sixteen" to 16, "seventeen" to 17, "eighteen" to 18,
+            "nineteen" to 19, "twenty" to 20
+        )
+        val number = "(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)"
+        val match = Regex(
+            "(?:\\b(?:top|latest|last|recent)\\s+($number)\\b|\\b($number)\\s+(?:latest|newest|recent|last|files?|results?)\\b)",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        val token = match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
             ?: match?.groupValues?.getOrNull(2)
-        return (count?.toIntOrNull() ?: 10).coerceIn(1, 20)
+        val count = token?.toIntOrNull() ?: token?.let { numberWords[it.lowercase(Locale.ROOT)] } ?: 10
+        return count.coerceIn(1, 20)
     }
 
     internal fun wantsLatest(prompt: String): Boolean =
@@ -296,7 +312,10 @@ internal object NexusFileSearch {
             "their", "this", "that", "these", "those", "local", "internal", "shared", "drive",
             "download", "downloads", "folder", "folders", "three", "all", "myself",
             "week", "weeks", "month", "months", "year", "years", "today", "yesterday",
-            "tomorrow", "previous", "recently", "downloaded", "from", "into", "over", "under", "with", "without", "near"
+            "tomorrow", "previous", "recently", "downloaded", "from", "into", "over", "under", "with", "without", "near",
+            "compare", "analyze", "analyse", "read", "review", "inspect", "summarize", "summarise",
+            "explain", "understand", "extract", "tell", "what", "does", "say", "one", "two", "four",
+            "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "first", "second"
         )
         val terms = Regex("[\\p{L}\\p{N}._-]{2,}").findAll(prompt.lowercase(Locale.ROOT))
             .map { it.value.trim('.', '_', '-') }
