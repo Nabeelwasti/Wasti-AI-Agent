@@ -1,6 +1,8 @@
 package ai.wasti.nexus
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -33,6 +35,9 @@ internal object NexusDocumentExtractor {
     private const val MAX_EXPANDED_BYTES = 32 * 1024 * 1024
     private const val MAX_PDF_OCR_PAGES = 20
     private const val MAX_PDF_OCR_PIXELS = 4_000_000.0
+    private const val MAX_VIDEO_SAMPLES = 12
+    private const val MAX_VIDEO_FRAME_PIXELS = 1_500_000.0
+    private const val VIDEO_SAMPLE_INTERVAL_MS = 5_000L
     private val officeExtensions = setOf("docx", "xlsx", "pptx", "odt", "ods", "odp")
 
     suspend fun extract(context: Context, uri: Uri, name: String, mimeType: String): String {
@@ -42,11 +47,13 @@ internal object NexusDocumentExtractor {
                 withContext(Dispatchers.IO) { extractPdf(context, readBounded(context, uri)) }
             extension in officeExtensions ->
                 withContext(Dispatchers.IO) { extractOffice(readBounded(context, uri), extension) }
+            extension in setOf("mp4", "mkv", "webm", "3gp", "mov") || mimeType.lowercase().startsWith("video/") ->
+                analyzeVideo(context, uri)
             extension in setOf("jpg", "jpeg", "png", "webp", "heic", "heif") || mimeType.lowercase() in setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif") -> {
                 withContext(Dispatchers.IO) { readBounded(context, uri) }
                 analyzeImage(context, uri)
             }
-            else -> throw IllegalArgumentException("Supported rich documents: PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP. Images: JPEG, PNG, WebP, HEIC.")
+            else -> throw IllegalArgumentException("Supported rich documents: PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP. Images: JPEG, PNG, WebP, HEIC. Video: MP4, MKV, WebM, 3GP and MOV.")
         }
     }
 
@@ -64,6 +71,88 @@ internal object NexusDocumentExtractor {
         }.getOrNull()
     }
 
+    /**
+     * Bounded timestamped frame OCR/coarse labels. This is not audio transcription
+     * or full semantic video understanding.
+     */
+    private suspend fun analyzeVideo(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()?.coerceAtLeast(0L)
+                ?: throw IllegalArgumentException("Android could not read the video duration or codec.")
+            require(durationMs > 0L) { "The selected video has no readable duration." }
+            val timestamps = videoSampleTimestampsMs(durationMs)
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+            val evidence = mutableListOf<String>()
+            try {
+                timestamps.forEachIndexed { index, timestampMs ->
+                    val original = retriever.getFrameAtTime(timestampMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?: return@forEachIndexed
+                    val frame = downscaleVideoFrame(original)
+                    try {
+                        val input = InputImage.fromBitmap(frame, 0)
+                        val recognized = recognizer.process(input).await().text.trim()
+                        val labels = labeler.process(input).await().sortedByDescending { it.confidence }.take(5)
+                            .map { it.text + " (" + String.format(java.util.Locale.ROOT, "%.2f", it.confidence) + ")" }
+                        if (recognized.isNotBlank() || labels.isNotEmpty()) {
+                            evidence += buildString {
+                                append("[Frame ").append(index + 1).append("/").append(timestamps.size)
+                                    .append(" at ").append(formatVideoTimestamp(timestampMs)).append("]")
+                                if (recognized.isNotBlank()) append("\nOn-screen text (OCR):\n").append(recognized)
+                                if (labels.isNotEmpty()) append("\nVisual labels (coarse, not a full caption):\n").append(labels.joinToString(", "))
+                            }
+                        }
+                    } finally {
+                        frame.recycle()
+                    }
+                }
+            } finally {
+                recognizer.close()
+                labeler.close()
+            }
+            require(evidence.isNotEmpty()) { "No readable text or coarse visual labels were found in the sampled video frames." }
+            buildString {
+                append("Video frame analysis (on-device)\n")
+                append("Duration: ").append(formatVideoTimestamp(durationMs)).append("\n")
+                append("Sampling: ").append(timestamps.size).append(" keyframes maximum, approximately every 5 seconds, bounded to 12 frames. Audio is not transcribed.\n\n")
+                append(evidence.joinToString("\n\n"))
+            }.take(MAX_OUTPUT_CHARS)
+        } finally {
+            retriever.release()
+        }
+    }
+
+    internal fun videoSampleTimestampsMs(durationMs: Long, maxSamples: Int = MAX_VIDEO_SAMPLES): List<Long> {
+        require(durationMs >= 0L) { "Video duration cannot be negative." }
+        require(maxSamples in 1..MAX_VIDEO_SAMPLES) { "Video sample count is outside the supported safety limit." }
+        if (durationMs == 0L) return listOf(0L)
+        val desired = ((durationMs + VIDEO_SAMPLE_INTERVAL_MS - 1L) / VIDEO_SAMPLE_INTERVAL_MS + 1L)
+            .coerceAtLeast(2L).coerceAtMost(maxSamples.toLong()).toInt()
+        return (0 until desired).map { index -> durationMs * index / (desired - 1) }
+    }
+
+    internal fun formatVideoTimestamp(milliseconds: Long): String {
+        val safe = milliseconds.coerceAtLeast(0L)
+        val hours = safe / 3_600_000L
+        val minutes = (safe % 3_600_000L) / 60_000L
+        val seconds = (safe % 60_000L) / 1_000L
+        val millis = safe % 1_000L
+        return "%02d:%02d:%02d.%03d".format(java.util.Locale.ROOT, hours, minutes, seconds, millis)
+    }
+
+    private fun downscaleVideoFrame(bitmap: Bitmap): Bitmap {
+        val pixels = bitmap.width.toDouble() * bitmap.height.toDouble()
+        if (pixels <= MAX_VIDEO_FRAME_PIXELS) return bitmap
+        val scale = kotlin.math.sqrt(MAX_VIDEO_FRAME_PIXELS / pixels)
+        val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, width, height, true).also { scaled ->
+            if (scaled !== bitmap) bitmap.recycle()
+        }
+    }
     private fun readFileBounded(file: java.io.File): ByteArray {
         val output = ByteArrayOutputStream()
         file.inputStream().use { input ->
