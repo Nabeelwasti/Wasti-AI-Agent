@@ -435,7 +435,7 @@ class NexusRuntimePolicyTest {
             )
             assertEquals(NexusRoute.BLOCKED, decision.route)
             assertTrue(decision.reason.contains("available"))
-            assertTrue(decision.reason.contains("conservative estimate"))
+            assertTrue(decision.reason.contains("working-set estimate"))
         } finally {
             model.delete()
         }
