@@ -53,7 +53,8 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Multi-stage model analysis across every extracted supported document chunk, with per-stage progress, source/path/chunk references, bounded stage requests, final synthesis and explicit partial-coverage reporting. One-stage collections return the full stage report without lossy synthesis. This processes all text returned by the user-triggered scan, not every file on the device: the scanner's entry/file/character/size/format limits and extraction errors remain explicit limitations; truncated or incomplete scans must be labelled partial.
 - [ ] Continuous or scheduled background index refresh with battery/network-aware WorkManager policy and user controls; current refresh is user-triggered only.
 - [ ] Audio transcription with an explicitly chosen offline speech model, verified Android runtime, model checksum/licence, language coverage and low-memory tests.
-- [ ] Video keyframe extraction plus OCR/visual analysis with user-visible frame sampling limits and evidence timestamps.
+- [x] User-selected video attachments support bounded on-device keyframe extraction (up to 12 frames, approximately 5-second sampling), timestamped OCR and coarse image labels; frame pixels and attachment size are capped, and audio is explicitly not transcribed.
+- [ ] Full semantic video understanding beyond sampled-frame OCR/coarse labels, including temporal action/event reasoning and audio-video alignment.
 - [ ] Image generation and actual model fine-tuning/training runtimes (only when a verified implementation and licence exists).
 
 ## Gateway and orchestration
