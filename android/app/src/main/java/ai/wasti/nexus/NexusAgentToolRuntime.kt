@@ -69,7 +69,7 @@ internal object NexusAgentToolRuntime {
         }
     }
 
-    fun parse(call: JSONObject): NexusAgentToolDraft {
+    fun parse(call: JSONObject, localOnly: Boolean = false): NexusAgentToolDraft {
         val id = call.optString("id")
         require(id.matches(Regex("^[A-Za-z0-9_-]{1,128}$"))) { "The model returned an invalid tool-call ID." }
         val function = call.optJSONObject("function") ?: error("The model returned an invalid function call.")
@@ -91,11 +91,11 @@ internal object NexusAgentToolRuntime {
         val keys = args.keys().asSequence().toSet()
         require(keys == allowed) { "The tool supplied missing or unexpected arguments." }
         val description = when (name) {
-            "nexus_read_screen" -> "Read visible screen text and share it with the configured online model."
-            "nexus_read_notifications" -> "Read active notifications and share their content with the configured online model."
+            "nexus_read_screen" -> if (localOnly) "Read visible screen labels for the local model only; no screen text is sent online." else "Read visible screen text and share it with the configured online model."
+            "nexus_read_notifications" -> if (localOnly) "Read active notifications for the local model only; no notification content is sent online." else "Read active notifications and share their content with the configured online model."
             "nexus_dismiss_notifications" -> "Dismiss up to 25 active non-ongoing notifications."
             "nexus_search_contacts" -> "Search contact names for “${args.getString("query").take(80)}”. Phone numbers will not be shared."
-            "nexus_search_shared_files" -> "Search shared storage for “${args.getString("query").take(100)}” and share matching excerpts with the configured online model."
+            "nexus_search_shared_files" -> if (localOnly) "Search local shared storage for “${args.getString("query").take(100)}” and return excerpts only to the local model." else "Search shared storage for “${args.getString("query").take(100)}” and share matching excerpts with the configured online model."
             "nexus_create_reminder" -> "Create reminder “${args.getString("title").take(120)}” at ${args.getString("trigger_at").take(40)}."
             "nexus_click_visible_control" -> "Click the exact visible control “${args.getString("label").take(60)}”."
             "nexus_scroll" -> "Scroll the current screen ${args.getString("direction")}."
@@ -104,8 +104,8 @@ internal object NexusAgentToolRuntime {
             "nexus_compose_sms" -> "Open an SMS draft for “${args.getString("contact_name").take(80)}” with this message: “${args.getString("message").take(160)}”. You must review and tap Send manually."
             "nexus_open_sms_inbox" -> "Open the system Messages app. NEXUS will not read your SMS inbox."
             "nexus_open_call_history" -> "Open the system dialer. NEXUS will not read your call history."
-            "nexus_get_location" -> "Request one approximate location fix and share coordinates with the selected online model."
-            "nexus_health_summary" -> "Read the last seven days of steps and heart-rate summary from Health Connect and share that summary with the selected online model."
+            "nexus_get_location" -> if (localOnly) "Request one approximate foreground location fix and return coordinates only to the local model." else "Request one approximate location fix and share coordinates with the selected online model."
+            "nexus_health_summary" -> if (localOnly) "Read the last seven days of steps and heart-rate summary from Health Connect and return it only to the local model." else "Read the last seven days of steps and heart-rate summary from Health Connect and share that summary with the selected online model."
             else -> error("Unsupported tool.")
         }
         return NexusAgentToolDraft(id, name, description, args)
