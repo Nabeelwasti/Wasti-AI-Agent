@@ -151,7 +151,7 @@ internal object DriveModelWorkspace {
             return@withContext target.absolutePath
         }
 
-        fun commitVerifiedTemporary(): String {
+        suspend fun commitVerifiedTemporary(): String {
             val actualHash = sha256(temporary)
             if (!actualHash.equals(model.sha256, ignoreCase = true)) {
                 temporary.delete()
