@@ -61,7 +61,7 @@ install_apk() {
   shift 2
   attempt=1
   while [ "$attempt" -le 2 ]; do
-    set_stage "$label (attempt $attempt/2)"
+    set_stage "installing $label (attempt $attempt/2)"
     # Non-streaming install avoids a long-lived package-manager streaming pipe
     # on software-rendered, TCG-only GitHub-hosted emulators. A full signed APK
     # can exceed five minutes to transfer and scan on a TCG-only runner.
@@ -89,13 +89,13 @@ install_apk() {
 }
 
 set_stage "installing previous signed APK"
-install_apk "installing previous signed APK" "$OLD_APK"
+install_apk "previous signed APK" "$OLD_APK"
 set_stage "verifying previous package version"
 OLD_PACKAGE_INFO="$(timeout 90s adb shell dumpsys package ai.wasti.nexus)"
 printf '%s\n' "$OLD_PACKAGE_INFO" | grep -F "versionCode=$OLD_VERSION_CODE" >/dev/null
 
 set_stage "updating app with current signed APK"
-install_apk "updating app with current signed APK" "$CURRENT_APK" -r
+install_apk "current signed APK" "$CURRENT_APK" -r
 set_stage "verifying updated package version"
 CURRENT_PACKAGE_INFO="$(timeout 90s adb shell dumpsys package ai.wasti.nexus)"
 printf '%s\n' "$CURRENT_PACKAGE_INFO" | grep -F "versionCode=$CURRENT_VERSION_CODE" >/dev/null
