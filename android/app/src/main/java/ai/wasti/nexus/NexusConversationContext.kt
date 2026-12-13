@@ -7,6 +7,7 @@ package ai.wasti.nexus
 internal object NexusConversationContext {
     const val DEFAULT_MAX_TURNS = 8
     const val DEFAULT_MAX_CHARS = 12_000
+    const val LOCAL_MAX_HISTORY_CHARS = 4_000
 
     val systemInstruction = """
 You are WASTI NEXUS, a helpful, thoughtful, accurate assistant.
@@ -53,14 +54,14 @@ Be clear about uncertainty. Separate verified facts from assumptions. Avoid gene
         currentPrompt: String,
         turns: List<Pair<String, String>>,
         maxTurns: Int = DEFAULT_MAX_TURNS,
-        maxChars: Int = DEFAULT_MAX_CHARS
+        maxChars: Int = LOCAL_MAX_HISTORY_CHARS
     ): String = systemInstruction + "\n\n" + appendHistory(currentPrompt, turns, maxTurns, maxChars)
 
     fun appendHistory(
         currentPrompt: String,
         turns: List<Pair<String, String>>,
         maxTurns: Int = DEFAULT_MAX_TURNS,
-        maxChars: Int = DEFAULT_MAX_CHARS
+        maxChars: Int = LOCAL_MAX_HISTORY_CHARS
     ): String {
         val history = boundedHistory(turns, maxTurns, maxChars)
         if (history.isEmpty()) return currentPrompt
