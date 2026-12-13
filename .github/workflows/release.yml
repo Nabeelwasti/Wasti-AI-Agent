@@ -143,6 +143,12 @@ jobs:
         env:
           # GitHub-hosted Linux runners may lack KVM. The emulator explicitly requires this opt-in for TCG.
           ANDROID_I_WANT_MY_TCG: "yes"
+        env:
+          NEXUS_OLD_APK: ${{ steps.previous_apk.outputs.path }}
+          NEXUS_CURRENT_APK: android/app/build/outputs/apk/release/app-release.apk
+          NEXUS_REPORT: android/app/build/outputs/apk/release/emulator-upgrade-test.txt
+          NEXUS_GRADLE_FILE: android/app/build.gradle.kts
+          NEXUS_AAPT: ${{ env.ANDROID_HOME }}/build-tools/36.0.0/aapt
         with:
           api-level: 33
           target: google_apis
@@ -151,13 +157,7 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 -skin 480x800
           disable-animations: true
-          script: |
-            sh android/scripts/verify-emulator-upgrade.sh \
-              "${{ steps.previous_apk.outputs.path }}" \
-              android/app/build/outputs/apk/release/app-release.apk \
-              android/app/build/outputs/apk/release/emulator-upgrade-test.txt \
-              android/app/build.gradle.kts \
-              "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          script: sh android/scripts/verify-emulator-upgrade.sh
       - name: Record emulator test result without blocking signed artifact
         if: always()
         run: |
