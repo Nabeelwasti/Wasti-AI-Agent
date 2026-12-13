@@ -2151,21 +2151,12 @@ private fun NexusScreen(
                                                 val stagePrompt = NexusAnalysisPlan.buildStagePrompt(
                                                     submittedPrompt, stage, stages.size, lastAnalysisCoverage
                                                 )
-                                                val enrichedStagePrompt = NexusAppKnowledge.enrich(context, stagePrompt)
-                                                val stageMemories = withContext(Dispatchers.IO) {
-                                                    NexusPersonalMemoryStore.relevant(context, stagePrompt)
+                                                // Keep collection evidence isolated from unrelated app-source context and personal memories.
+                                                // Each stage receives only the user request, coverage metadata and its own file chunks.
+                                                val stageResult = inferWithSelectedRoute(stagePrompt, stagePrompt)
+                                                require(stageResult.isNotBlank()) {
+                                                    "Analysis stage ${stage.index} returned no report. The collection result is incomplete."
                                                 }
-                                                val localStagePrompt = NexusAppKnowledge.withPersonalMemory(
-                                                    enrichedStagePrompt, stageMemories
-                                                )
-                                                val remoteStagePrompt = if (allowPersonalMemoryOnline) {
-                                                    localStagePrompt
-                                                } else {
-                                                    enrichedStagePrompt
-                                                }
-                                                val stageResult = inferWithSelectedRoute(
-                                                    remoteStagePrompt, localStagePrompt
-                                                )
                                                 stageReports += stageResult.take(450)
                                             }
                                             activityStatus = "Synthesizing ${stages.size} completed document-analysis stages…"
@@ -2173,23 +2164,8 @@ private fun NexusScreen(
                                             val synthesisPrompt = NexusAnalysisPlan.buildSynthesisPrompt(
                                                 submittedPrompt, stages.size, stageReports, lastAnalysisCoverage
                                             )
-                                            val enrichedSynthesisPrompt = NexusAppKnowledge.enrich(
-                                                context, synthesisPrompt
-                                            )
-                                            val synthesisMemories = withContext(Dispatchers.IO) {
-                                                NexusPersonalMemoryStore.relevant(context, synthesisPrompt)
-                                            }
-                                            val localSynthesisPrompt = NexusAppKnowledge.withPersonalMemory(
-                                                enrichedSynthesisPrompt, synthesisMemories
-                                            )
-                                            val remoteSynthesisPrompt = if (allowPersonalMemoryOnline) {
-                                                localSynthesisPrompt
-                                            } else {
-                                                enrichedSynthesisPrompt
-                                            }
-                                            inferWithSelectedRoute(
-                                                remoteSynthesisPrompt, localSynthesisPrompt
-                                            )
+                                            // Synthesis is restricted to the encrypted, stage-derived evidence summaries.
+                                            inferWithSelectedRoute(synthesisPrompt, synthesisPrompt)
                                         } else {
                                             inferWithSelectedRoute(appAwarePrompt, localAppAwarePrompt)
                                         }
