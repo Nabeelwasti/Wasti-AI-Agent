@@ -314,8 +314,16 @@ internal object NexusRuntimePolicy {
         }
     }
 
-    fun decide(mode: NexusMode, snapshot: NexusRuntimeSnapshot, remoteConfigured: Boolean, localServerAvailable: Boolean = false, prompt: String): NexusRouteDecision {
-        val task = classify(prompt)
+    fun decide(
+        mode: NexusMode,
+        snapshot: NexusRuntimeSnapshot,
+        remoteConfigured: Boolean,
+        localServerAvailable: Boolean = false,
+        prompt: String,
+        fileSearchRequest: Boolean = false,
+        deepFileAnalysis: Boolean = false
+    ): NexusRouteDecision {
+        val task = classify(prompt, fileSearchRequest, deepFileAnalysis)
         val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
         val memoryEnough = modelExists && snapshot.availableRamBytes >= minimumLocalAdmissionBytes(snapshot.localModelPath)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
