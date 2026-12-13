@@ -159,6 +159,7 @@ internal object DriveModelWorkspace {
             try {
                 temporary.inputStream().use { GgufMetadataReader.create().readStructuredMetadata(it) }
             } catch (metadataError: Exception) {
+                temporary.delete()
                 throw IllegalStateException(
                     "The checksum-verified file is not a readable GGUF model and was rejected.",
                     metadataError
