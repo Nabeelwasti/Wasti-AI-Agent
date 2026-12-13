@@ -53,7 +53,13 @@ internal object NexusFileSearch {
     fun isSearchRequest(prompt: String): Boolean {
         val value = prompt.lowercase(Locale.ROOT)
         val searchVerb = listOf("find", "search", "locate", "look for", "show me", "where is", "open my").any(value::contains)
-        val fileTarget = listOf("file", "document", "pdf", "photo", "picture", "image", "gallery", "spreadsheet", "presentation", "screenshot", "download").any(value::contains)
+        val fileTarget = listOf(
+            "file", "document", "pdf", "docx", "photo", "picture", "image", "gallery",
+            "spreadsheet", "presentation", "screenshot", "download", "resume", "curriculum vitae",
+            " cv", "payslip", "pay slip", "salary slip", "invoice", "receipt", "passport",
+            "certificate", "cnic", "id card", "bank statement", "contract", "assignment",
+            "lecture notes", "report", "voice note", "audio", "video"
+        ).any(value::contains)
         return searchVerb && fileTarget
     }
 
@@ -258,18 +264,35 @@ internal object NexusFileSearch {
             "picture", "pictures", "image", "images", "gallery", "in", "on", "phone", "mobile",
             "storage", "please", "open", "latest", "newest", "recent", "last", "top", "about",
             "their", "this", "that", "these", "those", "local", "internal", "shared", "drive",
-            "download", "downloads", "folder", "folders", "three", "all", "myself"
+            "download", "downloads", "folder", "folders", "three", "all", "myself",
+            "week", "weeks", "month", "months", "year", "years", "today", "yesterday",
+            "tomorrow", "previous", "recently", "downloaded"
         )
         val terms = Regex("[\\p{L}\\p{N}._-]{2,}").findAll(prompt.lowercase(Locale.ROOT))
             .map { it.value.trim('.', '_', '-') }
             .filter { it.length >= 2 && it !in ignored }
             .distinct().take(12).toList()
-        val academicAliases = mapOf(
+        val semanticAliases = mapOf(
             "study" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class", "academic"),
             "studies" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class", "academic"),
-            "education" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class")
+            "education" to listOf("notes", "assignment", "course", "lecture", "exam", "syllabus", "semester", "textbook", "chapter", "class"),
+            "cv" to listOf("resume", "curriculum", "vitae", "biodata"),
+            "resume" to listOf("cv", "curriculum", "vitae", "biodata"),
+            "payslip" to listOf("pay", "salary", "payroll", "wage", "income"),
+            "payslips" to listOf("pay", "salary", "payroll", "wage", "income"),
+            "salary" to listOf("payslip", "payroll", "wage", "income"),
+            "invoice" to listOf("bill", "receipt", "payment", "transaction"),
+            "receipt" to listOf("invoice", "bill", "payment", "transaction"),
+            "passport" to listOf("travel", "identity", "identification"),
+            "cnic" to listOf("identity", "identification", "national", "id"),
+            "certificate" to listOf("diploma", "degree", "qualification"),
+            "assignment" to listOf("coursework", "homework", "task", "project"),
+            "lecture" to listOf("class", "lesson", "notes", "course"),
+            "contract" to listOf("agreement", "terms", "legal"),
+            "bank" to listOf("statement", "account", "transaction"),
+            "meeting" to listOf("minutes", "agenda", "notes")
         )
-        return (terms + terms.flatMap { academicAliases[it].orEmpty() }).distinct().take(20)
+        return (terms + terms.flatMap { semanticAliases[it].orEmpty() }).distinct().take(20)
     }
 
     fun formatForUser(prompt: String, hits: List<NexusFileHit>): String = buildString {
