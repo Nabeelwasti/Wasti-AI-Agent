@@ -24,8 +24,8 @@ STATE="$TMP/installed-version"
 case "$1" in
   install)
     case "$2" in
-      *old.apk) echo 40 > "$TMP/installed-version";;
-      *current.apk) echo 41 > "$TMP/installed-version";;
+      *old.apk) echo versionCode=40 > "$TMP/installed-version";;
+      *current.apk) echo versionCode=41 > "$TMP/installed-version";;
       *) echo "Unexpected APK install path" >&2; exit 1;;
     esac
     ;;
