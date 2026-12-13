@@ -15,7 +15,7 @@ elif [ "$#" -eq 0 ] && [ -n "${NEXUS_OLD_APK:-}" ] && [ -n "${NEXUS_CURRENT_APK:
   CURRENT_APK=$NEXUS_CURRENT_APK
   REPORT=$NEXUS_REPORT
   GRADLE_FILE=$NEXUS_GRADLE_FILE
-  AAPT=$NEXUS_AAPT
+  AAPT=${NEXUS_AAPT:-${ANDROID_HOME:-}/build-tools/36.0.0/aapt}
 else
   echo "Usage: verify-emulator-upgrade.sh OLD_APK CURRENT_APK REPORT GRADLE_FILE AAPT (or set all NEXUS_* environment inputs)" >&2
   exit 2
