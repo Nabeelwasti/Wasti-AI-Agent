@@ -74,17 +74,18 @@ jobs:
           echo "previous_run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
           echo "Found previous successful signed release run $RUN_ID with artifact $ARTIFACT_ID."
       - name: Download the last verified signed release for upgrade testing
-        if: github.event_name != 'pull_request' && steps.previous_release.outputs.available == 'true'
+        if: steps.previous_release.outputs.available == 'true'
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           artifact-ids: ${{ steps.previous_release.outputs.artifact_id }}
           repository: ${{ github.repository }}
+          run-id: ${{ steps.previous_release.outputs.previous_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: previous-release
       - name: Locate and stage previous signed APK
         id: previous_apk
-        if: github.event_name != 'pull_request' && steps.previous_release.outputs.available == 'true'
+        if: steps.previous_release.outputs.available == 'true'
         run: |
           set -euo pipefail
           if [ ! -d previous-release ]; then
