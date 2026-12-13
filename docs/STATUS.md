@@ -1,24 +1,52 @@
 # Current mainline snapshot — 2026-12-13
 
-**Application/release candidate commit:** `fc136fac0cb207c51e66211dbf59c197b3c80174`  
-**Android source candidate:** WASTI NEXUS 0.5.38 (`versionCode 43`)  
+**Current main HEAD:** 0c6b056d12e94e2b53767d77226bbd426e3c34fc  
+**Android candidate:** WASTI NEXUS 0.5.40 (versionCode 45)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Latest merge and verification state
+## Latest merged work
 
-- **PR #77** (signed APK emulator-install resilience) is merged into main as `fc136fac0cb207c51e66211dbf59c197b3c80174`.
-- Its pull-request checks passed: Python/source validation, Android CI, signed-release build/signature checks and CodeQL. The PR event deliberately skipped the real emulator upgrade and release artifact upload.
-- **PR #78** (open-source ecosystem integration plan and corrected Android handoff) is merged as `a6ea3bd955751ac46b239521c931fa4f8a2d2228`. It is documentation-only and adds no runtime dependencies or feature claims.
-- The open-pull-request query returned **zero open PRs** after these merges.
-- Post-merge main workflows for the application commit are running: CI run [49070832627](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49070832627), signed Android release run [49070832622](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49070832622), and CodeQL run [49070832669](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49070832669).
-- The main release run must finish the actual in-place emulator upgrade/cold-start test and upload its signed APK artifact. Until the artifact's emulator report explicitly records PASS, the release is **not yet certified**. A green PR release job is not a substitute because PR events skip the emulator and upload steps.
-- Physical Redmi Note 14 Pro / HyperOS acceptance, provider round-trip, memory recovery drill and operational/customer isolation checks remain separate gates.
+- **PR #79** added the optional LiteRT-LM 0.20.0 runtime and .litertlm import/load path.
+- **PR #80** connected the existing encrypted document index to both local prompt paths with bounded, source-attributed, local-only evidence.
+- **PR #81** connected LiteRT-LM structured tool calls to the NEXUS allowlist, per-call approval dialog, encrypted audit and bounded manual execution. Automatic LiteRT-LM tool execution remains disabled. GGUF/Arm native tool calling and MCP are not implemented.
+- **PR #82** added the optional Cloudflare Workers AI Qwen vision model, request/stream deadlines, capacity fail-fast behavior, image-routing/fallback/timeout tests. The feature remains opt-in; the live Worker still has no active AI binding.
+- **PR #83** improved release emulator diagnostics, bounded adb operations and increased the TCG emulator budget.
 
-## Ecosystem integration work
+## Current verification
 
-- Added [OPEN_SOURCE_ECOSYSTEM_INTEGRATION.md](OPEN_SOURCE_ECOSYSTEM_INTEGRATION.md), which maps the supplied projects to their appropriate roles (applications, inference engines, SDKs, models, speech engines and agent frameworks), records what NEXUS already implements, and defines staged integration and acceptance gates.
-- Corrected [README.md](../README.md) and [Android README](../android/README.md) to remove stale release versions and conflicting storage/routing/capability descriptions.
-- This plan is a technical integration blueprint, not a claim that every listed project, engine, model, MCP server or modality has been integrated.
+- PR checks for #79, #80, #81, #82 and #83 passed before merge, including Android builds/JVM tests, signed-release build validation, Cloudflare Worker tests and CodeQL analyses.
+- Cloudflare Worker suite: **51 tests passed, 0 failed** on PR #82.
+- Direct Cloudflare account-level smoke tests succeeded for GLM-4.7-Flash text and Qwen3.8-27B image understanding. These were direct account tests, not requests through the deployed NEXUS gateway.
+- The latest GitHub CodeQL alert inventory, generated from current main commit 0c6b056d12e94e2b53767d77226bbd426e3c34fc, reported **0 open CodeQL alerts** (0 critical, 0 high). All three CodeQL language analyses also passed.
+- The signed APK artifact for version 0.5.39 / versionCode 44 exists and passed signature/metadata/alignment checks, but its own report says the emulator upgrade test was **NOT VERIFIED**.
+- The new version 0.5.40 release run using the improved emulator workflow is [49098457913](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49098457913). It must upload the signed APK and a PASS emulator report before upgrade verification is certified.
+- The latest main CI and security runs are [49098457960](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49098457960) and [49098457944](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49098457944).
+
+## Implemented capabilities and limits
+
+- **Local document RAG:** existing AES-256-GCM encrypted index can supply bounded excerpts to GGUF/llama.cpp and LiteRT-LM local prompts. It uses already-indexed material only; no new background file scan is started. The excerpts remain local and are marked as untrusted source data.
+- **Native local tool calling:** LiteRT-LM exposes the existing fixed NEXUS tool schemas in manual-approval mode. Every executed call requires approval and an encrypted audit entry; a failed approval audit blocks execution. Per-turn limits are four rounds and eight calls.
+- **Hosted text/vision source code:** optional Workers AI models and tests exist. The deployed gateway has no AI binding and does not currently route requests to Workers AI. Enabling it requires a deployment and an explicit review of free allocation and possible paid-plan overage.
+- **Parallel work:** the orchestrator supports bounded hybrid fan-out and batches of 1–8 independent tasks, default four concurrent tasks, task IDs, sibling-failure isolation and request cancellation. This is not yet a durable cross-restart scheduler with persistent shared state, retries and recovery.
+- **Encrypted memory:** snapshot encryption and codec tests exist. A real restore-after-reinstall and second-device recovery drill has not been completed. The local document index is separate and must be rebuilt from permissioned scans.
+- **Model lifecycle:** model format routing and sequential unload/load are supported. Existing GGUF files are not LiteRT-LM models and are not automatically converted. The 768 MB admission floor is not a guarantee that a model fits or runs acceptably.
+- **Current LiteRT-LM backend:** CPU is the conservative initial backend. GPU/NPU selection, device-specific fallback and hardware performance qualification remain unimplemented.
+- **Current mobile tool path:** LiteRT-LM has native structured tools; the Arm/llama.cpp GGUF bridge remains text-only. Termux can provide a separate tool-capable local server. No full MCP transport/server discovery is implemented.
+
+## Remaining production gates
+
+1. **RunAnywhere and unified runtime interface:** RunAnywhere is not integrated. A common runtime abstraction covering GGUF, LiteRT-LM and RunAnywhere remains open.
+2. **Offline voice:** no verified on-device Whisper/STT and neural TTS pipeline or sequential STT → LLM → TTS model swap has been integrated.
+3. **Multimodal local media:** local image/audio/video understanding, verified speech/video runtimes, semantic video analysis and explicit offline/online media capability checks remain open. The hosted Qwen vision route is optional and not active in the live gateway.
+4. **Native GGUF tool calling and MCP:** the Arm bridge still exposes text generation only. MCP transport, server trust boundaries and capability negotiation are not implemented.
+5. **Persistent multi-agent scheduler:** shared durable task state, resource slots, cancellation/recovery across process restarts, retries and tenant-scoped task storage remain open.
+6. **Knowledge pipeline:** deeper per-file multi-stage analysis with complete coverage/progress/evidence/partial-result reporting, continuous file-change detection, embeddings and knowledge graphs remain incomplete. Current RAG is bounded retrieval from the existing encrypted index.
+7. **Hosted provider deployment:** the live Worker lacks the AI binding. Direct account tests passed, but authenticated text and vision calls through the deployed NEXUS gateway, production timeout behavior and live fallback are not yet certified.
+8. **Physical Redmi Note 14 Pro / HyperOS acceptance:** not run from this environment. RAM, battery, temperature, inference speed, model switching, storage, download interruption, background restrictions and repeated-launch stability require the actual phone. The emulator is not a substitute.
+9. **Recovery and isolation:** restore after uninstall/reinstall and on a second device, customer/tenant data isolation, quotas, alerting and incident-response procedures remain open.
+10. **Model/runtime controls:** safe configurable context/KV-cache settings, memory-aware GPU/NPU fallback, full download interruption/checksum/reinstall lifecycle tests and real hardware benchmarking remain open.
+
+**Release decision:** 0.5.40 is a release candidate, not a complete production certification. Do not claim all 30 requested gates are complete until the live provider, physical-device, durable scheduler, offline voice/media, recovery and tenant-isolation gates above have evidence.
 
 ---
 
