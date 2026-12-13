@@ -85,11 +85,11 @@ class NexusAnalysisPlanTest {
             NexusAnalysisChunk("a.txt", "/docs/a.txt", "Part two", part = 2, totalParts = 2),
             NexusAnalysisChunk("b.txt", "/docs/b.txt", "Whole file")
         )
-        val stage = NexusAnalysisPlan.buildStages("Analyze all files", chunks, chunksPerStage = 2).first()
+        val stage = NexusAnalysisPlan.buildStages("Analyze all files", chunks, chunksPerStage = 3).first()
         val coverage = NexusAnalysisPlan.stageCoverageSummary(stage)
         assertTrue(coverage.contains("2 files"))
         assertTrue(coverage.contains("/docs/a.txt"))
-        assertTrue(coverage.contains("included parts: 1"))
+        assertTrue(coverage.contains("included parts: 1,2"))
         assertTrue(coverage.contains("/docs/b.txt"))
     }
 
