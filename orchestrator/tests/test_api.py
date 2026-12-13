@@ -71,6 +71,8 @@ def test_auto_mode_falls_back_after_first_provider_failure(monkeypatch):
     assert data["choices"][0]["message"]["content"] == "Fallback succeeded."
     assert data["nexus"]["selected_agent"] == "general"
     assert data["nexus"]["failed_agents"][0]["agent"] == "coder"
+    assert data["nexus"]["failed_agents"][0]["error"] == "Provider request failed"
+    assert "temporary provider failure" not in response.text
     assert calls == ["coder", "general"]
 
 
@@ -86,3 +88,76 @@ def test_auto_mode_fails_closed_for_image_without_vision_provider(monkeypatch):
         json={"model": "nexus-auto", "messages": [{"role": "user", "content": "Analyze this image"}], "nexus": {"mode": "auto"}})
     assert response.status_code == 503
 
+
+
+def test_single_mode_does_not_expose_upstream_exception(monkeypatch):
+    import httpx
+
+    os.environ["NEXUS_AGENTS_JSON"] = json.dumps({
+        "private-provider": {
+            "model": "private-model",
+            "base_url": "https://private-inference.example/v1",
+            "capabilities": ["chat"],
+            "commercial_allowed": True,
+            "license_status": "verified",
+        }
+    })
+
+    async def fail_with_sensitive_upstream_details(*args, **kwargs):
+        raise httpx.ConnectError("connect failed to https://private-inference.example with internal path /srv/weights")
+
+    monkeypatch.setattr("app.main.call_agent", fail_with_sensitive_upstream_details)
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]},
+        json={
+            "model": "private-provider",
+            "messages": [{"role": "user", "content": "hello"}],
+            "nexus": {"mode": "single"},
+        },
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Upstream provider request failed"
+    assert "private-inference.example" not in response.text
+    assert "/srv/weights" not in response.text
+
+
+def test_hybrid_synthesis_error_does_not_expose_upstream_details(monkeypatch):
+    import httpx
+
+    os.environ["NEXUS_AGENTS_JSON"] = json.dumps({
+        "specialist-a": {
+            "model": "model-a", "base_url": "https://a.example/v1",
+            "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified",
+        },
+        "specialist-b": {
+            "model": "model-b", "base_url": "https://b.example/v1",
+            "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified",
+        },
+        "synth": {
+            "model": "synth-model", "base_url": "https://private-synthesis.example/v1",
+            "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified",
+        },
+    })
+
+    async def fake_call(agent_id, config, messages, temperature, max_tokens):
+        if agent_id == "synth":
+            raise httpx.ConnectError("private synthesis host https://private-synthesis.example and /srv/model-cache")
+        return {"agent": agent_id, "model": config["model"], "content": f"Answer from {agent_id}"}
+
+    monkeypatch.setattr("app.main.call_agent", fake_call)
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]},
+        json={
+            "model": "nexus-hybrid",
+            "messages": [{"role": "user", "content": "Compare these perspectives."}],
+            "nexus": {"mode": "hybrid", "agents": ["specialist-a", "specialist-b"], "review_rounds": 0, "synthesis_agent": "synth"},
+        },
+    )
+
+    assert response.status_code == 502
+    assert response.json()["detail"]["message"] == "Synthesis provider request failed"
+    assert "private-synthesis.example" not in response.text
+    assert "/srv/model-cache" not in response.text

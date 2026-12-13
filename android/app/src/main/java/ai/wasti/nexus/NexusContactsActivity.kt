@@ -2,9 +2,14 @@ package ai.wasti.nexus
 
 import android.Manifest
 import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.ContactsContract
+import android.provider.Telephony
+import android.telecom.TelecomManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -39,6 +44,17 @@ import kotlinx.coroutines.withContext
 private data class NexusContact(val name: String, val phone: String)
 
 class NexusContactsActivity : ComponentActivity() {
+    /**
+     * Resolve the system-selected handler first, then pin the phone-number-bearing
+     * Intent to that exact Activity. Never send contact numbers through an implicit
+     * Intent that any installed app can register to receive.
+     */
+    private fun explicitSystemHandoff(intent: Intent): Intent {
+        val activity = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+            ?: throw ActivityNotFoundException("No compatible system app is available for this action.")
+        return Intent(intent).setComponent(ComponentName(activity.packageName, activity.name))
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,10 +131,20 @@ class NexusContactsActivity : ComponentActivity() {
                                             Text(contact.phone, style = MaterialTheme.typography.bodyMedium)
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Button(onClick = {
-                                                    startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", contact.phone, null)))
+                                                    run {
+                                                        val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", contact.phone, null))
+                                                        getSystemService(TelecomManager::class.java).defaultDialerPackage
+                                                            ?.takeIf { it.isNotBlank() }?.let(intent::setPackage)
+                                                        startActivity(explicitSystemHandoff(intent))
+                                                    }
                                                 }) { Text("Open dialer") }
                                                 OutlinedButton(onClick = {
-                                                    startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(contact.phone))))
+                                                    run {
+                                                        val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", contact.phone, null))
+                                                        Telephony.Sms.getDefaultSmsPackage(this@NexusContactsActivity)
+                                                            ?.takeIf { it.isNotBlank() }?.let(intent::setPackage)
+                                                        startActivity(explicitSystemHandoff(intent))
+                                                    }
                                                 }) { Text("Compose SMS") }
                                             }
                                         }

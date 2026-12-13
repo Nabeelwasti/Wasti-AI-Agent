@@ -44,7 +44,7 @@ class ProviderCircuitBreaker:
         with self._lock:
             state = self._states.setdefault(provider_id, CircuitState())
             state.consecutive_failures += 1
-            state.last_error = str(error)[:240]
+            state.last_error = type(error).__name__ if isinstance(error, BaseException) else "ProviderError"
             if state.consecutive_failures >= self.failure_threshold:
                 state.open_until = current + self.cooldown_seconds
 

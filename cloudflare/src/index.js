@@ -1067,6 +1067,15 @@ function decodeBase64Utf8(value) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
+export function trimOuterSlashes(value) {
+  const text = String(value);
+  let start = 0;
+  while (start < text.length && text.charCodeAt(start) === 47) start += 1;
+  let end = text.length;
+  while (end > start && text.charCodeAt(end - 1) === 47) end -= 1;
+  return text.slice(start, end);
+}
+
 function memoryConfig(env) {
   const repository = String(env.NEXUS_MEMORY_REPOSITORY || "Nabeelwasti/Wasti-AI-Agent").trim();
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
@@ -1075,7 +1084,7 @@ function memoryConfig(env) {
   const token = String(env.NEXUS_GITHUB_TOKEN || "");
   if (token.length < 20) throw new GatewayError("GitHub memory integration is not configured", 503);
   const branch = String(env.NEXUS_MEMORY_BRANCH || "main");
-  const prefix = String(env.NEXUS_MEMORY_PREFIX || "memory/personal/encrypted").replace(/^\/+|\/+$/g, "");
+  const prefix = trimOuterSlashes(env.NEXUS_MEMORY_PREFIX || "memory/personal/encrypted");
   if (!prefix || prefix.split("/").some(part => !part || part === "." || part === "..")) {
     throw new GatewayError("NEXUS_MEMORY_PREFIX is invalid", 503);
   }
