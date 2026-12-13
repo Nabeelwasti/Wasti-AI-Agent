@@ -126,6 +126,19 @@ internal object NexusRuntimePolicy {
         return estimatedModelBytes + LOCAL_RUNTIME_RESERVE_BYTES
     }
 
+    /**
+     * LiteRT-LM can use disk-backed weight loading, so file size is not a safe
+     * proxy for resident RAM. This is only a minimum admission floor, NOT a
+     * guarantee that a particular model will fit. Runtime load/OS pressure can
+     * still fail; device-specific profiling remains mandatory.
+     */
+    fun minimumLocalAdmissionBytes(modelPath: String): Long =
+        if (NexusModelFormatPolicy.detect(modelPath) == NexusModelFormat.LITERTLM) {
+            768L * 1024 * 1024
+        } else {
+            estimatedLocalWorkingSet(modelPath)
+        }
+
     fun localCanHandle(task: NexusTask, modelPath: String): Boolean {
         val name = modelPath.substringAfterLast('/').lowercase()
         return when (task) {
@@ -198,7 +211,7 @@ internal object NexusRuntimePolicy {
     fun chooseLocalModelPath(task: NexusTask, installedPaths: List<String>, availableRamBytes: Long, selectedPath: String): String {
         if (task !in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING)) return ""
         val existing = installedPaths.filter { path ->
-            runCatching { File(path).isFile && File(path).extension.equals("gguf", ignoreCase = true) }.getOrDefault(false)
+            runCatching { File(path).isFile && NexusModelFormatPolicy.canImport(path) }.getOrDefault(false)
         }
         val ranked = when (task) {
             NexusTask.CODING -> listOf(
@@ -216,7 +229,7 @@ internal object NexusRuntimePolicy {
             )
         }
         val fitting = existing.filter {
-            localCanHandle(task, it) && estimatedLocalWorkingSet(it) <= availableRamBytes
+            localCanHandle(task, it) && minimumLocalAdmissionBytes(it) <= availableRamBytes
         }
         val selectedFits = selectedPath in fitting
         val preferredSpecialistMarker = when (task) {
@@ -257,13 +270,19 @@ internal object NexusRuntimePolicy {
             task !in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING) ->
                 "Offline chat currently supports text tasks only. This request needs a dedicated ${task.name.lowercase().replace('_', ' ')} runtime; no internet request was made."
             !modelExists ->
-                "No valid local GGUF model is selected or installed. Install a small text model, then try again. Offline mode never uses the internet."
+                "No valid local model (.gguf or .litertlm) is selected or installed. Install a compatible text model, then try again. Offline mode never uses the internet."
             !localCanHandle(task, snapshot.localModelPath) ->
                 "The selected local model is not compatible with this ${task.name.lowercase()} task. Choose a compatible text/coding/reasoning model or change the task."
             !memoryEnough -> {
-                val requiredMb = estimatedLocalWorkingSet(snapshot.localModelPath) / memoryUnit
+                val requiredMb = minimumLocalAdmissionBytes(snapshot.localModelPath) / memoryUnit
                 val availableMb = snapshot.availableRamBytes / memoryUnit
-                "Not enough free RAM for this model right now: Android reports about $availableMb MB available and the conservative estimate is $requiredMb MB. Close memory-heavy apps or select a smaller GGUF. Offline mode did not use the internet."
+                val detail = if (NexusModelFormatPolicy.detect(snapshot.localModelPath) == NexusModelFormat.LITERTLM) {
+                    "LiteRT-LM's minimum launch floor is $requiredMb MB; it is not a guarantee that this model will fit. "
+                } else {
+                    "The conservative native working-set estimate is $requiredMb MB. "
+                }
+                "Not enough free RAM for this model right now: Android reports about $availableMb MB available. " +
+                    detail + "Close memory-heavy apps or select a smaller compatible model. Offline mode did not use the internet."
             }
             !thermalSafe -> "The phone is too warm for safe local inference. Let it cool down before trying again."
             else -> "No compatible local runtime is currently ready. Check the model and runtime status, then try again."
@@ -273,7 +292,7 @@ internal object NexusRuntimePolicy {
     fun decide(mode: NexusMode, snapshot: NexusRuntimeSnapshot, remoteConfigured: Boolean, localServerAvailable: Boolean = false, prompt: String): NexusRouteDecision {
         val task = classify(prompt)
         val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
-        val memoryEnough = modelExists && snapshot.availableRamBytes >= estimatedLocalWorkingSet(snapshot.localModelPath)
+        val memoryEnough = modelExists && snapshot.availableRamBytes >= minimumLocalAdmissionBytes(snapshot.localModelPath)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
         // Battery level is advisory, not a hard inference gate. The user may need
         // an answer urgently; Android still owns power management and may stop work

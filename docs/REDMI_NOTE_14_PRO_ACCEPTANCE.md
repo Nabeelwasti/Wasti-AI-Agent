@@ -1,6 +1,6 @@
 # Redmi Note 14 Pro / HyperOS Acceptance Checklist
 
-**Target release:** WASTI NEXUS 0.5.33 (versionCode 38), only after its signed APK is published and the release report is checked.  
+**Target release:** WASTI NEXUS 0.5.39 (versionCode 44), only after its signed APK is published and the release report is checked.  
 **Purpose:** Validate real-device behavior that GitHub-hosted Android emulators cannot certify.
 
 > Do not uninstall an existing working build until you have backed up important chats, personal notes and model files. Keep the previous signed APK available for rollback.
@@ -29,6 +29,14 @@
 - [ ] Confirm thermal or genuinely insufficient RAM conditions still block unsafe inference with a clear explanation.
 
 ## 3. Model downloads and recovery
+
+- [ ] Import a known-good .litertlm model from device storage and confirm it appears in the installed model list.
+- [ ] Load a small supported .litertlm model with the phone cool and adequate free RAM; confirm initialization occurs without UI freeze.
+- [ ] Send multiple turns and confirm the same LiteRT-LM Conversation retains its session context and streams output.
+- [ ] Switch from LiteRT-LM to GGUF and back; confirm the previous heavyweight engine is released before the next is initialized.
+- [ ] Try an unsupported or corrupt .litertlm file; confirm a clear load error, no crash loop, and no deletion of the installed file.
+- [ ] Repeat a LiteRT-LM load/unload cycle and monitor memory reclamation, thermal state and battery use.
+- [ ] Record exact model SHA-256, runtime version, backend, free RAM, load time, peak RSS/PSS, first-token latency and decode tokens/sec. Do not treat a successful load as proof every multi-GB model fits.
 
 - [ ] Start a model download on stable Wi-Fi and verify progress increases.
 - [ ] Interrupt the network midway, return to the app and retry.
@@ -104,5 +112,7 @@ Record the HyperOS build, Android version, app version, model name/size, free st
 | HyperOS navigation / permissions | Pending | |
 
 ## Features not included in this acceptance run
+
+LiteRT-LM tool calling is not yet connected to the NEXUS approval-gated tool executor. GPU/NPU backend selection and a dedicated background inference service are not enabled by default. The app deliberately does not set android:largeHeap as a substitute for native/GPU memory management.
 
 Audio-file transcription, semantic video understanding, native Android function calling, configurable native KV-cache/context controls and a live hosted inference provider are not yet implemented/configured. Do not mark these as passed based on ordinary chat, image OCR or emulator launch tests.

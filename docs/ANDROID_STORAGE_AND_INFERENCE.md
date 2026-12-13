@@ -108,3 +108,22 @@ MLC's Android docs demonstrate pre-converted model packages and explicitly tune 
 - Android LiteRT deployment: https://developer.android.com/ai/custom
 - MLC LLM Android deployment and memory overrides: https://llm.mlc.ai/docs/deploy/android.html
 - Android accessibility and touch-target guidance: https://developer.android.com/guide/topics/accessibility/principles
+
+## 7. LiteRT-LM second runtime
+
+WASTI NEXUS now has an optional LiteRT-LM path for imported .litertlm files, alongside the existing GGUF/Arm AI Chat path.
+
+- Google marks the MediaPipe LLM Inference API as maintenance-only and recommends LiteRT-LM for new work. NEXUS therefore uses the LiteRT-LM Kotlin Android runtime, pinned to 0.20.0, rather than adding the legacy tasks-genai dependency.
+- GGUF and .litertlm are separate formats. A GGUF file cannot be loaded by LiteRT-LM simply by changing its extension; use a genuine LiteRT-LM container from a supported model release.
+- Model import accepts both extensions. GGUF still receives GGUF metadata validation. LiteRT-LM's full container/architecture validation occurs when its Engine initializes; the app does not claim that filename/size alone proves compatibility.
+- LiteRT-LM uses a single dedicated background executor for Engine initialization, Conversation streaming and release. Switching from GGUF to LiteRT-LM closes the old engine first, and switching back releases LiteRT-LM first.
+- CPU is the conservative initial backend. GPU/NPU acceleration is not enabled automatically because delegate support, driver availability, native buffer allocation and thermal/memory behaviour vary by device. A later measured device profile can safely enable a faster backend.
+- The LiteRT-LM route uses a 768 MiB minimum free-RAM admission floor rather than multiplying the file size by a guessed factor. This is only a minimum launch gate; it is not a claim that a 4.9 GB model fits in 2 GB RAM. The engine may still fail or Android may terminate the process.
+- The app keeps the selected model on shared storage. Runtime cache is app-private and disposable. No model weights are bundled into the APK.
+- android:largeHeap is not enabled: it changes the ART heap ceiling, not the native/GPU memory budget controlled by Android's memory manager. A foreground service is also not a way to bypass LMK and is not appropriate for foreground-only interactive generation.
+- The existing Arm AI Chat GGUF binding does not expose verified mmap, mlock, KV-cache type or context controls. NEXUS does not inject unsupported flags or claim Q8 KV cache without a real runtime API.
+
+### Required device benchmark
+
+Before marking LiteRT-LM as device-certified, test each exact .litertlm model on the Redmi Note 14 Pro and record model SHA-256, runtime version, backend, Android/HyperOS build, free RAM, peak process RSS/PSS and GPU memory where available, load time, first-token latency, decode tokens/sec, context length, thermal state, battery impact, OOM/crash result and repeat-load behaviour. Keep the previous signed APK for rollback. Do not use the 2 GB RAM anecdote or another phone's benchmark as a compatibility guarantee.
+

@@ -419,7 +419,7 @@ class NexusRuntimePolicyTest {
             NexusMode.OFFLINE, snapshot(), remoteConfigured = false, prompt = "Hello"
         )
         assertEquals(NexusRoute.BLOCKED, decision.route)
-        assertTrue(decision.reason.contains("No valid local GGUF model"))
+        assertTrue(decision.reason.contains("No valid local model"))
         assertTrue(decision.reason.contains("never uses the internet"))
     }
 
@@ -435,7 +435,7 @@ class NexusRuntimePolicyTest {
             )
             assertEquals(NexusRoute.BLOCKED, decision.route)
             assertTrue(decision.reason.contains("available"))
-            assertTrue(decision.reason.contains("conservative estimate"))
+            assertTrue(decision.reason.contains("working-set estimate"))
         } finally {
             model.delete()
         }
@@ -488,6 +488,55 @@ class NexusRuntimePolicyTest {
         val original = NexusRouteDecision(NexusRoute.LOCAL, NexusTask.GENERAL, "native route")
         val resolved = NexusRuntimePolicy.resolveAgentToolRoute(original, toolsEnabled = false, termuxAvailable = true)
         assertEquals(original, resolved)
+    }
+
+    @Test fun litertlmAdmissionUsesAMinimumFloorInsteadOfModelFileSizeAsRam() {
+        val model = File.createTempFile("gemma4-large", ".litertlm")
+        try {
+            java.io.RandomAccessFile(model, "rw").use { it.setLength(4900L * 1024 * 1024) }
+            assertEquals(
+                768L * 1024 * 1024,
+                NexusRuntimePolicy.minimumLocalAdmissionBytes(model.absolutePath)
+            )
+            assertTrue(NexusRuntimePolicy.estimatedLocalWorkingSet(model.absolutePath) > 6L * 1024 * 1024 * 1024)
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, ram = 1024L * 1024 * 1024),
+                remoteConfigured = false,
+                prompt = "Hello"
+            )
+            assertEquals(NexusRoute.LOCAL, decision.route)
+            assertTrue(decision.reason.contains("LiteRT-LM", ignoreCase = true).not())
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun selectedLiteRtLmModelIsPreservedByAutomaticLocalSelection() {
+        val model = File.createTempFile("qwen3-1.7b", ".litertlm")
+        try {
+            model.writeBytes(ByteArray(2 * 1024 * 1024))
+            assertEquals(
+                model.absolutePath,
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL,
+                    listOf(model.absolutePath),
+                    1024L * 1024 * 1024,
+                    model.absolutePath
+                )
+            )
+            assertEquals(
+                "",
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL,
+                    listOf(model.absolutePath),
+                    512L * 1024 * 1024,
+                    model.absolutePath
+                )
+            )
+        } finally {
+            model.delete()
+        }
     }
 
 }

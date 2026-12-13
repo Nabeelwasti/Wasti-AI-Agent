@@ -224,6 +224,9 @@ class MainActivity : ComponentActivity() {
     private val chatStore by lazy { EncryptedNexusChatStore(applicationContext) }
     private val localEngineDelegate = lazy { AiChat.getInferenceEngine(applicationContext) }
     private val localEngine: InferenceEngine by localEngineDelegate
+    private val liteRtRuntime by lazy {
+        NexusLiteRtLmRuntime(File(cacheDir, "litertlm-runtime-cache"))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -821,7 +824,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun importModel(uri: Uri): String = withContext(Dispatchers.IO) {
-        val name = contentResolver.query(
+        val metadata = contentResolver.query(
             uri,
             arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
             null,
@@ -838,28 +841,30 @@ class MainActivity : ComponentActivity() {
             }
         } ?: (null to -1L)
 
-        val displayName = name.first ?: throw IllegalArgumentException("Could not read the selected file name.")
-        require(displayName.endsWith(".gguf", ignoreCase = true)) {
-            "Choose a GGUF model file. Other model formats are not supported by this runtime yet."
+        val displayName = metadata.first ?: throw IllegalArgumentException("Could not read the selected file name.")
+        val format = NexusModelFormatPolicy.detect(displayName)
+        require(format != NexusModelFormat.UNSUPPORTED) {
+            "Choose a supported GGUF or LiteRT-LM (.litertlm) model file."
         }
-        val declaredSize = name.second
+        val declaredSize = metadata.second
         val maxModelBytes = 8L * 1024L * 1024L * 1024L
         require(declaredSize <= maxModelBytes || declaredSize < 0) {
             "This model file is larger than the current 8 GB import limit."
         }
         val modelDirectory = NexusModelStorage.directory(this@MainActivity)
         val freeBytes = StatFs(modelDirectory.absolutePath).availableBytes
-        require(declaredSize < 0 || freeBytes > declaredSize + 1024L * 1024L * 1024L) {
-            "Not enough free storage. Keep at least 1 GB free after importing a model."
+        require(declaredSize < 0 || freeBytes > declaredSize + 256L * 1024L * 1024L) {
+            "Not enough free storage. Keep at least 256 MB free after importing a model."
         }
 
-        val safeName = displayName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        val safeName = displayName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(100)
         val target = File(modelDirectory, "${UUID.randomUUID()}-$safeName")
+        val temporary = File(modelDirectory, target.name + ".importing")
         try {
             val input = contentResolver.openInputStream(uri)
                 ?: throw IllegalArgumentException("Android could not open the selected model.")
             input.use { source ->
-                target.outputStream().buffered().use { destination ->
+                temporary.outputStream().buffered().use { destination ->
                     val buffer = ByteArray(1024 * 1024)
                     var total = 0L
                     while (true) {
@@ -871,75 +876,122 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            require(target.length() > 1024L * 1024L) { "The selected file is too small to be a valid GGUF model." }
-            target.inputStream().use { stream ->
-                GgufMetadataReader.create().readStructuredMetadata(stream)
+            require(temporary.length() > 1024L * 1024L) { "The selected model file is too small." }
+            if (format == NexusModelFormat.GGUF) {
+                temporary.inputStream().use { stream ->
+                    GgufMetadataReader.create().readStructuredMetadata(stream)
+                }
             }
+            // LiteRT-LM validates its model container during Engine.initialize().
+            require(temporary.renameTo(target)) { "Could not finalize the imported model file." }
             prefs.edit().putString("local_model_path", target.absolutePath).apply()
             target.absolutePath
         } catch (error: Exception) {
+            temporary.delete()
             target.delete()
             throw error
         }
     }
 
     private suspend fun loadLocalModel(path: String) = withContext(Dispatchers.Default) {
-        val model = File(path)
-        require(model.isFile && model.extension.equals("gguf", ignoreCase = true)) {
-            "Select a valid installed GGUF model first."
-        }
-        val memory = ActivityManager.MemoryInfo()
-        (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        val estimatedNeed = NexusRuntimePolicy.estimatedLocalWorkingSet(model.absolutePath)
-        require(!memory.lowMemory && memory.availMem >= estimatedNeed) {
-            val modelMb = model.length() / (1024L * 1024L)
-            val availableMb = memory.availMem / (1024L * 1024L)
-            val estimatedMb = estimatedNeed / (1024L * 1024L)
-            "Android reports ${availableMb} MB available for a ${modelMb} MB GGUF. " +
-                "Estimated native working set is ${estimatedMb} MB (includes runtime/context headroom). " +
-                "Android low-memory state: ${memory.lowMemory}. The app no longer rejects models using the old 2.5× + 1.2 GB estimate."
-        }
-        try {
-            val engineState = kotlinx.coroutines.withTimeout(45_000L) {
-                localEngine.state.first {
-                    it is InferenceEngine.State.Initialized ||
-                        it is InferenceEngine.State.ModelReady ||
-                        it is InferenceEngine.State.Error
+        val model = File(path).canonicalFile
+        when (NexusModelFormatPolicy.detect(model.name)) {
+            NexusModelFormat.LITERTLM -> {
+                require(model.isFile && model.length() > 1024L * 1024L) {
+                    "Select a valid installed .litertlm model first."
+                }
+                val memory = ActivityManager.MemoryInfo()
+                (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+                val minimumAdmission = NexusRuntimePolicy.minimumLocalAdmissionBytes(model.absolutePath)
+                require(!memory.lowMemory && memory.availMem >= minimumAdmission) {
+                    val availableMb = memory.availMem / (1024L * 1024L)
+                    val requiredMb = minimumAdmission / (1024L * 1024L)
+                    "Android reports $availableMb MB free. LiteRT-LM requires at least $requiredMb MB as a launch floor. " +
+                        "This is not a guarantee that the selected model will fit; try a smaller quantized model if loading fails."
+                }
+                // Release GGUF before initializing LiteRT-LM: never hold two large models at once.
+                if (localEngineDelegate.isInitialized()) runCatching { localEngine.cleanUp() }
+                try {
+                    liteRtRuntime.load(model.absolutePath)
+                } catch (error: OutOfMemoryError) {
+                    runCatching { liteRtRuntime.unload() }
+                    throw IllegalStateException(
+                        "Android ran out of memory while initializing this LiteRT-LM model. " +
+                            "The installed model file was kept. Try a smaller quantization or close other apps.",
+                        error
+                    )
+                } catch (error: Exception) {
+                    runCatching { liteRtRuntime.unload() }
+                    throw error
                 }
             }
-            when (engineState) {
-                is InferenceEngine.State.Error,
-                is InferenceEngine.State.ModelReady -> localEngine.cleanUp()
-                else -> Unit
+            NexusModelFormat.GGUF -> {
+                liteRtRuntime.unload()
+                require(model.isFile) { "Select a valid installed GGUF model first." }
+                val memory = ActivityManager.MemoryInfo()
+                (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+                val estimatedNeed = NexusRuntimePolicy.estimatedLocalWorkingSet(model.absolutePath)
+                require(!memory.lowMemory && memory.availMem >= estimatedNeed) {
+                    val modelMb = model.length() / (1024L * 1024L)
+                    val availableMb = memory.availMem / (1024L * 1024L)
+                    val estimatedMb = estimatedNeed / (1024L * 1024L)
+                    "Android reports ${availableMb} MB available for a ${modelMb} MB GGUF. " +
+                        "Estimated native working set is ${estimatedMb} MB (includes runtime/context headroom). " +
+                        "Android low-memory state: ${memory.lowMemory}. The estimate is not a guarantee."
+                }
+                try {
+                    val engineState = kotlinx.coroutines.withTimeout(45_000L) {
+                        localEngine.state.first {
+                            it is InferenceEngine.State.Initialized ||
+                                it is InferenceEngine.State.ModelReady ||
+                                it is InferenceEngine.State.Error
+                        }
+                    }
+                    when (engineState) {
+                        is InferenceEngine.State.Error,
+                        is InferenceEngine.State.ModelReady -> localEngine.cleanUp()
+                        else -> Unit
+                    }
+                    localEngine.loadModel(model.absolutePath)
+                    localEngine.setSystemPrompt(
+                        "You are WASTI NEXUS, a capable, friendly and practical assistant. " +
+                            "Answer the user directly in their language, including Urdu or Roman Urdu. " +
+                            "Use natural, human wording and useful examples. Do not refuse ordinary requests; " +
+                            "if something is uncertain, say so and still give the safest useful help. " +
+                            "Never invent facts, sources, or actions."
+                    )
+                } catch (error: OutOfMemoryError) {
+                    runCatching { localEngine.cleanUp() }
+                    throw IllegalStateException(
+                        "Native inference ran out of memory while loading ${model.length() / (1024L * 1024L)} MB GGUF. " +
+                            "Android's process limit or the model's context/batch working set was reached. " +
+                            "Try closing memory-heavy apps or use a smaller quantization; the estimate was not a guarantee.",
+                        error
+                    )
+                } catch (error: Exception) {
+                    runCatching { localEngine.cleanUp() }
+                    throw error
+                }
             }
-            localEngine.loadModel(model.absolutePath)
-            localEngine.setSystemPrompt(
-                "You are WASTI NEXUS, a capable, friendly and practical assistant. " +
-                    "Answer the user directly in their language, including Urdu or Roman Urdu. " +
-                    "Use natural, human wording and useful examples. Do not refuse ordinary requests; " +
-                    "if something is uncertain, say so and still give the safest useful help. " +
-                    "Never invent facts, sources, or actions."
+            NexusModelFormat.UNSUPPORTED -> throw IllegalArgumentException(
+                "Unsupported model format. Choose a GGUF or LiteRT-LM (.litertlm) model."
             )
-        } catch (error: OutOfMemoryError) {
-            runCatching { localEngine.cleanUp() }
-            throw IllegalStateException(
-                "Native inference ran out of memory while loading ${model.length() / (1024L * 1024L)} MB GGUF. " +
-                    "Android's process limit or the model's 8K context/batch working set was reached. " +
-                    "Try closing memory-heavy apps or use a smaller quantization; the preflight estimate was not a guarantee.",
-                error
-            )
-        } catch (error: Exception) {
-            runCatching { localEngine.cleanUp() }
-            throw error
         }
     }
 
     private suspend fun unloadLocalModel() = withContext(Dispatchers.Default) {
-        localEngine.cleanUp()
+        liteRtRuntime.unload()
+        if (localEngineDelegate.isInitialized()) localEngine.cleanUp()
     }
 
     private suspend fun sendLocal(prompt: String, onToken: (String) -> Unit): String =
         withContext(Dispatchers.Default) {
+            val selectedPath = prefs.getString("local_model_path", "").orEmpty()
+            if (NexusModelFormatPolicy.detect(selectedPath) == NexusModelFormat.LITERTLM) {
+                return@withContext liteRtRuntime.send(prompt) { token ->
+                    withContext(Dispatchers.Main.immediate) { onToken(token) }
+                }
+            }
             val output = StringBuilder()
             try {
                 val memory = ActivityManager.MemoryInfo()
@@ -1678,7 +1730,7 @@ private fun NexusScreen(
                     freeStorageBytes = onFreeStorage()
                     modelLoadError = ""
                     autoLoadAttemptedPath = ""
-                    answer = "Model imported and GGUF metadata validated. It is ready; load it when you choose from the model library."
+                    answer = if (NexusModelFormatPolicy.detect(localModelPath) == NexusModelFormat.GGUF) "GGUF metadata validated. The model is installed; load it from the model library when ready." else "LiteRT-LM model file imported. Its container and hardware compatibility will be checked when you load it."
                 } catch (error: Exception) {
                     answer = "Model import failed: ${error.message}"
                 } finally {
@@ -2940,7 +2992,7 @@ private fun NexusScreen(
                     enabled = !busy,
                     onClick = { modelPicker.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Import GGUF from device") }
+                ) { Text("Import GGUF or LiteRT-LM model") }
                 if (modelLoadError.isNotBlank()) {
                     Text("MODEL LOAD ERROR: $modelLoadError", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(enabled = !busy, onClick = {
