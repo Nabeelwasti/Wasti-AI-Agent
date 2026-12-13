@@ -64,35 +64,35 @@ STAGE="installing previous signed APK"
 install_apk "installing previous signed APK" "$OLD_APK"
 STAGE="verifying previous package version"
 OLD_PACKAGE_INFO="$(adb shell dumpsys package ai.wasti.nexus)"
-printf '%s\\n' "$OLD_PACKAGE_INFO" | grep -F "versionCode=$OLD_VERSION_CODE" >/dev/null
+printf '%s\n' "$OLD_PACKAGE_INFO" | grep -F "versionCode=$OLD_VERSION_CODE" >/dev/null
 
 STAGE="updating app with current signed APK"
 install_apk "updating app with current signed APK" "$CURRENT_APK" -r
 STAGE="verifying updated package version"
 CURRENT_PACKAGE_INFO="$(adb shell dumpsys package ai.wasti.nexus)"
-printf '%s\\n' "$CURRENT_PACKAGE_INFO" | grep -F "versionCode=$CURRENT_VERSION_CODE" >/dev/null
+printf '%s\n' "$CURRENT_PACKAGE_INFO" | grep -F "versionCode=$CURRENT_VERSION_CODE" >/dev/null
 adb shell pm path ai.wasti.nexus
 
 STAGE="clearing logcat before cold start"
 adb logcat -c
 STAGE="launching app after in-place update"
 START_OUTPUT="$(adb shell am start -W -n ai.wasti.nexus/.MainActivity)"
-printf '%s\\n' "$START_OUTPUT"
-printf '%s\\n' "$START_OUTPUT" | grep -F "Status: ok" >/dev/null
+printf '%s\n' "$START_OUTPUT"
+printf '%s\n' "$START_OUTPUT" | grep -F "Status: ok" >/dev/null
 STAGE="waiting for app cold-start stability"
 sleep 10
 
 STAGE="verifying app process remains alive"
 PID="$(adb shell pidof ai.wasti.nexus)"
-PID="$(printf '%s' "$PID" | tr -d '\\r')"
+PID="$(printf '%s' "$PID" | tr -d '\r')"
 test -n "$PID"
 
 STAGE="checking AndroidRuntime for fatal exceptions"
 LOGCAT="$(adb logcat -d -t 1000 -s AndroidRuntime:E)"
-if printf '%s\\n' "$LOGCAT" | grep -F "FATAL EXCEPTION" >/dev/null; then
+if printf '%s\n' "$LOGCAT" | grep -F "FATAL EXCEPTION" >/dev/null; then
   echo "Android runtime reported a fatal exception during cold start." >&2
   exit 1
 fi
 
 STAGE="writing successful upgrade evidence"
-printf '%s\\n' "PASS: previous signed build upgraded in place; app cold-started, stayed alive for 10 seconds and emitted no fatal AndroidRuntime exception." > "$REPORT"
+printf '%s\n' "PASS: previous signed build upgraded in place; app cold-started, stayed alive for 10 seconds and emitted no fatal AndroidRuntime exception." > "$REPORT"
