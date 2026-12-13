@@ -835,6 +835,7 @@ async function single(request, env, headers) {
   }, 200, headers);
 }
 
+// Reuse the single-chat path per task so licence, capability, request and tool-safety checks stay identical.
 async function batchTasks(request, env, headers) {
   const body = await parseJson(request);
   if (!Array.isArray(body.tasks) || body.tasks.length < 1 || body.tasks.length > 8) {
