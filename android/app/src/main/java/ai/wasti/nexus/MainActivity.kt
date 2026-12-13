@@ -2037,13 +2037,17 @@ private fun NexusScreen(
                                             activityStatus = "Searching shared storage locally…"
                                             val searchProgressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             searchedFileHits = withContext(Dispatchers.IO) {
-                                                NexusFileSearch.search(context, submittedPrompt) { visited, textScanned, richScanned, matches ->
+                                                val candidates = NexusFileSearch.search(context, submittedPrompt) { visited, textScanned, richScanned, matches ->
                                                     if (visited % 500 == 1) {
                                                         searchProgressHandler.post {
                                                             activityStatus = "Searching storage · $visited entries · $textScanned text files · $richScanned documents/images inspected · $matches matches"
                                                         }
                                                     }
                                                 }
+                                                if (NexusFileSearch.wantsDeepAnalysis(submittedPrompt)) {
+                                                    activityStatus = "Extracting deeper content from the strongest file matches…"
+                                                    NexusFileSearch.expandForAnalysis(context, submittedPrompt, candidates)
+                                                } else candidates
                                             }
                                             // Feed source-attributed local results into the selected model so it can
                                             // explain relevance and distinguish metadata from actual extracted evidence.
