@@ -5,7 +5,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 ## Repository security
 
 - [x] Scheduled and push-triggered CodeQL security-extended analysis for Java/Kotlin, Python and JavaScript/TypeScript; successful three-language run recorded in [STATUS.md](STATUS.md).
-- [ ] Review and triage CodeQL findings; resolve all confirmed high/critical findings before production customer deployment.
+- [x] Review and triage current GitHub CodeQL inventory on commit bee35441810c78a6499245d2086e9348b8f85a07: zero open alerts (0 critical, 0 high, 0 medium). Re-run after every security-sensitive merge.
 
 ## Android client
 
@@ -71,7 +71,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Single-model SSE stream proxy and Android incremental rendering.
 - [x] Reject private/reserved provider endpoint addresses; require HTTPS and reject credential-bearing URLs.
 - [x] Default customer-mode rate limiting and master-only personal-memory access.
-- [x] Deploy latest Worker source and verify deployed version while preserving secrets/rate-limit bindings.
+- [ ] Deploy the current Worker source and verify the deployed version while preserving secrets/rate-limit bindings; the live Worker currently lacks the latest repository changes.
 - [ ] Configure an owner-controlled provider catalogue and provider secret; the deployed Worker currently has no inference models configured.
 - [ ] Authenticated end-to-end text inference smoke test against a real configured provider.
 - [ ] Authenticated end-to-end vision inference smoke test against a verified vision provider (requires provider configuration).
@@ -98,9 +98,11 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Optional encrypted snapshot sync/restore API source.
 - [x] Snapshot payload v1.1 includes the last 30 conversation turns and up to 100 saved personal-memory notes; v1.0 conversation-only snapshots remain readable. Personal notes are restored into the device's Android-Keystore-encrypted store only after authenticated decryption and validation.
 - [x] Portable PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM codec extracted and covered by JVM round-trip, wrong-passphrase, ciphertext-tamper and malformed-parameter tests; existing base64url envelope format retained.
+- [x] Explicitly confirmed deletion of the newest local or GitHub encrypted snapshot; the Worker delete route remains master-key-only, checks the current Git blob SHA, and documents that Git history/forks may retain previous ciphertext.
+- [x] Explicitly confirmed deletion of the newest local or GitHub encrypted snapshot; the Worker delete route remains master-key-only, checks the current Git blob SHA, and documents that Git history/forks may retain previous ciphertext.
 - [ ] Live upload, restore and cross-device recovery drill. The document knowledge index is deliberately device-local and must be rebuilt by a fresh permissioned scan after reinstall or on another device.
-- [ ] Documented retention, deletion and export policy.
-- [ ] Permission-scoped tool registry and approvals.
+- [x] Documented current retention, deletion and export behavior in [DATA_RETENTION_AND_DELETION.md](DATA_RETENTION_AND_DELETION.md), including the limits of GitHub-history deletion and device-bound keys.
+- [x] Permission-scoped tool registry and per-call approvals with bounded fixed-command execution; arbitrary code/shell execution remains unavailable.
 - [ ] Sandboxed execution and complete audit trail.
 - [ ] Customer identity, tenant isolation, key lifecycle, rate limits and abuse controls.
 - [ ] Monitoring, incident response, backups and recovery runbooks.

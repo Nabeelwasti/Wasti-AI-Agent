@@ -53,6 +53,8 @@ jobs:
         run: python -m compileall -q orchestrator/app models sdks/python
       - name: Validate Termux companion script
         run: bash -n termux/nexus
+      - name: Validate POSIX emulator upgrade script
+        run: sh -n android/scripts/verify-emulator-upgrade.sh
       - name: Validate JSON files
         run: |
           python -m json.tool models/registry.json > /dev/null
