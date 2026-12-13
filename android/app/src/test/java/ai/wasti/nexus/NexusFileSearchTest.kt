@@ -50,6 +50,7 @@ class NexusFileSearchTest {
         assertTrue(NexusFileSearch.isSearchRequest("Show my latest payslip"))
         assertTrue(NexusFileSearch.isSearchRequest("Where is my bank statement"))
         assertFalse(NexusFileSearch.isSearchRequest("Find a better way to study"))
+        assertFalse(NexusFileSearch.isSearchRequest("Find a better way to study photosynthesis"))
     }
 
     @Test fun identifiesDeepAnalysisIntentsSeparatelyFromSimpleFileLookup() {
