@@ -144,42 +144,17 @@ internal object DriveModelWorkspace {
             "Not enough phone storage. Need ${(requiredBytes / 1_073_741_824.0).formatOneDecimal()} GB free including safety reserve."
         }
 
+        val expectedSize = requireNotNull(model.sizeBytes)
         val target = File(modelDirectory, "${model.id}-${model.fileName}")
         val temporary = File(modelDirectory, "${model.id}-${model.fileName}.part")
-        if (target.exists() && target.length() == model.sizeBytes && sha256(target) == model.sha256) {
+        if (target.exists() && target.length() == expectedSize && sha256(target) == model.sha256) {
             return@withContext target.absolutePath
         }
-        temporary.delete()
-        val digest = MessageDigest.getInstance("SHA-256")
-        var copied = 0L
-        try {
-            val input = context.contentResolver.openInputStream(source.uri)
-                ?: throw IllegalStateException("Google Drive did not provide a readable file stream.")
-            input.use { stream ->
-                temporary.outputStream().buffered(256 * 1024).use { output ->
-                    val buffer = ByteArray(256 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = stream.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) continue
-                        copied += count
-                        require(copied <= requireNotNull(model.sizeBytes)) {
-                            "Drive file is larger than the approved catalogue size."
-                        }
-                        digest.update(buffer, 0, count)
-                        output.write(buffer, 0, count)
-                        onProgress(copied, requireNotNull(model.sizeBytes))
-                    }
-                    output.flush()
-                }
-            }
-            require(copied == model.sizeBytes) {
-                "Incomplete Drive transfer. Expected ${model.sizeBytes} bytes, received $copied."
-            }
-            val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+
+        fun commitVerifiedTemporary(): String {
+            val actualHash = sha256(temporary)
             require(actualHash.equals(model.sha256, ignoreCase = true)) {
-                "SHA-256 verification failed. The downloaded model was rejected."
+                "SHA-256 verification failed. The incomplete or damaged Drive transfer was rejected."
             }
             try {
                 temporary.inputStream().use { GgufMetadataReader.create().readStructuredMetadata(it) }
@@ -203,7 +178,83 @@ internal object DriveModelWorkspace {
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING
                 )
             }
-            target.absolutePath
+            return target.absolutePath
+        }
+
+        var copied = temporary.length()
+        if (copied < 0L || copied > expectedSize) {
+            temporary.delete()
+            copied = 0L
+        }
+        if (copied == expectedSize) {
+            val completeIsValid = runCatching {
+                sha256(temporary).equals(model.sha256, ignoreCase = true)
+            }.getOrDefault(false)
+            if (completeIsValid) return@withContext commitVerifiedTemporary()
+            temporary.delete()
+            copied = 0L
+        }
+
+        fun openDriveStream() = context.contentResolver.openInputStream(source.uri)
+            ?: throw IllegalStateException("Google Drive did not provide a readable file stream.")
+
+        var input = openDriveStream()
+        if (copied > 0L) {
+            val prefixMatches = try {
+                verifyPartialPrefix(temporary, input)
+            } catch (error: Exception) {
+                input.close()
+                throw IllegalStateException(
+                    "Could not verify the saved partial Drive transfer. The partial file was preserved for retry.",
+                    error
+                )
+            }
+            if (!prefixMatches) {
+                input.close()
+                temporary.delete()
+                copied = 0L
+                input = openDriveStream()
+            }
+        }
+
+        try {
+            input.use { stream ->
+                val output = java.io.RandomAccessFile(temporary, "rw")
+                try {
+                    output.setLength(copied)
+                    output.seek(copied)
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        require(copied + count <= expectedSize) {
+                            "Drive file is larger than the approved catalogue size. The partial transfer was preserved."
+                        }
+                        output.write(buffer, 0, count)
+                        copied += count
+                        onProgress(copied, expectedSize)
+                    }
+                } finally {
+                    runCatching { output.fd.sync() }
+                    output.close()
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "Drive transfer interrupted after $copied of $expectedSize bytes. The verified partial data was preserved; retry the download to resume.",
+                error
+            )
+        }
+
+        require(copied == expectedSize) {
+            "Incomplete Drive transfer. Expected $expectedSize bytes, received $copied. The partial file was preserved; retry to resume."
+        }
+        try {
+            commitVerifiedTemporary()
         } catch (error: Exception) {
             temporary.delete()
             throw error
@@ -443,6 +494,45 @@ internal object DriveModelWorkspace {
             }
         }
         return matches
+    }
+
+    /**
+     * Compares an existing partial model file with the beginning of a newly opened Drive stream.
+     * On success the source stream is left positioned exactly after the verified prefix.
+     */
+    internal fun verifyPartialPrefix(partialFile: File, source: java.io.InputStream): Boolean {
+        if (!partialFile.exists()) return true
+        partialFile.inputStream().buffered().use { partial ->
+            val expectedLength = partialFile.length()
+            val left = ByteArray(64 * 1024)
+            val right = ByteArray(64 * 1024)
+            var remaining = expectedLength
+            while (remaining > 0L) {
+                val wanted = minOf(left.size.toLong(), remaining).toInt()
+                if (!readExactly(partial, left, wanted) || !readExactly(source, right, wanted)) return false
+                for (index in 0 until wanted) {
+                    if (left[index] != right[index]) return false
+                }
+                remaining -= wanted
+            }
+        }
+        return true
+    }
+
+    private fun readExactly(input: java.io.InputStream, buffer: ByteArray, length: Int): Boolean {
+        var offset = 0
+        while (offset < length) {
+            val count = input.read(buffer, offset, length - offset)
+            if (count < 0) return false
+            if (count == 0) {
+                val next = input.read()
+                if (next < 0) return false
+                buffer[offset++] = next.toByte()
+            } else {
+                offset += count
+            }
+        }
+        return true
     }
 
     private fun sha256(file: File): String {
