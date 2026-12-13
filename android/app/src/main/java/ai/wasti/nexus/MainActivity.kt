@@ -575,6 +575,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun deleteLatestLocalMemorySnapshot(): String = withContext(Dispatchers.IO) {
+        val directory = File(filesDir, "memory/snapshots")
+        val latest = directory.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }
+            ?.maxByOrNull { it.lastModified() }
+            ?: throw IllegalStateException("No local encrypted memory snapshots were found.")
+        require(latest.delete()) { "Could not delete the local encrypted memory snapshot." }
+        "Deleted local encrypted snapshot ${latest.name.removeSuffix(".json")}. The open conversation was not changed."
+    }
+
+    private suspend fun deleteLatestRemoteMemorySnapshot(url: String, key: String): String = withContext(Dispatchers.IO) {
+        val root = url.trim().trimEnd("/")
+        require(root.startsWith("https://")) { "Gateway URL must use HTTPS." }
+        require(key.length >= 32) { "Enter a strong remote server bearer key." }
+        val apiRoot = NexusRuntimePolicy.normalizeApiRoot(root)
+        val listRequest = Request.Builder().url("$apiRoot/memory/snapshots?limit=1")
+            .header("Authorization", "Bearer " + key).get().build()
+        val snapshotId = http.newCall(listRequest).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("GitHub memory list returned HTTP ${response.code}: $body")
+            val items = JSONObject(body).optJSONArray("data")
+            require(items != null && items.length() > 0) { "No encrypted GitHub snapshots are available to delete." }
+            items.getJSONObject(0).getString("snapshot_id")
+        }
+        val deleteRequest = Request.Builder().url("$apiRoot/memory/snapshots/$snapshotId")
+            .header("Authorization", "Bearer " + key).delete().build()
+        http.newCall(deleteRequest).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("GitHub memory delete returned HTTP ${response.code}: $body")
+        }
+        "Deleted latest encrypted GitHub snapshot $snapshotId. Any local encrypted copy remains on this phone."
+    }
+
     /** Resumable, revision-pinned model download directly to this Android device. */
     private suspend fun downloadLocalModel(
         model: WorkspaceModel,
