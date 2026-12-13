@@ -223,6 +223,22 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusTask.GENERAL, NexusRuntimePolicy.classify("Hello, how are you?"))
     }
 
+    @Test fun fileSearchUsesTextReasoningInsteadOfVisionOnlyRouting() {
+        assertEquals(
+            NexusTask.GENERAL,
+            NexusRuntimePolicy.classify("Find my passport photo", fileSearchRequest = true)
+        )
+        assertEquals(
+            NexusTask.REASONING,
+            NexusRuntimePolicy.classify(
+                "Compare my last two payslips",
+                fileSearchRequest = true,
+                deepFileAnalysis = true
+            )
+        )
+        assertEquals(NexusTask.REASONING, NexusRuntimePolicy.classify("Explain photosynthesis in simple words"))
+    }
+
     @Test fun classifierRecognizesOrdinaryImageAndCodeRequests() {
         assertEquals(NexusTask.VISION, NexusRuntimePolicy.classify("What is in this photo?"))
         assertEquals(NexusTask.VISION, NexusRuntimePolicy.classify("Describe the image of a dog"))
