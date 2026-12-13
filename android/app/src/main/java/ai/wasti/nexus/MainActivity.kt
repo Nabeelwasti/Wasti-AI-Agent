@@ -2390,7 +2390,11 @@ private fun NexusScreen(
                                                 if (stages.size == 1) {
                                                     singleStageReport = stageResult
                                                 } else {
-                                                    stageReports += stageResult.take(450)
+                                                    val reportBudget = NexusAnalysisPlan.stageReportCharacterBudget(stages.size)
+                                                    stageReports += buildString {
+                                                        appendLine(NexusAnalysisPlan.stageCoverageSummary(stage))
+                                                        append(stageResult.take(reportBudget))
+                                                    }
                                                 }
                                             }
                                             singleStageReport ?: run {
