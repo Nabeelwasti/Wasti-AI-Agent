@@ -1397,6 +1397,7 @@ test("batch endpoint isolates a failed task and preserves successful sibling res
       NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
         id: "batch-host",
         base_url: "https://batch.example/v1",
+        api_key_env: "BATCH_KEY",
         models: [{
           id: "batch-model",
           enabled: true,
@@ -1405,6 +1406,7 @@ test("batch endpoint isolates a failed task and preserves successful sibling res
           capabilities: ["chat"],
         }],
       }] }),
+      BATCH_KEY: "batch-provider-secret",
     };
     const response = await worker.fetch(authedRequest("/v1/tasks/batch", "POST", {
       tasks: [
