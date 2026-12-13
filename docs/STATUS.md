@@ -1,6 +1,6 @@
 # Current mainline snapshot — 2026-12-13
 
-**Current main HEAD:** 2b50aaa93f2d4d45bb64ea82033010e8b03676f1  
+**Current main HEAD:** 9e0c693eaf7ade703bd694ab7080060c612362fb  
 **Android candidate:** WASTI NEXUS 0.5.41 (versionCode 46)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
@@ -14,16 +14,17 @@
 - **PR #84** refreshed this production-status report and recorded the last completed zero-alert CodeQL inventory.
 - **PR #85** fixed the hosted TCG emulator runner's post-boot ADB broken-pipe failure by removing unnecessary settings writes and reducing emulator resource allocation.
 - **PR #86** fixed severe multi-stage report truncation (450 characters per stage), added per-file/per-chunk coverage to stage prompts and bounded synthesis to a 24,000-character shared budget.
+- **PR #87** released Android candidate 0.5.41 (versionCode 46) and refreshed the document-analysis status.
+- **PR #88** fixed the signed-release emulator gate. Root cause: the hosted TCG emulator's previous signed APK installation exceeded the hard-coded 300-second timeout on both attempts. The release APK itself built, signed, passed metadata/alignment checks and uploaded; the failing stage was the old APK install, not Gradle compilation or app cold-start.
+- **PR #88** raises the configurable ADB install budget to 900 seconds (bounded 300–1200), captures emulator state and `/data` space on timeout, avoids retrying a timed-out large transfer, and increases emulator/job time budgets. It adds shell regression coverage for both invocation modes, timeout validation and timeout diagnostics.
 
 ## Current verification
 
-- PR checks for #79, #80, #81, #82 and #83 passed before merge, including Android builds/JVM tests, signed-release build validation, Cloudflare Worker tests and CodeQL analyses.
+- **PR #88 validation:** Python/source and shell regression tests, Cloudflare Worker tests, Android debug build/JVM tests, ephemeral release signing, signed-release build/signature checks and all three CodeQL language analyses passed before merge.
 - Cloudflare Worker suite: **51 tests passed, 0 failed** on PR #82.
 - Direct Cloudflare account-level smoke tests succeeded for GLM-4.7-Flash text and Qwen3.8-27B image understanding. These were direct account tests, not requests through the deployed NEXUS gateway.
-- The latest completed GitHub CodeQL alert inventory for commit 0c6b056d12e94e2b53767d77226bbd426e3c34fc reported **0 open CodeQL alerts** (0 critical, 0 high). All three CodeQL language analyses passed for PR #86; a fresh mainline inventory is queued for commit 2b50aaa93f2d4d45bb64ea82033010e8b03676f1.
-- The signed APK artifact for version 0.5.39 / versionCode 44 exists and passed signature/metadata/alignment checks, but its own report says the emulator upgrade test was **NOT VERIFIED**.
-- The new version 0.5.40 release run using the improved emulator workflow is [49098457913](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49098457913). It must upload the signed APK and a PASS emulator report before upgrade verification is certified.
-- The mainline CI and security runs for the current main SHA are [49103447933](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49103447933) and [49103447926](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49103447926); both were queued when this status was written.
+- Mainline CI run [49109261535](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49109261535), security run [49109261582](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49109261582), and signed-release run [49109261557](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49109261557) are running against merge commit `9e0c693eaf7ade703bd694ab7080060c612362fb`.
+- The signed-release workflow must still complete the real hosted emulator upgrade test and upload a PASS report before release verification can be certified. The PR-level release build passed, but the emulator step is skipped on pull requests.
 
 ## Implemented capabilities and limits
 
@@ -49,7 +50,7 @@
 9. **Recovery and isolation:** restore after uninstall/reinstall and on a second device, customer/tenant data isolation, quotas, alerting and incident-response procedures remain open.
 10. **Model/runtime controls:** safe configurable context/KV-cache settings, memory-aware GPU/NPU fallback, full download interruption/checksum/reinstall lifecycle tests and real hardware benchmarking remain open.
 
-**Release decision:** 0.5.40 is a release candidate, not a complete production certification. Do not claim all 30 requested gates are complete until the live provider, physical-device, durable scheduler, offline voice/media, recovery and tenant-isolation gates above have evidence.
+**Release decision:** 0.5.41 is a release candidate, not a complete production certification. Do not claim all 30 requested gates are complete until the live provider, physical-device, durable scheduler, offline voice/media, recovery and tenant-isolation gates above have evidence.
 
 ---
 
