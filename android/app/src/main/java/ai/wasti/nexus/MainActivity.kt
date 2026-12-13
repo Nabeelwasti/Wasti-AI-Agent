@@ -225,7 +225,7 @@ class MainActivity : ComponentActivity() {
     private val localEngineDelegate = lazy { AiChat.getInferenceEngine(applicationContext) }
     private val localEngine: InferenceEngine by localEngineDelegate
     private val liteRtRuntime by lazy {
-        NexusLiteRtLmRuntime(File(cacheDir, "litertlm-runtime-cache"))
+        NexusLiteRtLmRuntime(applicationContext, File(cacheDir, "litertlm-runtime-cache"))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -984,11 +984,16 @@ class MainActivity : ComponentActivity() {
         if (localEngineDelegate.isInitialized()) localEngine.cleanUp()
     }
 
-    private suspend fun sendLocal(prompt: String, onToken: (String) -> Unit): String =
+    private suspend fun sendLocal(
+        prompt: String,
+        toolsEnabled: Boolean,
+        approveTool: suspend (NexusAgentToolDraft) -> Boolean,
+        onToken: (String) -> Unit
+    ): String =
         withContext(Dispatchers.Default) {
             val selectedPath = prefs.getString("local_model_path", "").orEmpty()
             if (NexusModelFormatPolicy.detect(selectedPath) == NexusModelFormat.LITERTLM) {
-                return@withContext liteRtRuntime.send(prompt) { token ->
+                return@withContext liteRtRuntime.send(prompt, toolsEnabled, approveTool) { token ->
                     withContext(Dispatchers.Main.immediate) { onToken(token) }
                 }
             }
@@ -1360,7 +1365,7 @@ private fun NexusScreen(
     onArchiveAllModelsToDrive: suspend (Uri, List<WorkspaceModel>, (Long, Long) -> Unit) -> Int,
     onLoadLocal: suspend (String) -> Unit,
     onUnloadLocal: suspend () -> Unit,
-    onSendLocal: suspend (String, (String) -> Unit) -> String,
+    onSendLocal: suspend (String, Boolean, suspend (NexusAgentToolDraft) -> Boolean, (String) -> Unit) -> String,
     onSaveMemory: suspend (List<Pair<String, String>>, String) -> String,
     onRestoreMemory: suspend (String) -> List<Pair<String, String>>,
     onRestoreRemoteMemory: suspend (String, String, String) -> List<Pair<String, String>>,
@@ -2299,7 +2304,11 @@ private fun NexusScreen(
                                                     }
                                                     streamingResponse = ""
                                                     attemptedLocalInference = true
-                                                    onSendLocal(localPrompt) { token -> queueStreamToken(token) }
+                                                    onSendLocal(
+                                                        localPrompt,
+                                                        toolsForInference && NexusModelFormatPolicy.detect(effectiveLocalPath) == NexusModelFormat.LITERTLM,
+                                                        { draft -> requestAgentToolApproval(draft) }
+                                                    ) { token -> queueStreamToken(token) }
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
                                                 } catch (localError: Exception) {
