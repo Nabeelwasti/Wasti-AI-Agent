@@ -24,10 +24,10 @@ cat > "$TMP/bin/adb" <<'EOF'
 STATE="$NEXUS_TEST_TMP/installed-version"
 case "$1" in
   install)
-    case "$2" in
-      *old.apk) echo versionCode=40 > "$NEXUS_TEST_TMP/installed-version";;
-      *current.apk) echo versionCode=41 > "$NEXUS_TEST_TMP/installed-version";;
-      *) echo "Unexpected APK install path" >&2; exit 1;;
+    case "$2:$3" in
+      *old.apk:*) echo versionCode=40 > "$NEXUS_TEST_TMP/installed-version";;
+      -r:*current.apk) echo versionCode=41 > "$NEXUS_TEST_TMP/installed-version";;
+      *) echo "Unexpected APK install path: $*" >&2; exit 1;;
     esac
     ;;
   shell)
