@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hmac
 import json
+import logging
 import os
 import time
 import uuid
@@ -18,6 +19,8 @@ from pydantic import BaseModel, Field
 from .github_memory import GitHubMemoryError, GitHubMemoryStore
 from .circuit_breaker import ProviderCircuitBreaker
 from .task_router import rank_agents
+
+logger = logging.getLogger("wasti_nexus.orchestrator")
 
 APP_VERSION = "0.1.2"
 provider_circuits = ProviderCircuitBreaker(failure_threshold=2, cooldown_seconds=30.0)
@@ -258,7 +261,8 @@ async def list_memory_snapshots(limit: int = 100):
     try:
         return {"data": await GitHubMemoryStore().list(limit)}
     except GitHubMemoryError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.exception("Encrypted memory listing failed")
+        raise HTTPException(status_code=503, detail="Encrypted memory service unavailable") from exc
 
 
 @app.post("/v1/memory/snapshots", status_code=201, dependencies=[Depends(authenticate)])
@@ -270,7 +274,8 @@ async def create_memory_snapshot(req: MemorySnapshotInput):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except GitHubMemoryError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.exception("Encrypted memory snapshot write failed")
+        raise HTTPException(status_code=503, detail="Encrypted memory service unavailable") from exc
 
 
 @app.get("/v1/memory/snapshots/{snapshot_id}", dependencies=[Depends(authenticate)])
@@ -280,7 +285,9 @@ async def get_memory_snapshot(snapshot_id: str):
         return {"object": "memory.snapshot", "data": record}
     except GitHubMemoryError as exc:
         status = 404 if "not found" in str(exc).lower() else 503
-        raise HTTPException(status_code=status, detail=str(exc)) from exc
+        logger.exception("Encrypted memory snapshot read failed")
+        detail = "Encrypted memory snapshot not found" if status == 404 else "Encrypted memory service unavailable"
+        raise HTTPException(status_code=status, detail=detail) from exc
 
 @app.post("/v1/chat/completions", dependencies=[Depends(authenticate)])
 async def chat_completions(req: ChatRequest):
@@ -331,8 +338,9 @@ async def chat_completions(req: ChatRequest):
                     },
                 }
             except Exception as exc:
+                logger.exception("Provider %s failed during Auto routing (trace_id=%s)", agent_id, trace_id)
                 provider_circuits.record_failure(agent_id, exc)
-                failures.append({"agent": agent_id, "error": str(exc)[:240]})
+                failures.append({"agent": agent_id, "error": "Provider request failed"})
         raise HTTPException(
             status_code=502,
             detail={"message": "All eligible providers failed", "task": task, "failed_agents": failures, "provider_health": provider_circuits.snapshot(), "trace_id": trace_id},
@@ -345,7 +353,8 @@ async def chat_completions(req: ChatRequest):
         try:
             result = await call_agent(agent_id, cfg[agent_id], user_messages, req.temperature, req.max_tokens)
         except (httpx.HTTPError, ValueError, KeyError) as exc:
-            raise HTTPException(status_code=502, detail=f"Upstream agent failed: {str(exc)[:300]}") from exc
+            logger.exception("Provider %s failed during single-model request (trace_id=%s)", agent_id, trace_id)
+            raise HTTPException(status_code=502, detail="Upstream provider request failed") from exc
         return {
             "id": f"nexus-{trace_id}",
             "object": "chat.completion",
@@ -372,7 +381,8 @@ async def chat_completions(req: ChatRequest):
                 result["latency_ms"] = int((time.perf_counter() - t0) * 1000)
                 return result
             except Exception as exc:
-                return {"agent": agent_id, "error": str(exc)[:300],
+                logger.exception("Provider %s failed during Hybrid request (trace_id=%s)", agent_id, trace_id)
+                return {"agent": agent_id, "error": "Provider request failed",
                         "latency_ms": int((time.perf_counter() - t0) * 1000)}
 
     outcomes = await asyncio.gather(*(run_agent(agent_id) for agent_id in selected))
