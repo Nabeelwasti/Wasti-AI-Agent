@@ -312,7 +312,8 @@ internal object NexusFileSearch {
             appendLine("CANDIDATE FILES (already ranked by local retrieval; independently assess the evidence):")
             var remaining = 12_000
             val perFileBudget = when {
-                hits.size <= 2 -> 5_000
+                hits.size == 1 -> 8_000
+                hits.size == 2 -> 5_000
                 hits.size <= 4 -> 2_500
                 else -> 1_200
             }
