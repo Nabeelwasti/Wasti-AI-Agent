@@ -136,7 +136,7 @@ jobs:
           printf '%s\n' "NOT VERIFIED: emulator test has not run." > android/app/build/outputs/apk/release/emulator-upgrade-test.txt
       - name: Verify in-place update and launch on Android emulator
         id: emulator_upgrade
-        if: github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
+        if: steps.previous_apk.outputs.available == 'true'
         continue-on-error: true
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
@@ -209,7 +209,7 @@ jobs:
           retention-days: 30
 
       - name: Enforce emulator upgrade evidence after publishing the signed APK
-        if: github.event_name != 'pull_request'
+        if: always() && steps.previous_apk.outputs.available == 'true'
         run: |
           REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
