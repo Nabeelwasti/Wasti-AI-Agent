@@ -1,5 +1,8 @@
 package ai.wasti.nexus
 
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
@@ -34,11 +37,19 @@ internal class NexusLiteRtLmRuntime(cacheDirectory: File) : Closeable {
         require(model.length() > 1024L * 1024L) { "The selected LiteRT-LM model file is too small." }
 
         closeResources()
-        val candidate = Engine(EngineConfig(modelPath = model.absolutePath, cacheDir = cacheDir.absolutePath))
+        val candidate = Engine(EngineConfig(modelPath = model.absolutePath, backend = Backend.CPU(), cacheDir = cacheDir.absolutePath))
         // LiteRT-LM documents that an Engine whose initialize() failed must not be closed.
         candidate.initialize()
         try {
-            val candidateConversation = candidate.createConversation()
+            val candidateConversation = candidate.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(
+                        "You are WASTI NEXUS, a capable, friendly and practical assistant. " +
+                            "Answer directly in the user's language, including Urdu or Roman Urdu. " +
+                            "Use natural wording and useful examples. Never invent facts, sources or actions."
+                    )
+                )
+            )
             engine = candidate
             conversation = candidateConversation
         } catch (error: Throwable) {
