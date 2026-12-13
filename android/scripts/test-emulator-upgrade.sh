@@ -48,13 +48,33 @@ cat > "$TMP/bin/sleep" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
-chmod +x "$TMP/android-sdk/build-tools/36.0.0/aapt" "$TMP/bin/adb" "$TMP/bin/sleep"
+cat > "$TMP/bin/timeout" <<'EOF'
+#!/bin/sh
+printf '%s %s\\n' "$1" "$2" >> "$NEXUS_TEST_TMP/timeout-calls"
+shift
+exec "$@"
+EOF
+chmod +x "$TMP/android-sdk/build-tools/36.0.0/aapt" "$TMP/bin/adb" "$TMP/bin/sleep" "$TMP/bin/timeout"
 export PATH="$TMP/bin:$PATH"
 export ANDROID_HOME="$TMP/android-sdk"
+export NEXUS_ADB_INSTALL_TIMEOUT_SECONDS=900
 
 # Keep the original local CLI contract working.
 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/cli-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt"
 grep -q '^PASS: previous signed build upgraded in place;' "$TMP/cli-report.txt"
+grep -q '^900s adb
+
+# Exercise the environment-only invocation used by android-emulator-runner.
+export NEXUS_OLD_APK="$TMP/old.apk"
+export NEXUS_CURRENT_APK="$TMP/current.apk"
+export NEXUS_REPORT="$TMP/env-report.txt"
+export NEXUS_GRADLE_FILE="$TMP/app.gradle.kts"
+unset NEXUS_AAPT
+sh "$VERIFY"
+grep -q '^PASS: previous signed build upgraded in place;' "$TMP/env-report.txt"
+
+printf '%s\n' "PASS: emulator upgrade verifier accepts both five-argument CLI and environment-driven CI invocation."
+ "$TMP/timeout-calls"
 
 # Exercise the environment-only invocation used by android-emulator-runner.
 export NEXUS_OLD_APK="$TMP/old.apk"
