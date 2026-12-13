@@ -44,6 +44,33 @@ class NexusFileSearchTest {
         assertTrue(output.contains("not a full analysis"))
     }
 
+    @Test fun detectsPersonalFileRequestsWithoutGenericFileNouns() {
+        assertTrue(NexusFileSearch.isSearchRequest("Find my CV"))
+        assertTrue(NexusFileSearch.isSearchRequest("Locate my passport"))
+        assertTrue(NexusFileSearch.isSearchRequest("Show my latest payslip"))
+        assertTrue(NexusFileSearch.isSearchRequest("Where is my bank statement"))
+        assertFalse(NexusFileSearch.isSearchRequest("Find a better way to study"))
+    }
+
+    @Test fun expandsCommonPersonalDocumentSynonymsForRetrieval() {
+        val cvTerms = NexusFileSearch.queryTerms("Find my CV")
+        assertTrue(cvTerms.contains("resume"))
+        assertTrue(cvTerms.contains("curriculum"))
+        val payslipTerms = NexusFileSearch.queryTerms("Find my payslip")
+        assertTrue(payslipTerms.contains("salary"))
+        assertTrue(payslipTerms.contains("payroll"))
+        val invoiceTerms = NexusFileSearch.queryTerms("Search my invoice")
+        assertTrue(invoiceTerms.contains("bill"))
+        assertTrue(invoiceTerms.contains("receipt"))
+    }
+
+    @Test fun removesRelativeDateWordsFromContentSearchTerms() {
+        val terms = NexusFileSearch.queryTerms("Find the latest files from last week about my study")
+        assertFalse(terms.contains("week"))
+        assertFalse(terms.contains("latest"))
+        assertTrue(terms.contains("study"))
+    }
+
     @Test fun detectsNaturalLanguageFileSearchRequests() {
         assertTrue(NexusFileSearch.isSearchRequest("Find my passport photo"))
         assertTrue(NexusFileSearch.isSearchRequest("Search for the salary spreadsheet"))
