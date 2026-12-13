@@ -1,4 +1,31 @@
-# Latest verified snapshot — 2026-12-13
+# Current mainline snapshot — 2026-12-13
+
+**Current main HEAD:** `a6ea3bd955751ac46b239521c931fa4f8a2d2228`  
+**Android source candidate:** WASTI NEXUS 0.5.38 (`versionCode 43`)  
+**Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
+
+## Latest merge and verification state
+
+- **PR #77** (signed APK emulator-install resilience) is merged into main as `fc136fac0cb207c51e66211dbf59c197b3c80174`.
+- Its pull-request checks passed: Python/source validation, Android CI, signed-release build/signature checks and CodeQL. The PR event deliberately skipped the real emulator upgrade and release artifact upload.
+- **PR #78** (open-source ecosystem integration plan and corrected Android handoff) is merged as `a6ea3bd955751ac46b239521c931fa4f8a2d2228`. It is documentation-only and adds no runtime dependencies or feature claims.
+- The open-pull-request query returned **zero open PRs** after these merges.
+- Post-merge main workflows for the application commit are running: CI run [49070832627](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49070832627), signed Android release run [49070832622](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49070832622), and CodeQL run [49070832669](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49070832669).
+- The main release run must finish the actual in-place emulator upgrade/cold-start test and upload its signed APK artifact. Until the artifact's emulator report explicitly records PASS, the release is **not yet certified**. A green PR release job is not a substitute because PR events skip the emulator and upload steps.
+- Physical Redmi Note 14 Pro / HyperOS acceptance, provider round-trip, memory recovery drill and operational/customer isolation checks remain separate gates.
+
+## Ecosystem integration work
+
+- Added [OPEN_SOURCE_ECOSYSTEM_INTEGRATION.md](OPEN_SOURCE_ECOSYSTEM_INTEGRATION.md), which maps the supplied projects to their appropriate roles (applications, inference engines, SDKs, models, speech engines and agent frameworks), records what NEXUS already implements, and defines staged integration and acceptance gates.
+- Corrected [README.md](../README.md) and [Android README](../android/README.md) to remove stale release versions and conflicting storage/routing/capability descriptions.
+- This plan is a technical integration blueprint, not a claim that every listed project, engine, model, MCP server or modality has been integrated.
+
+---
+
+## Historical implementation snapshot (superseded by the current mainline summary above)
+
+The following dated record is retained for implementation history; its version/HEAD/release identifiers are historical and must not be read as the current main state.
+
 
 **Current main app version:** WASTI NEXUS 0.5.34 (versionCode 39)  
 **Current main HEAD:** `55d5ce42b19b47cd18d9efc32f189c97bc9f0243`  
