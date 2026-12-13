@@ -239,6 +239,43 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusTask.REASONING, NexusRuntimePolicy.classify("Explain photosynthesis in simple words"))
     }
 
+    @Test fun offlineFileSearchDoesNotGetBlockedAsAnImageGenerationTask() {
+        val model = File.createTempFile("nexus-general", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024))
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, loaded = true),
+                remoteConfigured = false,
+                prompt = "Find my passport photo",
+                fileSearchRequest = true
+            )
+            assertEquals(NexusTask.GENERAL, decision.task)
+            assertEquals(NexusRoute.LOCAL, decision.route)
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun offlineDeepFileAnalysisUsesTheReasoningModelCapabilityRoute() {
+        val model = File.createTempFile("qwen3-1.7b", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024))
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, loaded = true),
+                remoteConfigured = false,
+                prompt = "Compare my last two payslips",
+                fileSearchRequest = true,
+                deepFileAnalysis = true
+            )
+            assertEquals(NexusTask.REASONING, decision.task)
+            assertEquals(NexusRoute.LOCAL, decision.route)
+        } finally {
+            model.delete()
+        }
+    }
+
     @Test fun classifierRecognizesOrdinaryImageAndCodeRequests() {
         assertEquals(NexusTask.VISION, NexusRuntimePolicy.classify("What is in this photo?"))
         assertEquals(NexusTask.VISION, NexusRuntimePolicy.classify("Describe the image of a dog"))
