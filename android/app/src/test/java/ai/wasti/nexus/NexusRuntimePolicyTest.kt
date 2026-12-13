@@ -484,6 +484,19 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusRoute.TERMUX, resolved.route)
     }
 
+    @Test fun nativeLiteRtLmToolRuntimeTakesPriorityOverTermux() {
+        val original = NexusRouteDecision(NexusRoute.LOCAL, NexusTask.GENERAL, "native route")
+        val resolved = NexusRuntimePolicy.resolveAgentToolRoute(
+            original,
+            toolsEnabled = true,
+            termuxAvailable = true,
+            nativeToolsAvailable = true
+        )
+        assertEquals(NexusRoute.LOCAL, resolved.route)
+        assertTrue(resolved.reason.contains("LiteRT-LM"))
+        assertTrue(resolved.reason.contains("approval"))
+    }
+
     @Test fun disabledAgentToolsDoNotChangeTheSelectedLocalRoute() {
         val original = NexusRouteDecision(NexusRoute.LOCAL, NexusTask.GENERAL, "native route")
         val resolved = NexusRuntimePolicy.resolveAgentToolRoute(original, toolsEnabled = false, termuxAvailable = true)
