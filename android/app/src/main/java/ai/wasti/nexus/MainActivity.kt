@@ -2036,6 +2036,10 @@ private fun NexusScreen(
                                         if (fileSearchRequest) {
                                             activityStatus = "Searching shared storage locally…"
                                             val searchProgressHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                                            val deepFileAnalysis = NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
+                                            if (deepFileAnalysis) {
+                                                activityStatus = "Extracting deeper content from the strongest file matches…"
+                                            }
                                             searchedFileHits = withContext(Dispatchers.IO) {
                                                 val candidates = NexusFileSearch.search(context, submittedPrompt) { visited, textScanned, richScanned, matches ->
                                                     if (visited % 500 == 1) {
@@ -2044,10 +2048,8 @@ private fun NexusScreen(
                                                         }
                                                     }
                                                 }
-                                                if (NexusFileSearch.wantsDeepAnalysis(submittedPrompt)) {
-                                                    activityStatus = "Extracting deeper content from the strongest file matches…"
-                                                    NexusFileSearch.expandForAnalysis(context, submittedPrompt, candidates)
-                                                } else candidates
+                                                if (deepFileAnalysis) NexusFileSearch.expandForAnalysis(context, submittedPrompt, candidates)
+                                                else candidates
                                             }
                                             // Feed source-attributed local results into the selected model so it can
                                             // explain relevance and distinguish metadata from actual extracted evidence.
