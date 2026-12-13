@@ -1448,14 +1448,25 @@ export default {
       if (request.method === "GET" && url.pathname === "/v1/models") {
         const models = modelCatalog(env);
         const data = models.length
-          ? [...models, {
-              id: "nexus-auto",
-              object: "model",
-              owned_by: "wasti-nexus",
-              agent: "task-router",
-              capabilities: ["chat", "coding", "reasoning"],
-              inference: "Self-hosted task-aware model selection with sequential fallback",
-            }]
+          ? [
+              ...models,
+              {
+                id: "nexus-auto",
+                object: "model",
+                owned_by: "wasti-nexus",
+                agent: "task-router",
+                capabilities: ["chat", "coding", "reasoning"],
+                inference: "Self-hosted task-aware model selection with sequential fallback",
+              },
+              ...(models.length >= 2 ? [{
+                id: "nexus-hybrid",
+                object: "model",
+                owned_by: "wasti-nexus",
+                agent: "hybrid-orchestrator",
+                capabilities: ["chat", "coding", "reasoning"],
+                inference: "Parallel independent answers, bounded peer review and synthesis",
+              }] : []),
+            ]
           : models;
         return json({ object: "list", data }, 200, headers);
       }
