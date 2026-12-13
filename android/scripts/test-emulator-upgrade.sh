@@ -35,7 +35,8 @@ case "$1" in
       dumpsys:package) cat "$NEXUS_TEST_TMP/installed-version";;
       pm:path) echo "package:/data/app/ai.wasti.nexus/base.apk";;
       df:-h) echo "/data 1G 1M 999M 1% /data";;
-      am:start) printf "Status: ok\n";;
+      am:force-stop) exit 0;;
+      am:start) printf "Starting: Intent { cmp=ai.wasti.nexus/.MainActivity }\n";;
       pidof:ai.wasti.nexus) echo 1234;;
       *) echo "Unexpected adb shell command: $*" >&2; exit 1;;
     esac
@@ -80,6 +81,7 @@ export NEXUS_ADB_INSTALL_TIMEOUT_SECONDS=900
 # Keep the original local CLI contract working.
 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/cli-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt"
 grep -q '^PASS: previous signed build upgraded in place;' "$TMP/cli-report.txt"
+grep -q 'asynchronous cold-start request accepted' "$TMP/cli-report.txt"
 [ "$(grep -c '^900s adb$' "$TMP/timeout-calls")" -ge 2 ]
 
 # Exercise the environment-only invocation used by android-emulator-runner.
@@ -90,6 +92,7 @@ export NEXUS_GRADLE_FILE="$TMP/app.gradle.kts"
 unset NEXUS_AAPT
 sh "$VERIFY"
 grep -q '^PASS: previous signed build upgraded in place;' "$TMP/env-report.txt"
+grep -q 'asynchronous cold-start request accepted' "$TMP/env-report.txt"
 [ "$(grep -c '^900s adb$' "$TMP/timeout-calls")" -ge 4 ]
 
 # A timed-out install must remain a hard failure and include actionable diagnostics.
@@ -111,7 +114,7 @@ if NEXUS_TEST_FATAL=1 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/fatal
   echo "Expected a simulated app-process fatal exception to fail verification." >&2
   exit 1
 fi
-grep -q '^FAIL: checking app process AndroidRuntime for fatal exceptions (exit status 1).' "$TMP/fatal-report.txt"
+grep -q '^FAIL: checking app process for fatal exceptions and startup ANR (exit status 1).' "$TMP/fatal-report.txt"
 grep -q 'fatal exception in the app process' "$TMP/fatal.stderr"
 
 # Reject dangerously short install budgets instead of silently accepting them.
@@ -120,4 +123,4 @@ if NEXUS_ADB_INSTALL_TIMEOUT_SECONDS=30 sh "$VERIFY" "$TMP/old.apk" "$TMP/curren
   exit 1
 fi
 
-printf '%s\n' "PASS: emulator upgrade verifier covers both invocation modes, bounded install timeouts, non-fatal logcat reset failures and app-process crash detection."
+printf '%s\n' "PASS: emulator upgrade verifier covers both invocation modes, bounded install timeouts, non-fatal logcat reset failures, asynchronous cold-start monitoring and app-process crash detection."
