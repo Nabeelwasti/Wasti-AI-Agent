@@ -21,7 +21,6 @@ EOF
 export NEXUS_TEST_TMP="$TMP"
 cat > "$TMP/bin/adb" <<'EOF'
 #!/bin/sh
-STATE="$NEXUS_TEST_TMP/installed-version"
 case "$1" in
   install)
     case "$*" in
@@ -30,11 +29,12 @@ case "$1" in
       *) echo "Unexpected APK install path: $*" >&2; exit 1;;
     esac
     ;;
-  wait-for-device) exit 0;;
+  wait-for-device|get-state) exit 0;;
   shell)
     case "$2:$3" in
       dumpsys:package) cat "$NEXUS_TEST_TMP/installed-version";;
       pm:path) echo "package:/data/app/ai.wasti.nexus/base.apk";;
+      df:-h) echo "/data 1G 1M 999M 1% /data";;
       am:start) printf "Status: ok\n";;
       pidof:ai.wasti.nexus) echo 1234;;
       *) echo "Unexpected adb shell command: $*" >&2; exit 1;;
@@ -50,7 +50,7 @@ exit 0
 EOF
 cat > "$TMP/bin/timeout" <<'EOF'
 #!/bin/sh
-printf '%s %s\\n' "$1" "$2" >> "$NEXUS_TEST_TMP/timeout-calls"
+printf '%s %s\n' "$1" "$2" >> "$NEXUS_TEST_TMP/timeout-calls"
 shift
 exec "$@"
 EOF
@@ -62,7 +62,7 @@ export NEXUS_ADB_INSTALL_TIMEOUT_SECONDS=900
 # Keep the original local CLI contract working.
 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/cli-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt"
 grep -q '^PASS: previous signed build upgraded in place;' "$TMP/cli-report.txt"
-grep -q '^900s adb
+[ "$(grep -c '^900s adb$' "$TMP/timeout-calls")" -ge 2 ]
 
 # Exercise the environment-only invocation used by android-emulator-runner.
 export NEXUS_OLD_APK="$TMP/old.apk"
@@ -72,17 +72,12 @@ export NEXUS_GRADLE_FILE="$TMP/app.gradle.kts"
 unset NEXUS_AAPT
 sh "$VERIFY"
 grep -q '^PASS: previous signed build upgraded in place;' "$TMP/env-report.txt"
+[ "$(grep -c '^900s adb$' "$TMP/timeout-calls")" -ge 4 ]
 
-printf '%s\n' "PASS: emulator upgrade verifier accepts both five-argument CLI and environment-driven CI invocation."
- "$TMP/timeout-calls"
+# Reject dangerously short install budgets instead of silently accepting them.
+if NEXUS_ADB_INSTALL_TIMEOUT_SECONDS=30 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/invalid-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" 2>/dev/null; then
+  echo "Expected an install timeout below the supported minimum to be rejected." >&2
+  exit 1
+fi
 
-# Exercise the environment-only invocation used by android-emulator-runner.
-export NEXUS_OLD_APK="$TMP/old.apk"
-export NEXUS_CURRENT_APK="$TMP/current.apk"
-export NEXUS_REPORT="$TMP/env-report.txt"
-export NEXUS_GRADLE_FILE="$TMP/app.gradle.kts"
-unset NEXUS_AAPT
-sh "$VERIFY"
-grep -q '^PASS: previous signed build upgraded in place;' "$TMP/env-report.txt"
-
-printf '%s\n' "PASS: emulator upgrade verifier accepts both five-argument CLI and environment-driven CI invocation."
+printf '%s\n' "PASS: emulator upgrade verifier accepts both invocation modes and enforces a bounded install timeout."
