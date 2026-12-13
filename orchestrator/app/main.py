@@ -48,6 +48,14 @@ class ChatRequest(BaseModel):
     nexus: NexusOptions = Field(default_factory=NexusOptions)
 
 
+class NexusBatchTask(BaseModel):
+    task_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+    request: ChatRequest
+
+
+class NexusBatchRequest(BaseModel):
+    tasks: list[NexusBatchTask] = Field(min_length=1, max_length=8)
+
 
 class MemorySnapshotInput(BaseModel):
     snapshot_id: uuid.UUID
@@ -508,3 +516,55 @@ async def chat_completions(req: ChatRequest):
             "latency_ms": int((time.perf_counter() - started) * 1000),
         },
     }
+
+@app.post("/v1/tasks/batch", dependencies=[Depends(authenticate)])
+async def run_task_batch(req: NexusBatchRequest):
+    """Run up to eight independent chat/agent tasks concurrently with isolated outcomes."""
+    task_ids = [task.task_id for task in req.tasks]
+    if len(task_ids) != len(set(task_ids)):
+        raise HTTPException(status_code=422, detail="task_id values must be unique within a batch")
+
+    try:
+        configured_parallelism = int(os.getenv("NEXUS_MAX_PARALLEL_TASKS", "4"))
+    except ValueError:
+        configured_parallelism = 4
+    max_parallel = max(1, min(configured_parallelism, 8))
+    semaphore = asyncio.Semaphore(max_parallel)
+    batch_id = str(uuid.uuid4())
+
+    async def execute(task: NexusBatchTask) -> dict[str, Any]:
+        async with semaphore:
+            try:
+                result = await chat_completions(task.request)
+                return {"task_id": task.task_id, "status": "completed", "result": result}
+            except HTTPException as exc:
+                return {
+                    "task_id": task.task_id,
+                    "status": "failed",
+                    "error": {"status_code": exc.status_code, "detail": exc.detail},
+                }
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.error(
+                    "Batch task failed (batch_id=%s, task_id=%s, error_type=%s)",
+                    batch_id, task.task_id, type(exc).__name__,
+                )
+                return {
+                    "task_id": task.task_id,
+                    "status": "failed",
+                    "error": {"status_code": 500, "detail": "Task execution failed"},
+                }
+
+    results = await asyncio.gather(*(execute(task) for task in req.tasks))
+    completed = sum(1 for item in results if item["status"] == "completed")
+    return {
+        "id": f"nexus-batch-{batch_id}",
+        "object": "nexus.task_batch",
+        "total": len(results),
+        "completed": completed,
+        "failed": len(results) - completed,
+        "max_parallel_tasks": max_parallel,
+        "results": results,
+    }
+
