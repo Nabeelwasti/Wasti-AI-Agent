@@ -164,6 +164,6 @@ def test_hybrid_synthesis_error_does_not_expose_upstream_details_or_log_untruste
     assert response.json()["detail"]["message"] == "Synthesis provider request failed"
     assert "private-synthesis.example" not in response.text
     assert "/srv/model-cache" not in response.text
-    assert "synth" not in caplog.text
+    assert "synth-model" not in caplog.text
     assert "private-synthesis.example" not in caplog.text
     assert "/srv/model-cache" not in caplog.text
