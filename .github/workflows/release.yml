@@ -148,7 +148,6 @@ jobs:
           NEXUS_CURRENT_APK: android/app/build/outputs/apk/release/app-release.apk
           NEXUS_REPORT: android/app/build/outputs/apk/release/emulator-upgrade-test.txt
           NEXUS_GRADLE_FILE: android/app/build.gradle.kts
-          NEXUS_AAPT: ${{ env.ANDROID_HOME }}/build-tools/36.0.0/aapt
         with:
           api-level: 33
           target: google_apis
