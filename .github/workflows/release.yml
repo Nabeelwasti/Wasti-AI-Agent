@@ -135,6 +135,7 @@ jobs:
         id: emulator_upgrade
         if: github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
         continue-on-error: true
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         env:
           # GitHub-hosted Linux runners may lack KVM. The emulator explicitly requires this opt-in for TCG.
