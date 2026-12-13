@@ -54,6 +54,7 @@ case "$1" in
           echo "FATAL EXCEPTION: simulated app crash"
         fi
         ;;
+      -d) exit 0;;
       *) echo "Unexpected adb logcat command: $*" >&2; exit 1;;
     esac
     ;;
