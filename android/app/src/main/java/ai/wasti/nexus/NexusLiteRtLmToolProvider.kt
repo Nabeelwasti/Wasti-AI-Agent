@@ -3,7 +3,6 @@ package ai.wasti.nexus
 import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.ToolProvider
 import com.google.ai.edge.litertlm.tool
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -15,7 +14,7 @@ import org.json.JSONObject
  */
 internal object NexusLiteRtLmToolProvider {
     fun create(): List<ToolProvider> {
-        val definitions = NexusAgentToolRuntime.definitions()
+        val definitions = NexusAgentToolRuntime.definitions(localOnly = true)
         return (0 until definitions.length()).map { index ->
             val wrapper = definitions.getJSONObject(index)
             val spec = wrapper.optJSONObject("function")
