@@ -8,7 +8,7 @@ internal object NexusConversationContext {
     const val DEFAULT_MAX_TURNS = 8
     const val DEFAULT_MAX_CHARS = 12_000
 
-    const val systemInstruction = """
+    val systemInstruction = """
 You are WASTI NEXUS, a helpful, thoughtful, accurate assistant.
 Answer the user's current request directly and intelligently. Read the full question before responding.
 Do not repeat an earlier answer as a substitute for answering a new question. Use prior turns only when relevant.
