@@ -24,6 +24,25 @@ class NexusDocumentExtractorTest {
         assertTrue(runCatching { NexusDocumentExtractor.pdfPageLimit(501) }.isFailure)
     }
 
+    @Test fun videoSamplingIsEvenlySpacedAndBounded() {
+        assertEquals(listOf(0L), NexusDocumentExtractor.videoSampleTimestampsMs(0L))
+        assertEquals(listOf(0L, 5_000L, 10_000L), NexusDocumentExtractor.videoSampleTimestampsMs(10_000L))
+        val duration = 10L * 60L * 60L * 1000L
+        val longVideo = NexusDocumentExtractor.videoSampleTimestampsMs(duration)
+        assertEquals(12, longVideo.size)
+        assertEquals(0L, longVideo.first())
+        assertEquals(duration, longVideo.last())
+        assertTrue(longVideo.zipWithNext().all { (a, b) -> b > a })
+    }
+
+    @Test fun videoTimestampsAreFormattedWithMillisecondPrecision() {
+        assertEquals("01:02:03.456", NexusDocumentExtractor.formatVideoTimestamp(3_723_456L))
+    }
+
+    @Test fun videoSamplingRejectsInvalidBounds() {
+        assertTrue(runCatching { NexusDocumentExtractor.videoSampleTimestampsMs(-1L) }.isFailure)
+        assertTrue(runCatching { NexusDocumentExtractor.videoSampleTimestampsMs(1L, 13) }.isFailure)
+    }
     @Test fun outputIsBounded() {
         val xml = "<root><t>" + "x".repeat(250_000) + "</t></root>"
         assertEquals(NexusDocumentExtractor.MAX_OUTPUT_CHARS, NexusDocumentExtractor.extractOfficeXmlText(xml.toByteArray()).length)

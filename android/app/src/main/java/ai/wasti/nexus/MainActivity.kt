@@ -101,6 +101,8 @@ private suspend fun readNexusAttachment(context: Context, uri: Uri): NexusAttach
     val textTypes = setOf("text/plain", "text/markdown", "text/csv", "application/json", "application/xml", "text/xml", "text/html")
     val textExtensions = setOf("txt", "md", "csv", "json", "xml", "html", "kt", "py", "js", "log")
     val imageTypes = setOf("image/jpeg", "image/png", "image/webp")
+    val videoExtensions = setOf("mp4", "mkv", "webm", "3gp", "mov")
+    val isVideo = mime.startsWith("video/") || extension in videoExtensions
     val richExtensions = setOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp")
     val isText = mime in textTypes || extension in textExtensions
     val isImage = mime in imageTypes || extension in setOf("jpg", "jpeg", "png", "webp")
@@ -112,8 +114,21 @@ private suspend fun readNexusAttachment(context: Context, uri: Uri): NexusAttach
         }
         else -> mime
     }
-    require(isText || isImage || isRichDocument) {
-        "Supported: TXT, MD, CSV, JSON, XML, HTML, code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPEG, PNG and WebP. Legacy DOC/XLS/PPT files are not supported."
+    require(isText || isImage || isRichDocument || isVideo) {
+        "Supported: TXT, MD, CSV, JSON, XML, HTML, code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPEG, PNG, WebP and MP4/MKV/WebM/3GP/MOV. Legacy DOC/XLS/PPT files are not supported."
+    }
+    if (isVideo) {
+        val queriedSize = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
+        } ?: -1L
+        val size = if (queriedSize > 0L) queriedSize else runCatching {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+        }.getOrNull() ?: -1L
+        require(size in 1L..(100L * 1024 * 1024)) {
+            "Video attachments must have a readable file size and be no larger than 100 MB."
+        }
+        val analysis = NexusDocumentExtractor.extract(context, uri, name, mime)
+        return NexusAttachment(name, mime.ifBlank { "video/*" }, textContent = analysis)
     }
     val limit = when {
         isRichDocument -> NexusDocumentExtractor.MAX_INPUT_BYTES
@@ -1519,12 +1534,13 @@ private fun NexusScreen(
         if (uri != null) scope.launch {
             try {
                 require(attachments.size < 4) { "You can attach up to four files per message." }
+                require(attachments.none { it.mimeType.startsWith("video/") }) { "Attach one video per message to keep analysis bounded." }
                 val attachment = withContext(Dispatchers.IO) { readNexusAttachment(context, uri) }
                 if (attachment.imageDataUrl != null) {
                     require(attachments.count { it.imageDataUrl != null } < 2) { "You can attach up to two images per message." }
                 }
                 attachments = attachments + attachment
-                answer = "Attached " + attachment.name + "."
+                answer = "Attached " + attachment.name + if (attachment.mimeType.startsWith("video/")) ". Up to 12 video keyframes were sampled locally for timestamped OCR and coarse visual labels; audio was not transcribed." else "."
             } catch (error: Exception) {
                 answer = "Attachment rejected: " + (error.message ?: "unsupported file")
             }
@@ -2436,7 +2452,7 @@ private fun NexusScreen(
                     else "Location settings are unavailable."
                 }, modifier = Modifier.fillMaxWidth()) { Text("Location settings") }
                 Text(
-                    "GGUF model files are kept in Documents/WASTI-NEXUS-Models so File Manager and Termux can use the same files; this shared folder is not deleted when WASTI NEXUS is uninstalled. Enable All files access to use this location. SMS inbox and call-log history are not accessed; Android restricts these permissions and NEXUS uses system app handoffs instead. Device-owner privileges and background location are not requested. Shared-storage search excludes Android/data, Android/obb and other apps' private sandboxes. PDF and modern Office/OpenDocument files are extracted locally within size/page limits; scanned PDF pages use bounded OCR. Images receive local OCR and coarse labels, not full semantic captioning. Audio/video transcription is not implemented. Remote file-context sharing is off until you enable it above.",
+                    "GGUF model files are kept in Documents/WASTI-NEXUS-Models so File Manager and Termux can use the same files; this shared folder is not deleted when WASTI NEXUS is uninstalled. Enable All files access to use this location. SMS inbox and call-log history are not accessed; Android restricts these permissions and NEXUS uses system app handoffs instead. Device-owner privileges and background location are not requested. Shared-storage search excludes Android/data, Android/obb and other apps' private sandboxes. PDF and modern Office/OpenDocument files are extracted locally within size/page limits; scanned PDF pages use bounded OCR. Images receive local OCR and coarse labels, not full semantic captioning. Video attachments can be sampled locally (up to 12 timestamped keyframes with OCR and coarse labels); audio transcription is not implemented. Remote file-context sharing is off until you enable it above.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
