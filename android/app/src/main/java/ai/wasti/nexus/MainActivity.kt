@@ -3173,6 +3173,20 @@ private fun NexusScreen(
                     }
                 ) { Text("Sync to GitHub") }
             }
+            OutlinedButton(
+                enabled = !busy,
+                onClick = { showDeleteLocalMemoryConfirmation = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Delete latest local encrypted backup") }
+            OutlinedButton(
+                enabled = !busy && !offlineMode && key.length >= 32,
+                onClick = { showDeleteRemoteMemoryConfirmation = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Delete latest GitHub encrypted backup") }
+            Text(
+                "GitHub backups are encrypted ciphertext in the public repository; filenames and timestamps remain visible. Deleting a GitHub backup does not delete the local copy. The current open conversation is not cleared by either backup deletion.",
+                style = MaterialTheme.typography.bodySmall
+            )
             Text(
                 "Memory uses PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-256-GCM. Use the same 12+ character recovery passphrase on every device. The passphrase is not uploaded or stored by NEXUS; if you forget it, encrypted snapshots cannot be recovered.",
                 style = MaterialTheme.typography.bodySmall
@@ -3457,6 +3471,44 @@ private fun NexusScreen(
                             }
                         },
                         confirmButton = { TextButton(onClick = { showPermissionDashboard = false }) { Text("Close") } }
+                    )
+                }
+                if (showDeleteLocalMemoryConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { showDeleteLocalMemoryConfirmation = false },
+                        title = { Text("Delete latest local encrypted backup?") },
+                        text = { Text("This permanently deletes the newest local backup file only. It does not delete your current open conversation or personal-memory notes.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showDeleteLocalMemoryConfirmation = false
+                                busy = true
+                                scope.launch {
+                                    answer = try { onDeleteLocalMemory() }
+                                    catch (error: Exception) { "Local backup deletion failed: ${error.message}" }
+                                    finally { busy = false }
+                                }
+                            }) { Text("Delete backup") }
+                        },
+                        dismissButton = { TextButton(onClick = { showDeleteLocalMemoryConfirmation = false }) { Text("Cancel") } }
+                    )
+                }
+                if (showDeleteRemoteMemoryConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { showDeleteRemoteMemoryConfirmation = false },
+                        title = { Text("Delete latest GitHub backup?") },
+                        text = { Text("This permanently deletes the newest encrypted snapshot from the configured GitHub repository. Any local copy remains. The public repository may retain commit history and forks; do not treat this as guaranteed erasure from all copies.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showDeleteRemoteMemoryConfirmation = false
+                                busy = true
+                                scope.launch {
+                                    answer = try { onDeleteRemoteMemory(url, key) }
+                                    catch (error: Exception) { "GitHub backup deletion failed: ${error.message}" }
+                                    finally { busy = false }
+                                }
+                            }) { Text("Delete remote backup") }
+                        },
+                        dismissButton = { TextButton(onClick = { showDeleteRemoteMemoryConfirmation = false }) { Text("Cancel") } }
                     )
                 }
                 if (showActionAudit) {
