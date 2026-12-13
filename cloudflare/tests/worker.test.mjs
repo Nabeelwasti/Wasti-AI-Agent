@@ -17,6 +17,19 @@ const env = {
   },
 };
 
+test("CORS preflight permits the protected memory DELETE method for an allowlisted origin", async () => {
+  const response = await worker.fetch(new Request("https://nexus.example/v1/memory/snapshots/" + snapshotId, {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://console.example",
+      "Access-Control-Request-Method": "DELETE",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  }), { ...env, ALLOWED_ORIGINS: "https://console.example" });
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://console.example");
+  assert.match(response.headers.get("access-control-allow-methods") || "", /DELETE/);
+});
 function encryptedInput(id = snapshotId) {
   return {
     snapshot_id: id,
@@ -568,6 +581,8 @@ test("scoped per-application keys can use self-hosted chat but cannot access per
     assert.equal((await chat.json()).choices[0].message.content, "Scoped client inference works.");
     const memory = await worker.fetch(clientRequest("/v1/memory/snapshots"), configured);
     assert.equal(memory.status, 403);
+    const deleteMemory = await worker.fetch(clientRequest("/v1/memory/snapshots/00000000-0000-4000-8000-000000000000", "DELETE"), configured);
+    assert.equal(deleteMemory.status, 403);
   } finally { globalThis.fetch = originalFetch; }
 });
 test("external providers reject HTTP and credential-bearing base URLs", async () => {
@@ -672,6 +687,7 @@ test("memory write, list and read round-trip only encrypted payloads", async () 
   let storedContent = null;
   let storedFilename = null;
   let writes = 0;
+  let deleted = false;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input);
     if (url.pathname === "/repos/Nabeelwasti/Wasti-AI-Agent") {
@@ -693,6 +709,13 @@ test("memory write, list and read round-trip only encrypted payloads", async () 
     }
     if (storedFilename && url.pathname.endsWith(storedFilename) && (init.method || "GET") === "GET") {
       return Response.json({ encoding: "base64", content: storedContent });
+    }
+    if (storedFilename && url.pathname.endsWith(storedFilename) && init.method === "DELETE") {
+      assert.equal(JSON.parse(init.body).sha, "a".repeat(40));
+      deleted = true;
+      storedFilename = null;
+      storedContent = null;
+      return Response.json({ commit: { sha: "c".repeat(40) } });
     }
     throw new Error("Unexpected mocked GitHub request: " + url.pathname);
   };
@@ -718,6 +741,13 @@ test("memory write, list and read round-trip only encrypted payloads", async () 
     assert.equal(record.cipher.salt, encryptedInput().salt);
     assert.equal(record.cipher.ciphertext, encryptedInput().ciphertext);
     assert.equal(JSON.stringify(record).includes("plaintext"), false);
+
+    const remove = await worker.fetch(authedRequest("/v1/memory/snapshots/" + snapshotId, "DELETE"), env);
+    assert.equal(remove.status, 200);
+    assert.equal((await remove.json()).snapshot_id, snapshotId);
+    assert.equal(deleted, true);
+    const afterDelete = await worker.fetch(authedRequest("/v1/memory/snapshots"), env);
+    assert.deepEqual((await afterDelete.json()).data, []);
   } finally {
     globalThis.fetch = originalFetch;
   }
