@@ -153,7 +153,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 -skin 480x800
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2 -skin 480x800
           disable-animations: true
           script: sh android/scripts/verify-emulator-upgrade.sh
       - name: Record emulator test result without blocking signed artifact
