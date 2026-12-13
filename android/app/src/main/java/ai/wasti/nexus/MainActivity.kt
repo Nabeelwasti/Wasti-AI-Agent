@@ -2078,9 +2078,14 @@ private fun NexusScreen(
                                             )
                                             activityStatus = "Storage scan complete. Prepared ${storageAnalysisStages.size} analysis stages across ${completeChunks.size} evidence chunks…"
                                         }
-                                        val baseAppAwarePrompt = NexusAppKnowledge.enrich(context, textContextPrompt)
+                                        // Retrieval and routing must use the user's query, not extracted file contents.
+                                        // Otherwise arbitrary document text can trigger unrelated app knowledge,
+                                        // personal-memory matches or the wrong task/model route.
+                                        val appKnowledgePrompt = if (fileSearchRequest) submittedPrompt
+                                            else NexusAppKnowledge.enrich(context, submittedPrompt)
+                                        val baseAppAwarePrompt = appKnowledgePrompt + textContextPrompt.removePrefix(submittedPrompt)
                                         val relevantPersonalMemories = withContext(Dispatchers.IO) {
-                                            NexusPersonalMemoryStore.relevant(context, textContextPrompt)
+                                            NexusPersonalMemoryStore.relevant(context, submittedPrompt)
                                         }
                                         val localAppAwarePrompt = NexusAppKnowledge.withPersonalMemory(baseAppAwarePrompt, relevantPersonalMemories)
                                         // Reuse only the already-encrypted local index. This retrieval never scans new files,
@@ -2088,7 +2093,7 @@ private fun NexusScreen(
                                         val localDocumentEvidence = if (!storageAnalysisRequest && !fileSearchRequest && NexusFileSearch.hasAccess()) {
                                             withContext(Dispatchers.IO) {
                                                 runCatching {
-                                                    NexusEncryptedDocumentIndex.search(context, textContextPrompt)
+                                                    NexusEncryptedDocumentIndex.search(context, submittedPrompt)
                                                 }.getOrDefault(emptyList())
                                             }
                                         } else emptyList()
@@ -2096,7 +2101,7 @@ private fun NexusScreen(
                                             localAppAwarePrompt, localDocumentEvidence
                                         )
                                         val appAwarePrompt = if (allowPersonalMemoryOnline) localAppAwarePrompt else baseAppAwarePrompt
-                                        val task = NexusRuntimePolicy.classify(textContextPrompt)
+                                        val task = NexusRuntimePolicy.classify(submittedPrompt)
                                         activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
                                         val termuxLoopback = NexusRuntimePolicy.isLoopbackHttp(termuxUrl)
                                         if (mode == NexusMode.AUTO && key.length >= 32 && url.startsWith("https://")) {
@@ -2144,7 +2149,7 @@ private fun NexusScreen(
                                                         NexusRuntimePolicy.selectRemoteModelId(
                                                             task, remoteModels, agentId, preferGatewayAuto = autoMode
                                                         ) != null && key.length >= 32 && url.startsWith("https://"),
-                                                    localServerAvailable = false, prompt = textContextPrompt
+                                                    localServerAvailable = false, prompt = submittedPrompt
                                                 )
                                                 if (mode != NexusMode.ONLINE &&
                                                     (agentToolsEnabled || localDecision.route != NexusRoute.LOCAL)
@@ -2213,7 +2218,7 @@ private fun NexusScreen(
                                             snapshot = snapshot,
                                             remoteConfigured = remoteConfigured,
                                             localServerAvailable = localServerAvailable,
-                                            prompt = textContextPrompt
+                                            prompt = submittedPrompt
                                         )
                                         // The Arm/llama.cpp bridge remains text-only. A selected LiteRT-LM
                                         // model can expose structured tools through the approval-gated NEXUS loop;
