@@ -49,6 +49,13 @@ Be clear about uncertainty. Separate verified facts from assumptions. Avoid gene
         return newestFirst.asReversed()
     }
 
+    fun buildLocalPrompt(
+        currentPrompt: String,
+        turns: List<Pair<String, String>>,
+        maxTurns: Int = DEFAULT_MAX_TURNS,
+        maxChars: Int = DEFAULT_MAX_CHARS
+    ): String = systemInstruction + "\n\n" + appendHistory(currentPrompt, turns, maxTurns, maxChars)
+
     fun appendHistory(
         currentPrompt: String,
         turns: List<Pair<String, String>>,
