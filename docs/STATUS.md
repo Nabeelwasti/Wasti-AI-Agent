@@ -1,7 +1,7 @@
 # Current mainline snapshot — 2026-12-13
 
-**Current main HEAD:** 0c6b056d12e94e2b53767d77226bbd426e3c34fc  
-**Android candidate:** WASTI NEXUS 0.5.40 (versionCode 45)  
+**Current main HEAD:** 2b50aaa93f2d4d45bb64ea82033010e8b03676f1  
+**Android candidate:** WASTI NEXUS 0.5.41 (versionCode 46)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
 ## Latest merged work
@@ -11,16 +11,19 @@
 - **PR #81** connected LiteRT-LM structured tool calls to the NEXUS allowlist, per-call approval dialog, encrypted audit and bounded manual execution. Automatic LiteRT-LM tool execution remains disabled. GGUF/Arm native tool calling and MCP are not implemented.
 - **PR #82** added the optional Cloudflare Workers AI Qwen vision model, request/stream deadlines, capacity fail-fast behavior, image-routing/fallback/timeout tests. The feature remains opt-in; the live Worker still has no active AI binding.
 - **PR #83** improved release emulator diagnostics, bounded adb operations and increased the TCG emulator budget.
+- **PR #84** refreshed this production-status report and recorded the last completed zero-alert CodeQL inventory.
+- **PR #85** fixed the hosted TCG emulator runner's post-boot ADB broken-pipe failure by removing unnecessary settings writes and reducing emulator resource allocation.
+- **PR #86** fixed severe multi-stage report truncation (450 characters per stage), added per-file/per-chunk coverage to stage prompts and bounded synthesis to a 24,000-character shared budget.
 
 ## Current verification
 
 - PR checks for #79, #80, #81, #82 and #83 passed before merge, including Android builds/JVM tests, signed-release build validation, Cloudflare Worker tests and CodeQL analyses.
 - Cloudflare Worker suite: **51 tests passed, 0 failed** on PR #82.
 - Direct Cloudflare account-level smoke tests succeeded for GLM-4.7-Flash text and Qwen3.8-27B image understanding. These were direct account tests, not requests through the deployed NEXUS gateway.
-- The latest GitHub CodeQL alert inventory, generated from current main commit 0c6b056d12e94e2b53767d77226bbd426e3c34fc, reported **0 open CodeQL alerts** (0 critical, 0 high). All three CodeQL language analyses also passed.
+- The latest completed GitHub CodeQL alert inventory for commit 0c6b056d12e94e2b53767d77226bbd426e3c34fc reported **0 open CodeQL alerts** (0 critical, 0 high). All three CodeQL language analyses passed for PR #86; a fresh mainline inventory is queued for commit 2b50aaa93f2d4d45bb64ea82033010e8b03676f1.
 - The signed APK artifact for version 0.5.39 / versionCode 44 exists and passed signature/metadata/alignment checks, but its own report says the emulator upgrade test was **NOT VERIFIED**.
 - The new version 0.5.40 release run using the improved emulator workflow is [49098457913](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49098457913). It must upload the signed APK and a PASS emulator report before upgrade verification is certified.
-- The latest main CI and security runs are [49098457960](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49098457960) and [49098457944](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49098457944).
+- The mainline CI and security runs for the current main SHA are [49103447933](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49103447933) and [49103447926](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49103447926); both were queued when this status was written.
 
 ## Implemented capabilities and limits
 
