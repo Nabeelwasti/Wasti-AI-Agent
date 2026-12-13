@@ -104,7 +104,9 @@ internal class NexusLiteRtLmRuntime(
             return requestedTools
         }
 
-        var pending = collectMessage(Message.user(prompt))
+        val modelPrompt = if (toolsEnabled) prompt else
+            "[NEXUS SECURITY POLICY: phone tools are disabled for this turn. Do not request or attempt tool use.]\n\n$prompt"
+        var pending = collectMessage(Message.user(modelPrompt))
         var rounds = 0
         var totalCalls = 0
         while (pending != null && rounds < MAX_TOOL_ROUNDS) {
