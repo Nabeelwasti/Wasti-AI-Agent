@@ -1,18 +1,29 @@
 # Latest verified snapshot — 2026-12-13
 
-**Current main candidate:** WASTI NEXUS 0.5.32 (versionCode 37)  
-**Main commit:** `53efd90d38fc21fbd22cf750b4b399d8380d574d`  
+**Current main:** WASTI NEXUS 0.5.32 (versionCode 37)  
+**Code commit:** `53efd90d38fc21fbd22cf750b4b399d8380d574d`  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Latest signed artifact and release state
+## Latest signed APK
 
-- **Latest completed signed APK:** WASTI NEXUS 0.5.30 (versionCode 35), [release run 49044721501](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49044721501), artifact ID `16647711354`.
-- **APK SHA-256:** `c2bbdeae506e00be70904114220d1640f92c9e8a3496d33663cb4f237bd927be`.
-- Signature, package/install metadata, ABI and zip alignment checks passed.
-- **Emulator upgrade result for 0.5.30: NOT VERIFIED.** The old workflow used a stale hard-coded previous-run reference; the emulator did not complete the in-place upgrade test. The APK artifact is signed, but do not treat its successful workflow as proof of emulator upgrade.
-- The release workflow was corrected in merged PR #65. It now discovers the latest successful main-branch signed artifact by ID, stages the APK under the runner temp directory, and bounds emulator upgrade verification to 15 minutes.
-- PR #65's own signed build, Android/JVM tests, Python/Worker checks and all three CodeQL language jobs passed. Its workflow validation confirmed discovery of run `49044721501`, artifact `16647711354`.
-- **Current 0.5.32 / versionCode 37 main CI, CodeQL and signed release runs are queued:** [CI run 49047164096](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164096), [security run 49047164116](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164116), [signed release run 49047164205](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164205). Do not call 0.5.32 released until the signed artifact is uploaded and the emulator report is inspected.
+- **Version:** 0.5.32 / versionCode 37
+- **Actions run:** [49047164205](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164205)
+- **Artifact ID:** `16648290411`
+- **APK SHA-256:** `afbf4801c1f382172aff2881a348c9f988a342d58441b495051f74ee43b6373f`
+- Signature, package metadata, ABI and zip-alignment checks passed.
+- **Emulator upgrade result: NOT VERIFIED.** The workflow found the previous signed release artifact `16647711354`, but the download action queried the current run by default because its previous `run-id` was not passed. It found zero artifacts, so the upgrade/launch test was skipped. The APK is signed, but this release is not evidence of a successful emulator upgrade.
+
+## Latest main-branch checks
+
+- Main CI [49047164096](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164096): **passed**.
+- Main security analysis [49047164116](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164116): **passed** for the configured CodeQL language jobs. This does not prove that the repository has zero open security alerts.
+- Main signed release [49047164205](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49047164205): **completed successfully**, with the emulator upgrade report explicitly **NOT VERIFIED** as described above.
+
+## Next release correction
+
+**PR #66** is open for version 0.5.33 / versionCode 38. It passes the previous successful run ID to `actions/download-artifact`, and it performs the previous-APK download and staging in PR CI as well as main. Its current PR run has completed APK compilation and the cross-run download/staging steps; the remaining checks are still running.
+
+[Open PR #66](https://github.com/Nabeelwasti/Wasti-AI-Agent/pull/66)
 
 ## Merged implementation
 
@@ -21,7 +32,7 @@
 - **Encrypted document index:** AES-256-GCM Android-Keystore encryption, integrity checks and incremental refresh on the next user-triggered scan. It is not continuously watched and is not included in the portable memory snapshot.
 - **Encrypted memory snapshot v1.1:** last 30 conversation turns and up to 100 saved personal-memory notes; v1.0 conversation-only snapshots remain readable. The portable codec uses PBKDF2-HMAC-SHA256 (600,000 iterations) and AES-256-GCM; JVM tests cover round-trip, wrong passphrase, tampering and malformed parameters. Notes restore into the device's Keystore-encrypted store only after authenticated decryption and validation.
 - **Drive model restore:** interrupted `.part` downloads are preserved; the saved prefix is compared with the newly opened Drive stream before resuming. Exact size, SHA-256 and GGUF metadata are required before atomic installation. JVM tests cover matching, mismatched, short and empty prefixes.
-- **Release pipeline:** dynamic previous-artifact discovery and staging, read-only Actions API permission, bounded emulator verification, signature and install metadata validation.
+- **Release pipeline:** dynamic previous-artifact discovery, explicit cross-run download, APK staging, read-only Actions API permission and bounded emulator verification. The cross-run download correction is still under PR #66 review.
 
 ## Remaining production gates
 
@@ -34,7 +45,7 @@
 7. **Model lifecycle on-device:** Drive resume logic is implemented and unit-tested, but real Drive-provider interruption, process-death, low-storage, reinstall and recovery drills on the Redmi remain outstanding. Direct local download lifecycle testing also needs device validation.
 8. **Android shared-storage limits:** Android app sandboxes, Android/data/obb restrictions, denied permissions, encrypted files, unsupported formats and finite RAM/context limits remain real constraints.
 
-**Release classification:** source implementation is substantially advanced and merged. The latest completed signed artifact is 0.5.30 / versionCode 35; its emulator upgrade result is explicitly **NOT VERIFIED**. Version 0.5.32 / versionCode 37 is the current main candidate, pending CI and signed release. No blanket production certification is claimed for unimplemented modalities, native tool calling, hosted inference, full customer isolation or physical-device acceptance.
+**Release classification:** main source and automated CI are passing. The latest signed artifact is 0.5.32 / versionCode 37, but its emulator upgrade result is **NOT VERIFIED**. Version 0.5.33 / versionCode 38 is under PR #66 and must not be treated as released until its cross-run download, CI, signed build and emulator report are verified. No blanket production certification is claimed for unimplemented modalities, native tool calling, hosted inference, full customer isolation or physical-device acceptance.
 
 ---
 
