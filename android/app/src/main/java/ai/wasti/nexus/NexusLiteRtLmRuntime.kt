@@ -157,7 +157,7 @@ internal class NexusLiteRtLmRuntime(
                                 try {
                                     // This call is executed only inside the local LiteRT-LM path.
                                     // File excerpts are returned to this local conversation, never a remote provider.
-                                    val toolResult = NexusAgentToolRuntime.execute(appContext, draft, allowFileContextOnline = true)
+                                    val toolResult = NexusAgentToolRuntime.execute(appContext, draft, allowFileContextOnline = false, localOnly = true)
                                     runCatching {
                                         NexusActionAuditStore.append(appContext, draft.name, "COMPLETED", "Local tool returned a bounded result; sensitive result content was not stored.")
                                     }
