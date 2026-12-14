@@ -44,6 +44,7 @@ internal object NexusFileSearch {
         "mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr"
     )
     private val documentExtensions = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp")
+    private val audioExtensions = setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr")
 
     fun hasAccess(): Boolean = Environment.isExternalStorageManager()
 
@@ -156,6 +157,7 @@ internal object NexusFileSearch {
         var textFilesScanned = 0
         var totalTextBytes = 0L
         var richFilesScanned = 0
+        var audioTranscriptions = 0
         var totalRichBytes = 0L
         var entriesVisited = 0
         roots.asSequence().flatMap { storageRoot ->
@@ -210,7 +212,16 @@ internal object NexusFileSearch {
             ) {
                 richFilesScanned++
                 totalRichBytes += file.length()
-                val extracted = runCatching { NexusDocumentExtractor.extractFileForSearch(context, file) }.getOrNull()
+                val extracted = runCatching {
+                    if (extension in audioExtensions &&
+                        (audioTranscriptions >= 3 || file.length() > 100L * 1024 * 1024)
+                    ) {
+                        NexusDocumentExtractor.extractAudioMetadataForSearch(file)
+                    } else {
+                        if (extension in audioExtensions) audioTranscriptions++
+                        NexusDocumentExtractor.extractFileForSearch(context, file)
+                    }
+                }.getOrNull()
                 if (!extracted.isNullOrBlank()) {
                     val lower = extracted.lowercase(Locale.ROOT)
                     val extractedScore = terms.sumOf { term ->
