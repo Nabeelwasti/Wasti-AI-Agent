@@ -41,7 +41,9 @@ internal object NexusAudioTranscriber {
     suspend fun transcribe(context: Context, uri: Uri): String {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             if (context is Activity) {
-                ActivityCompat.requestPermissions(context, arrayOf(Manifest.permission.RECORD_AUDIO), 7301)
+                withContext(Dispatchers.Main) {
+                    ActivityCompat.requestPermissions(context, arrayOf(Manifest.permission.RECORD_AUDIO), 7301)
+                }
             }
             throw SecurityException("Allow Microphone permission for WASTI NEXUS, then retry the audio transcription.")
         }
