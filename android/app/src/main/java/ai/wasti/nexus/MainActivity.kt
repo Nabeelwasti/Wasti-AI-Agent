@@ -3642,7 +3642,7 @@ private fun NexusScreen(
                         title = { Text("Allow shared-storage search?") },
                         text = {
                             Text(
-                                "Android protects shared phone storage. To search or analyse supported documents and model files, NEXUS needs the special All files access permission. " +
+                                "Android requires your approval for broad shared-storage access. NEXUS uses this permission to search supported personal documents, photos, videos and audio on shared storage. " +
                                     "It will search only user-visible shared storage, not Android/data or other apps' private folders. " +
                                     "File contents stay on this phone unless you separately enable online file-context sharing."
                             )
