@@ -22,10 +22,10 @@ internal object NexusStorageScanDiagnostics {
             appendLine("- Unsupported file-type breakdown: $breakdown.")
         }
         if (scan.filesSkippedAsUnsupported > 0) {
-            appendLine("- Some files use formats NEXUS cannot currently read. It extracts TXT, MD, CSV, JSON, XML, HTML, common code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP; recognizes common JPEG, PNG, WebP and HEIC/HEIF images; samples up to 12 keyframes in MP4, MKV, WebM, 3GP and MOV videos for on-screen OCR/coarse labels; and transcribes common MP3, WAV, M4A, AAC, OGG, FLAC, OPUS and AMR audio files using Android's installed on-device speech recognizer when it supports audio-source input. Extensionless and mislabeled PDF, image, Office, media and small UTF-8 text files are also identified by bounded content sniffing.")
+            appendLine("- Some files use formats NEXUS cannot currently read. It extracts TXT, MD, CSV, JSON, XML, HTML, common code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP; recognizes common JPEG, PNG, WebP and HEIC/HEIF images; samples up to 12 keyframes in MP4, MKV, WebM, 3GP and MOV videos for on-screen OCR/coarse labels; and transcribes up to five MP3, WAV, M4A, AAC, OGG, FLAC, OPUS or AMR audio files per full scan (each up to 100 MB) using Android's installed on-device speech recognizer when it supports audio-source input; other audio files contribute metadata. Explicit audio attachments can be up to 512 MB. Extensionless and mislabeled PDF, image, Office, media and small UTF-8 text files are also identified by bounded content sniffing.")
         }
         if (scan.filesSkippedAsTooLarge > 0) {
-            appendLine("- Rich documents remain limited to 20 MB each. Audio/video files can be up to 512 MB each, with a 1 GB total scan-input budget. Larger files are reported as skipped rather than loaded into memory.")
+            appendLine("- Rich documents remain limited to 20 MB each. Audio/video files can be up to 512 MB each, with a 1 GB total scan-input budget. Full scans transcribe at most five audio files up to 100 MB each; larger or additional audio files contribute metadata only. Larger files are reported as skipped rather than loaded into memory.")
         }
         if (scan.extractionErrors > 0) {
             appendLine("- Some supported files failed extraction. Check for password-protected/corrupt PDFs or Office files, unreadable files, and scanned PDFs with poor image quality.")
