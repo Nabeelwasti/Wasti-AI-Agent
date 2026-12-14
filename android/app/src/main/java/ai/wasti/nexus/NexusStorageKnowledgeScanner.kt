@@ -33,7 +33,7 @@ internal object NexusStorageKnowledgeScanner {
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
         "java", "py", "js", "ts", "css", "yaml", "yml", "ini", "conf",
         "properties", "sql", "sh", "pdf", "docx", "xlsx", "pptx", "odt",
-        "ods", "odp", "jpg", "jpeg", "png", "webp"
+        "ods", "odp", "jpg", "jpeg", "png", "webp", "heic", "heif"
     )
     private val text = setOf(
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
@@ -43,6 +43,38 @@ internal object NexusStorageKnowledgeScanner {
 
     fun isSupportedExtension(extension: String): Boolean =
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in supported
+
+    /**
+     * Visit likely user-created content before large app/media trees. A plain
+     * filesystem walk can spend the entire entry budget in cache-like folders
+     * before it reaches Documents, Downloads, photos or messaging exports.
+     */
+    internal fun walkStorageEntries(root: File): Sequence<File> = sequence {
+        val priorityPaths = listOf(
+            "Documents", "Download", "DCIM", "Pictures", "Movies", "Music",
+            "Recordings", "Podcasts", "Audiobooks", "Bluetooth", "WhatsApp",
+            "Telegram", "Android/media"
+        )
+        val priorityFiles = priorityPaths.map { File(root, it) }
+            .filter { it.isDirectory && it.canRead() && NexusFileSearch.isWithinRoot(root, it) }
+        val priorityTopLevels = priorityPaths.map { it.substringBefore('/') }.toSet()
+
+        fun File.walkable(): Sequence<File> = walkTopDown().onEnter { directory ->
+            val relative = directory.canonicalFile.path.removePrefix(root.path)
+                .trimStart(File.separatorChar)
+            !isExcludedRelativePath(relative) && directory.canRead() &&
+                NexusFileSearch.isWithinRoot(root, directory)
+        }
+
+        for (directory in priorityFiles) yieldAll(directory.walkable())
+        yieldAll(root.walkTopDown().onEnter { directory ->
+            val relative = directory.canonicalFile.path.removePrefix(root.path)
+                .trimStart(File.separatorChar)
+            val topLevel = relative.substringBefore(File.separatorChar)
+            !priorityTopLevels.contains(topLevel) && !isExcludedRelativePath(relative) &&
+                directory.canRead() && NexusFileSearch.isWithinRoot(root, directory)
+        })
+    }
 
     fun isExcludedRelativePath(path: String): Boolean {
         val normalized = path.replace('\\', '/').trimStart('/')
@@ -73,11 +105,7 @@ internal object NexusStorageKnowledgeScanner {
         var outputChars = 0
         var truncated = false
 
-        root.walkTopDown().onEnter { directory ->
-            val relative = directory.canonicalFile.path.removePrefix(root.path).trimStart(File.separatorChar)
-            !isExcludedRelativePath(relative) && directory.canRead() &&
-                NexusFileSearch.isWithinRoot(root, directory)
-        }.take(MAX_VISITED_ENTRIES).forEach { file ->
+        walkStorageEntries(root).take(MAX_VISITED_ENTRIES).forEach { file ->
             visited++
             if (!NexusFileSearch.isWithinRoot(root, file)) return@forEach
             if (!file.isFile || !file.canRead()) {

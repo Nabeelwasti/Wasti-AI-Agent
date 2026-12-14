@@ -58,17 +58,20 @@ internal object NexusDocumentExtractor {
     }
 
     internal fun extractFileForSearch(context: Context, file: java.io.File): String? {
-        if (!file.isFile || file.length() !in 1..MAX_INPUT_BYTES.toLong()) return null
-        val extension = file.extension.lowercase()
-        return runCatching {
-            val bytes = readFileBounded(file)
-            when (extension) {
-                "pdf" -> extractPdf(context, bytes)
-                "docx", "xlsx", "pptx", "odt", "ods", "odp" -> extractOffice(bytes, extension)
-                "jpg", "jpeg", "png", "webp" -> analyzeImageBlocking(context, Uri.fromFile(file))
-                else -> null
-            }
-        }.getOrNull()
+        require(file.isFile) { "The selected path is not a regular file." }
+        require(file.canRead()) { "Android cannot read this file with the current storage permission." }
+        require(file.length() in 1..MAX_INPUT_BYTES.toLong()) {
+            "The file is empty or exceeds the ${MAX_INPUT_BYTES / (1024 * 1024)} MB extraction limit."
+        }
+        val extension = file.extension.lowercase(java.util.Locale.ROOT)
+        return when (extension) {
+            "pdf" -> extractPdf(context, readFileBounded(file))
+            "docx", "xlsx", "pptx", "odt", "ods", "odp" ->
+                extractOffice(readFileBounded(file), extension)
+            "jpg", "jpeg", "png", "webp", "heic", "heif" ->
+                analyzeImageBlocking(context, Uri.fromFile(file))
+            else -> throw IllegalArgumentException("No on-device extractor is registered for .$extension files.")
+        }
     }
 
     /**
