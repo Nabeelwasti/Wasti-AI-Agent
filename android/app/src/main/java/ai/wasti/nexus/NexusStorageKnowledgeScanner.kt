@@ -69,9 +69,11 @@ internal object NexusStorageKnowledgeScanner {
         if (starts(102, 76, 97, 67)) return "flac"
         if (starts(80, 75, 3, 4)) {
             val office = runCatching { ZipFile(file).use { zip ->
-                val names = zip.entries().asSequence().map { it.name }.toSet()
-                val mime = zip.getEntry("mimetype")?.let { entry ->
-                    zip.getInputStream(entry).bufferedReader().use { it.readText().take(160) }
+                val entries = zip.entries().asSequence().take(501).toList()
+                if (entries.size > 500) return@use null
+                val names = entries.map { it.name }.toSet()
+                val mime = zip.getEntry("mimetype")?.takeIf { it.size in 1..160 }?.let { entry ->
+                    zip.getInputStream(entry).bufferedReader().use { it.readText() }
                 }
                 when {
                     "word/document.xml" in names -> "docx"
