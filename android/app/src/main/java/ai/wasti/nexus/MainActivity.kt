@@ -1723,7 +1723,7 @@ private fun NexusScreen(
                 }
                 attachments = attachments + attachment
                 answer = "Attached " + attachment.name + when {
-                    attachment.mimeType.startsWith("video/") -> ". Up to 12 video keyframes were sampled locally for timestamped OCR and coarse visual labels. The video soundtrack is not transcribed yet."
+                    attachment.mimeType.startsWith("video/") -> ". Up to 12 video keyframes were sampled locally; on-device soundtrack transcription was attempted when supported."
                     attachment.mimeType.startsWith("audio/") -> ". On-device speech transcription is attached to this message."
                     else -> "."
                 }
