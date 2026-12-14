@@ -208,7 +208,7 @@ internal object NexusFileSearch {
             ) {
                 richFilesScanned++
                 totalRichBytes += file.length()
-                val extracted = NexusDocumentExtractor.extractFileForSearch(context, file)
+                val extracted = runCatching { NexusDocumentExtractor.extractFileForSearch(context, file) }.getOrNull()
                 if (!extracted.isNullOrBlank()) {
                     val lower = extracted.lowercase(Locale.ROOT)
                     val extractedScore = terms.sumOf { term ->
