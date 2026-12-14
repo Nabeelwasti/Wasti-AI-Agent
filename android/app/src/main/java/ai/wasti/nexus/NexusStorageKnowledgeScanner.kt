@@ -154,7 +154,12 @@ internal object NexusStorageKnowledgeScanner {
         val lower = normalized.lowercase(Locale.ROOT)
         return lower == "android/data" || lower.startsWith("android/data/") ||
             lower == "android/obb" || lower.startsWith("android/obb/") ||
-            lower.split('/').any { it in setOf(".thumbnails", "cache", "lost+found") }
+            lower.split('/').any {
+                it in setOf(
+                    ".thumbnails", "cache", "lost+found", "models", "ai-models",
+                    "ai_models", "llm", "checkpoints", "weights", "huggingface"
+                )
+            }
     }
 
     fun scan(
