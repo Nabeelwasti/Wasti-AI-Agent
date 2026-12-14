@@ -49,8 +49,16 @@ class NexusStorageKnowledgeScannerTest {
         try {
             val textFile = java.io.File(root, "personal-note").apply { writeText("My personal notes are readable UTF-8 text.\nSecond line.") }
             val pdfFile = java.io.File(root, "downloaded-document").apply { writeBytes("%PDF-1.7\n".toByteArray()) }
+            val wavFile = java.io.File(root, "voice-recording").apply {
+                writeBytes("RIFF0000WAVE".toByteArray(Charsets.US_ASCII))
+            }
+            val m4aFile = java.io.File(root, "voice-note").apply {
+                writeBytes(byteArrayOf(0, 0, 0, 0) + "ftypM4A ".toByteArray(Charsets.US_ASCII))
+            }
             assertTrue(NexusStorageKnowledgeScanner.detectFileExtension(textFile) == "txt")
             assertTrue(NexusStorageKnowledgeScanner.detectFileExtension(pdfFile) == "pdf")
+            assertTrue(NexusStorageKnowledgeScanner.detectFileExtension(wavFile) == "wav")
+            assertTrue(NexusStorageKnowledgeScanner.detectFileExtension(m4aFile) == "m4a")
         } finally {
             root.deleteRecursively()
         }
