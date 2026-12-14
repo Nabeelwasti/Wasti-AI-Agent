@@ -15,7 +15,7 @@ internal object NexusStorageScanDiagnostics {
             appendLine("- No storage entries were visited. Check Android Settings > Apps > NEXUS > Special app access > All files access, enable it, then retry.")
         }
         if (scan.filesSkippedAsUnsupported > 0) {
-            appendLine("- Some files use formats NEXUS cannot currently read. It supports TXT, MD, CSV, JSON, XML, HTML, common code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP and OCR/labels for JPEG, PNG and WebP.")
+            appendLine("- Some files use formats NEXUS cannot currently read. Supported text includes TXT, MD, CSV, JSON, XML, HTML and common code/log files; documents include PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP; image OCR/labels include JPEG, PNG, WebP and supported HEIC/HEIF devices. Video analysis samples up to 12 keyframes for on-screen OCR and coarse visual labels. Audio extraction reads available file metadata only; speech is not transcribed.")
         }
         if (scan.filesSkippedAsTooLarge > 0) {
             appendLine("- Some files exceeded current per-file or total scan size limits. Try a smaller folder or split large documents.")
