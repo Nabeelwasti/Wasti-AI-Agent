@@ -22,7 +22,7 @@ internal object NexusStorageScanDiagnostics {
             appendLine("- Unsupported file-type breakdown: $breakdown.")
         }
         if (scan.filesSkippedAsUnsupported > 0) {
-            appendLine("- Some files use formats NEXUS cannot currently read. Supported text includes TXT, MD, CSV, JSON, XML, HTML and common code/log files; documents include PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP; image OCR/labels include JPEG, PNG, WebP and supported HEIC/HEIF devices. Video analysis samples up to 12 keyframes for on-screen OCR and coarse visual labels. Audio extraction reads available file metadata only; speech is not transcribed.")
+            appendLine("- Some files use formats NEXUS cannot currently read. It extracts TXT, MD, CSV, JSON, XML, HTML, common code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP; recognizes common JPEG, PNG, WebP and HEIC/HEIF images; samples up to 12 keyframes in MP4, MKV, WebM, 3GP and MOV videos for on-screen OCR/coarse labels; and reads metadata (not speech transcripts) from common MP3, WAV, M4A, AAC, OGG, FLAC, OPUS and AMR audio files. Extensionless and mislabeled PDF, image, Office, media and small UTF-8 text files are also identified by bounded content sniffing.")
         }
         if (scan.filesSkippedAsTooLarge > 0) {
             appendLine("- Some files exceeded current per-file or total scan size limits. Try a smaller folder or split large documents.")
