@@ -217,6 +217,3 @@ jobs:
           REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
           sh android/scripts/classify-emulator-upgrade.sh "$REPORT" adb
-          else
-            echo "::warning::The hosted emulator did not become available. The signed APK is verified, but upgrade testing remains NOT VERIFIED; see the artifact report and rerun on a functioning emulator."
-          fi
