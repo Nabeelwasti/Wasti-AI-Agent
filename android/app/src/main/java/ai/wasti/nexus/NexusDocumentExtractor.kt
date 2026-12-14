@@ -12,6 +12,7 @@ import com.tom_roush.pdfbox.rendering.ImageType
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -57,19 +58,23 @@ internal object NexusDocumentExtractor {
         }
     }
 
-    internal fun extractFileForSearch(context: Context, file: java.io.File): String? {
+    internal fun extractFileForSearch(context: Context, file: java.io.File, extensionOverride: String? = null): String? {
         require(file.isFile) { "The selected path is not a regular file." }
         require(file.canRead()) { "Android cannot read this file with the current storage permission." }
         require(file.length() in 1..MAX_INPUT_BYTES.toLong()) {
             "The file is empty or exceeds the ${MAX_INPUT_BYTES / (1024 * 1024)} MB extraction limit."
         }
-        val extension = file.extension.lowercase(java.util.Locale.ROOT)
+        val extension = (extensionOverride ?: file.extension).lowercase(java.util.Locale.ROOT)
         return when (extension) {
             "pdf" -> extractPdf(context, readFileBounded(file))
             "docx", "xlsx", "pptx", "odt", "ods", "odp" ->
                 extractOffice(readFileBounded(file), extension)
             "jpg", "jpeg", "png", "webp", "heic", "heif" ->
                 analyzeImageBlocking(context, Uri.fromFile(file))
+            "mp4", "mkv", "webm", "3gp", "mov" ->
+                runBlocking { analyzeVideo(context, Uri.fromFile(file)) }
+            "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr" ->
+                extractAudioMetadata(file)
             else -> throw IllegalArgumentException("No on-device extractor is registered for .$extension files.")
         }
     }
@@ -172,6 +177,33 @@ internal object NexusDocumentExtractor {
             }
         }
         return output.toByteArray()
+    }
+
+    /** Metadata-only audio inspection. This does not claim speech transcription. */
+    private fun extractAudioMetadata(file: java.io.File): String {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            val fields = listOf(
+                MediaMetadataRetriever.METADATA_KEY_TITLE to "Title",
+                MediaMetadataRetriever.METADATA_KEY_ARTIST to "Artist",
+                MediaMetadataRetriever.METADATA_KEY_ALBUM to "Album",
+                MediaMetadataRetriever.METADATA_KEY_GENRE to "Genre",
+                MediaMetadataRetriever.METADATA_KEY_DATE to "Date",
+                MediaMetadataRetriever.METADATA_KEY_MIMETYPE to "MIME type",
+                MediaMetadataRetriever.METADATA_KEY_BITRATE to "Bitrate"
+            )
+            val values = fields.mapNotNull { (key, label) ->
+                retriever.extractMetadata(key)?.takeIf { it.isNotBlank() }?.let { "$label: $it" }
+            }.toMutableList()
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let {
+                values += "Duration: ${formatVideoTimestamp(it)}"
+            }
+            require(values.isNotEmpty()) { "Android could not read metadata from this audio file." }
+            return ("Audio file metadata (on-device; speech is not transcribed):\n" + values.joinToString("\n")).take(MAX_OUTPUT_CHARS)
+        } finally {
+            retriever.release()
+        }
     }
 
     private fun analyzeImageBlocking(context: Context, uri: Uri): String {
