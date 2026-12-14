@@ -33,7 +33,7 @@ internal object NexusStorageKnowledgeScanner {
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
         "java", "py", "js", "ts", "css", "yaml", "yml", "ini", "conf",
         "properties", "sql", "sh", "pdf", "docx", "xlsx", "pptx", "odt",
-        "ods", "odp", "jpg", "jpeg", "png", "webp"
+        "ods", "odp", "jpg", "jpeg", "png", "webp", "heic", "heif"
     )
     private val text = setOf(
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
