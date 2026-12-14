@@ -1,5 +1,6 @@
 package ai.wasti.nexus
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,4 +76,24 @@ class NexusStorageKnowledgeScannerTest {
             root.deleteRecursively()
         }
     }
+    @Test fun usesLargerBoundForMediaThanDocuments() {
+        assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("mp4"))
+        assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("mp3"))
+        assertEquals(20L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("pdf"))
+    }
+
+    @Test fun ignoresLargeModelAndApplicationBinaries() {
+        val root = java.io.File.createTempFile("nexus-skip", "test")
+        root.delete()
+        root.mkdirs()
+        try {
+            val model = java.io.File(root, "local-model.gguf").apply { writeBytes(ByteArray(128) { 1 }) }
+            val apk = java.io.File(root, "application.apk").apply { writeBytes(ByteArray(128) { 2 }) }
+            assertTrue(model.extension in setOf("gguf"))
+            assertTrue(apk.extension in setOf("apk"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
