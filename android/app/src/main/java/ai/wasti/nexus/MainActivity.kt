@@ -133,8 +133,12 @@ private suspend fun readNexusAttachment(context: Context, uri: Uri): NexusAttach
             "Media attachments must have a readable file size and be no larger than 512 MB."
         }
         val analysis = NexusDocumentExtractor.extract(context, uri, name, mime)
-        val fallbackMime = if (isVideo) "video/*" else "audio/*"
-        return NexusAttachment(name, mime.ifBlank { fallbackMime }, textContent = analysis)
+        val resolvedMime = when {
+            isVideo -> mime.takeIf { it.startsWith("video/") } ?: "video/*"
+            isAudio -> mime.takeIf { it.startsWith("audio/") } ?: "audio/*"
+            else -> mime
+        }
+        return NexusAttachment(name, resolvedMime, textContent = analysis)
     }
     val limit = when {
         isRichDocument -> NexusDocumentExtractor.MAX_INPUT_BYTES
