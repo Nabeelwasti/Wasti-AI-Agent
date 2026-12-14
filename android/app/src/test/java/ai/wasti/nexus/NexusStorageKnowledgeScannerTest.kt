@@ -52,4 +52,27 @@ class NexusStorageKnowledgeScannerTest {
             root.deleteRecursively()
         }
     }
+    @Test fun detectsExtensionlessOpenDocumentSpreadsheetAndPresentation() {
+        val root = java.io.File.createTempFile("nexus-odf", "test")
+        root.delete()
+        root.mkdirs()
+        try {
+            fun createArchive(name: String, mime: String): java.io.File {
+                val file = java.io.File(root, name)
+                java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("mimetype"))
+                    zip.write(mime.toByteArray())
+                    zip.closeEntry()
+                    zip.putNextEntry(java.util.zip.ZipEntry("content.xml"))
+                    zip.write("<document/>".toByteArray())
+                    zip.closeEntry()
+                }
+                return file
+            }
+            assertTrue(NexusStorageKnowledgeScanner.detectFileExtension(createArchive("sheet", "application/vnd.oasis.opendocument.spreadsheet")) == "ods")
+            assertTrue(NexusStorageKnowledgeScanner.detectFileExtension(createArchive("slides", "application/vnd.oasis.opendocument.presentation")) == "odp")
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }
