@@ -57,7 +57,10 @@ jobs:
         run: |
           sh -n android/scripts/verify-emulator-upgrade.sh
           sh -n android/scripts/test-emulator-upgrade.sh
+          sh -n android/scripts/classify-emulator-upgrade.sh
+          sh -n android/scripts/test-emulator-upgrade-classifier.sh
           sh android/scripts/test-emulator-upgrade.sh
+          sh android/scripts/test-emulator-upgrade-classifier.sh
       - name: Validate JSON files
         run: |
           python -m json.tool models/registry.json > /dev/null
