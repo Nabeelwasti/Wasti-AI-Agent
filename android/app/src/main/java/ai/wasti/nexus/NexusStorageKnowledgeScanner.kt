@@ -3,6 +3,9 @@ package ai.wasti.nexus
 import android.content.Context
 import java.io.File
 import java.util.Locale
+import java.util.zip.ZipFile
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 
 internal data class NexusStorageScanResult(
     val sources: List<NexusAnalysisSource>,
@@ -15,7 +18,8 @@ internal data class NexusStorageScanResult(
     val filesSkippedAsTooLarge: Int,
     val extractionErrors: Int,
     val truncated: Boolean,
-    val totalExtractedCharacters: Int
+    val totalExtractedCharacters: Int,
+    val unsupportedFileTypes: Map<String, Int> = emptyMap()
 )
 
 /**
@@ -33,7 +37,8 @@ internal object NexusStorageKnowledgeScanner {
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
         "java", "py", "js", "ts", "css", "yaml", "yml", "ini", "conf",
         "properties", "sql", "sh", "pdf", "docx", "xlsx", "pptx", "odt",
-        "ods", "odp", "jpg", "jpeg", "png", "webp", "heic", "heif"
+        "ods", "odp", "jpg", "jpeg", "png", "webp", "heic", "heif",
+        "mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr"
     )
     private val text = setOf(
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
@@ -43,6 +48,58 @@ internal object NexusStorageKnowledgeScanner {
 
     fun isSupportedExtension(extension: String): Boolean =
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in supported
+
+    /** Bounded content sniffing for extensionless and incorrectly named files. */
+    internal fun detectFileExtension(file: File): String? {
+        val named = file.extension.lowercase(Locale.ROOT)
+        if (named in supported) return named
+        if (!file.isFile || !file.canRead() || file.length() !in 1..NexusDocumentExtractor.MAX_INPUT_BYTES.toLong()) return null
+        val header = runCatching { file.inputStream().use { input ->
+            val buffer = ByteArray(32); val count = input.read(buffer)
+            if (count < 0) ByteArray(0) else buffer.copyOf(count)
+        } }.getOrNull() ?: return null
+        fun starts(vararg bytes: Int) = header.size >= bytes.size && bytes.indices.all { (header[it].toInt() and 255) == bytes[it] }
+        if (starts(37, 80, 68, 70, 45)) return "pdf"
+        if (starts(137, 80, 78, 71, 13, 10, 26, 10)) return "png"
+        if (starts(255, 216, 255)) return "jpg"
+        if (header.size >= 12 && String(header, 0, 4, Charsets.US_ASCII) == "RIFF" && String(header, 8, 4, Charsets.US_ASCII) == "WEBP") return "webp"
+        if (header.size >= 12 && String(header, 4, 4, Charsets.US_ASCII) == "ftyp") return "mp4"
+        if (starts(73, 68, 51) || starts(255, 251) || starts(255, 243)) return "mp3"
+        if (starts(79, 103, 103, 83)) return "ogg"
+        if (starts(102, 76, 97, 67)) return "flac"
+        if (starts(80, 75, 3, 4)) {
+            val office = runCatching { ZipFile(file).use { zip ->
+                val entries = zip.entries().asSequence().take(501).toList()
+                if (entries.size > 500) return@use null
+                val names = entries.map { it.name }.toSet()
+                val mime = zip.getEntry("mimetype")?.takeIf { it.size in 1L..160L }?.let { entry ->
+                    zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                }
+                when {
+                    "word/document.xml" in names -> "docx"
+                    "xl/workbook.xml" in names -> "xlsx"
+                    "ppt/presentation.xml" in names -> "pptx"
+                    mime == "application/vnd.oasis.opendocument.text" -> "odt"
+                    mime == "application/vnd.oasis.opendocument.spreadsheet" -> "ods"
+                    mime == "application/vnd.oasis.opendocument.presentation" -> "odp"
+                    "content.xml" in names -> "odt"
+                    else -> null
+                }
+            } }.getOrNull()
+            if (office != null) return office
+        }
+        if (file.length() <= MAX_TEXT_FILE_BYTES) {
+            val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+            if (bytes.isNotEmpty() && bytes.none { it == 0.toByte() }) {
+                val decoded = runCatching { StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString() }.getOrNull()
+                if (decoded != null) {
+                    val printable = decoded.count { it == '\n' || it == '\r' || it == '\t' || !it.isISOControl() }
+                    if (printable.toDouble() / decoded.length.coerceAtLeast(1) >= 0.90) return "txt"
+                }
+            }
+        }
+        return null
+    }
 
     /**
      * Visit likely user-created content before large app/media trees. A plain
@@ -99,6 +156,7 @@ internal object NexusStorageKnowledgeScanner {
         var visited = 0
         var extracted = 0
         var unsupported = 0
+        val unsupportedTypes = linkedMapOf<String, Int>()
         var tooLarge = 0
         var errors = 0
         var inputBytes = 0L
@@ -112,9 +170,11 @@ internal object NexusStorageKnowledgeScanner {
                 onProgress(visited, extracted)
                 return@forEach
             }
-            val extension = file.extension.lowercase(Locale.ROOT)
-            if (!isSupportedExtension(extension)) {
+            val extension = detectFileExtension(file)
+            if (extension == null) {
                 unsupported++
+                val label = file.extension.lowercase(Locale.ROOT).take(24).ifBlank { "[no extension]" }
+                unsupportedTypes[label] = (unsupportedTypes[label] ?: 0) + 1
                 onProgress(visited, extracted)
                 return@forEach
             }
@@ -158,7 +218,7 @@ internal object NexusStorageKnowledgeScanner {
 
             val content = try {
                 if (extension in text) NexusFileSearch.readTextBounded(file)?.first
-                else NexusDocumentExtractor.extractFileForSearch(context, file)
+                else NexusDocumentExtractor.extractFileForSearch(context, file, extension)
             } catch (_: Exception) {
                 errors++
                 null
@@ -201,7 +261,8 @@ internal object NexusStorageKnowledgeScanner {
             filesSkippedAsTooLarge = tooLarge,
             extractionErrors = errors,
             truncated = truncated,
-            totalExtractedCharacters = outputChars
+            totalExtractedCharacters = outputChars,
+            unsupportedFileTypes = unsupportedTypes.toMap()
         )
     }
 }

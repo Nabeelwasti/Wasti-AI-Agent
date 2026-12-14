@@ -30,4 +30,16 @@ class NexusStorageScanDiagnosticsTest {
         assertTrue(message.contains("5 extraction errors"))
         assertTrue(message.contains("reached a safety limit"))
     }
+    @Test fun unsupportedTypeBreakdownIdentifiesWhatNeedsAnotherExtractor() {
+        val scan = NexusStorageScanResult(
+            sources = emptyList(), entriesVisited = 20, filesExtracted = 0,
+            filesReusedFromIndex = 0, filesAddedOrUpdatedInIndex = 0, filesRemovedFromIndex = 0,
+            filesSkippedAsUnsupported = 4, filesSkippedAsTooLarge = 0,
+            extractionErrors = 0, truncated = false, totalExtractedCharacters = 0,
+            unsupportedFileTypes = mapOf("apk" to 3, "[no extension]" to 1)
+        )
+        val message = NexusStorageScanDiagnostics.emptyEvidenceMessage(scan)
+        assertTrue(message.contains("apk: 3"))
+        assertTrue(message.contains("[no extension]: 1"))
+    }
 }

@@ -14,8 +14,15 @@ internal object NexusStorageScanDiagnostics {
         if (scan.entriesVisited == 0) {
             appendLine("- No storage entries were visited. Check Android Settings > Apps > NEXUS > Special app access > All files access, enable it, then retry.")
         }
+        if (scan.unsupportedFileTypes.isNotEmpty()) {
+            val breakdown = scan.unsupportedFileTypes.entries
+                .sortedByDescending { it.value }
+                .take(8)
+                .joinToString(", ") { (extension, count) -> "$extension: $count" }
+            appendLine("- Unsupported file-type breakdown: $breakdown.")
+        }
         if (scan.filesSkippedAsUnsupported > 0) {
-            appendLine("- Some files use formats NEXUS cannot currently read. It supports TXT, MD, CSV, JSON, XML, HTML, common code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP and OCR/labels for JPEG, PNG and WebP.")
+            appendLine("- Some files use formats NEXUS cannot currently read. It extracts TXT, MD, CSV, JSON, XML, HTML, common code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP; recognizes common JPEG, PNG, WebP and HEIC/HEIF images; samples up to 12 keyframes in MP4, MKV, WebM, 3GP and MOV videos for on-screen OCR/coarse labels; and reads metadata (not speech transcripts) from common MP3, WAV, M4A, AAC, OGG, FLAC, OPUS and AMR audio files. Extensionless and mislabeled PDF, image, Office, media and small UTF-8 text files are also identified by bounded content sniffing.")
         }
         if (scan.filesSkippedAsTooLarge > 0) {
             appendLine("- Some files exceeded current per-file or total scan size limits. Try a smaller folder or split large documents.")
