@@ -14,6 +14,13 @@ internal object NexusStorageScanDiagnostics {
         if (scan.entriesVisited == 0) {
             appendLine("- No storage entries were visited. Check Android Settings > Apps > NEXUS > Special app access > All files access, enable it, then retry.")
         }
+        if (scan.unsupportedFileTypes.isNotEmpty()) {
+            val breakdown = scan.unsupportedFileTypes.entries
+                .sortedByDescending { it.value }
+                .take(8)
+                .joinToString(", ") { (extension, count) -> "$extension: $count" }
+            appendLine("- Unsupported file-type breakdown: $breakdown.")
+        }
         if (scan.filesSkippedAsUnsupported > 0) {
             appendLine("- Some files use formats NEXUS cannot currently read. Supported text includes TXT, MD, CSV, JSON, XML, HTML and common code/log files; documents include PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP; image OCR/labels include JPEG, PNG, WebP and supported HEIC/HEIF devices. Video analysis samples up to 12 keyframes for on-screen OCR and coarse visual labels. Audio extraction reads available file metadata only; speech is not transcribed.")
         }
