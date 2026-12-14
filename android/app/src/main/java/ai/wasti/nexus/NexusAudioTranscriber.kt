@@ -59,6 +59,7 @@ internal object NexusAudioTranscriber {
         val readSide = pipe[0]
         val writeSide = pipe[1]
         val result = CompletableDeferred<String>()
+        val segments = mutableListOf<String>()
         val recognizer = withContext(Dispatchers.Main) {
             SpeechRecognizer.createOnDeviceSpeechRecognizer(context.applicationContext)
         }
@@ -71,17 +72,27 @@ internal object NexusAudioTranscriber {
             override fun onEndOfSpeech() = Unit
             override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
             override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
+            override fun onSegmentResults(segmentResults: android.os.Bundle?) {
+                val segment = segmentResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (segment.isNotBlank()) synchronized(segments) { segments += segment.trim() }
+            }
+            override fun onEndOfSegmentedSession() {
+                val transcript = synchronized(segments) { segments.joinToString(" ") }
+                if (transcript.isNotBlank()) result.complete(transcript)
+            }
             override fun onResults(results: android.os.Bundle?) {
-                val transcript = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    .orEmpty()
+                val segmented = synchronized(segments) { segments.joinToString(" ") }
+                val transcript = segmented.ifBlank {
+                    results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                }
                 if (transcript.isBlank()) result.completeExceptionally(
                     IllegalStateException("The on-device speech recognizer returned no transcript.")
                 ) else result.complete(transcript.trim())
             }
             override fun onError(error: Int) {
-                result.completeExceptionally(
+                val partialTranscript = synchronized(segments) { segments.joinToString(" ") }
+                if (partialTranscript.isNotBlank()) result.complete(partialTranscript)
+                else result.completeExceptionally(
                     IllegalStateException("On-device speech recognition failed (code $error). Confirm that an offline language pack is installed and that the audio codec is supported.")
                 )
             }
@@ -96,6 +107,7 @@ internal object NexusAudioTranscriber {
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, TARGET_SAMPLE_RATE)
+                putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
             }
             withContext(Dispatchers.Main) {
                 recognizer.setRecognitionListener(listener)
