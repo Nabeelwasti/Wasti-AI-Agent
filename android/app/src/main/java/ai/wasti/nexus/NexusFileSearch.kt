@@ -219,7 +219,12 @@ internal object NexusFileSearch {
                         NexusDocumentExtractor.extractAudioMetadataForSearch(file)
                     } else {
                         if (extension in audioExtensions) audioTranscriptions++
-                        NexusDocumentExtractor.extractFileForSearch(context, file)
+                        if (extension in audioExtensions) {
+                            runCatching { NexusDocumentExtractor.extractFileForSearch(context, file) }
+                                .getOrElse { NexusDocumentExtractor.extractAudioMetadataForSearch(file) }
+                        } else {
+                            NexusDocumentExtractor.extractFileForSearch(context, file)
+                        }
                     }
                 }.getOrNull()
                 if (!extracted.isNullOrBlank()) {
