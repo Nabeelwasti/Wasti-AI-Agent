@@ -18,7 +18,8 @@ internal data class NexusStorageScanResult(
     val filesSkippedAsTooLarge: Int,
     val extractionErrors: Int,
     val truncated: Boolean,
-    val totalExtractedCharacters: Int
+    val totalExtractedCharacters: Int,
+    val unsupportedFileTypes: Map<String, Int> = emptyMap()
 )
 
 /**
@@ -153,6 +154,7 @@ internal object NexusStorageKnowledgeScanner {
         var visited = 0
         var extracted = 0
         var unsupported = 0
+        val unsupportedTypes = linkedMapOf<String, Int>()
         var tooLarge = 0
         var errors = 0
         var inputBytes = 0L
@@ -169,6 +171,8 @@ internal object NexusStorageKnowledgeScanner {
             val extension = detectFileExtension(file)
             if (extension == null) {
                 unsupported++
+                val label = file.extension.lowercase(Locale.ROOT).take(24).ifBlank { "[no extension]" }
+                unsupportedTypes[label] = (unsupportedTypes[label] ?: 0) + 1
                 onProgress(visited, extracted)
                 return@forEach
             }
@@ -255,7 +259,8 @@ internal object NexusStorageKnowledgeScanner {
             filesSkippedAsTooLarge = tooLarge,
             extractionErrors = errors,
             truncated = truncated,
-            totalExtractedCharacters = outputChars
+            totalExtractedCharacters = outputChars,
+            unsupportedFileTypes = unsupportedTypes.toMap()
         )
     }
 }
