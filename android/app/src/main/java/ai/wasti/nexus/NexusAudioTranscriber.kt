@@ -120,7 +120,7 @@ internal object NexusAudioTranscriber {
                 }
                 result.await()
             }
-            if (transcript.length > NexusDocumentExtractor.MAX_OUTPUT_CHARS) {
+            return if (transcript.length > NexusDocumentExtractor.MAX_OUTPUT_CHARS) {
                 transcript.take(NexusDocumentExtractor.MAX_OUTPUT_CHARS) + "\n[Transcript truncated at the local output safety limit.]"
             } else transcript
         } finally {
