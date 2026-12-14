@@ -1,6 +1,9 @@
 package ai.wasti.nexus
 
+import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.media.AudioFormat
 import android.media.MediaCodec
@@ -8,6 +11,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -34,6 +39,12 @@ internal object NexusAudioTranscriber {
     private const val CODEC_TIMEOUT_US = 10_000L
 
     suspend fun transcribe(context: Context, uri: Uri): String {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (context is Activity) {
+                ActivityCompat.requestPermissions(context, arrayOf(Manifest.permission.RECORD_AUDIO), 7301)
+            }
+            throw SecurityException("Allow Microphone permission for WASTI NEXUS, then retry the audio transcription.")
+        }
         check(SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
             "Offline speech recognition is not available on this device. Install an offline speech language pack or use a device with an on-device recognition service."
         }
