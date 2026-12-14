@@ -50,7 +50,7 @@ internal object NexusDocumentExtractor {
             extension in officeExtensions ->
                 withContext(Dispatchers.IO) { extractOffice(readBounded(context, uri), extension) }
             extension in setOf("mp4", "mkv", "webm", "3gp", "mov") || mimeType.lowercase().startsWith("video/") ->
-                analyzeVideo(context, uri)
+                analyzeVideo(context, uri, transcribeAudioTrack = true)
             extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") || mimeType.lowercase().startsWith("audio/") ->
                 NexusAudioTranscriber.transcribe(context, uri)
             extension in setOf("jpg", "jpeg", "png", "webp", "heic", "heif") || mimeType.lowercase() in setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif") -> {
@@ -77,7 +77,7 @@ internal object NexusDocumentExtractor {
             "jpg", "jpeg", "png", "webp", "heic", "heif" ->
                 analyzeImageBlocking(context, Uri.fromFile(file))
             "mp4", "mkv", "webm", "3gp", "mov" ->
-                runBlocking { analyzeVideo(context, Uri.fromFile(file)) }
+                runBlocking { analyzeVideo(context, Uri.fromFile(file), transcribeAudioTrack = false) }
             "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr" ->
                 runBlocking { NexusAudioTranscriber.transcribe(context, Uri.fromFile(file)) }
             else -> throw IllegalArgumentException("No on-device extractor is registered for .$extension files.")
@@ -88,7 +88,11 @@ internal object NexusDocumentExtractor {
      * Bounded timestamped frame OCR/coarse labels. This is not audio transcription
      * or full semantic video understanding.
      */
-    private suspend fun analyzeVideo(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
+    private suspend fun analyzeVideo(
+        context: Context,
+        uri: Uri,
+        transcribeAudioTrack: Boolean
+    ): String = withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
@@ -128,12 +132,25 @@ internal object NexusDocumentExtractor {
                 recognizer.close()
                 labeler.close()
             }
-            require(evidence.isNotEmpty()) { "No readable text or coarse visual labels were found in the sampled video frames." }
+            val audioTranscript = if (transcribeAudioTrack) {
+                runCatching { NexusAudioTranscriber.transcribe(context, uri) }.getOrNull()
+            } else null
+            require(evidence.isNotEmpty() || !audioTranscript.isNullOrBlank()) {
+                "No readable video frames or audio transcript could be extracted."
+            }
             buildString {
-                append("Video frame analysis (on-device)\n")
+                append("Video analysis (on-device)\n")
                 append("Duration: ").append(formatVideoTimestamp(durationMs)).append("\n")
-                append("Sampling: ").append(timestamps.size).append(" keyframes maximum, approximately every 5 seconds, bounded to 12 frames. Audio is not transcribed.\n\n")
-                append(evidence.joinToString("\n\n"))
+                append("Visual sampling: ").append(timestamps.size).append(" keyframes maximum, approximately every 5 seconds, bounded to 12 frames.\n\n")
+                if (evidence.isNotEmpty()) append(evidence.joinToString("\n\n"))
+                if (!audioTranscript.isNullOrBlank()) {
+                    append("\n\n[Video soundtrack speech transcript]\n")
+                    append(audioTranscript)
+                } else if (transcribeAudioTrack) {
+                    append("\n\n[Video soundtrack was not transcribed. Check for an audio track, Microphone permission and an installed offline speech language pack.]")
+                } else {
+                    append("\n\n[Soundtrack transcription is performed only for an explicitly attached video.]")
+                }
             }.take(MAX_OUTPUT_CHARS)
         } finally {
             retriever.release()
