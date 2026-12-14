@@ -89,8 +89,9 @@ class NexusStorageKnowledgeScannerTest {
         try {
             val model = java.io.File(root, "local-model.gguf").apply { writeBytes(ByteArray(128) { 1 }) }
             val apk = java.io.File(root, "application.apk").apply { writeBytes(ByteArray(128) { 2 }) }
-            assertTrue(model.extension in setOf("gguf"))
-            assertTrue(apk.extension in setOf("apk"))
+            assertTrue(NexusStorageKnowledgeScanner.shouldIgnoreBinaryFile(model))
+            assertTrue(NexusStorageKnowledgeScanner.shouldIgnoreBinaryFile(apk))
+            assertFalse(NexusStorageKnowledgeScanner.shouldIgnoreBinaryFile(java.io.File(root, "notes.txt")))
         } finally {
             root.deleteRecursively()
         }
