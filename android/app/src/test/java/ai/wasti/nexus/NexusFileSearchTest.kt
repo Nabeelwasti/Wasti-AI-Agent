@@ -198,4 +198,17 @@ class NexusFileSearchTest {
         assertFalse(NexusRuntimePolicy.shouldRequestSharedStorageAccess(false, false))
     }
 
+    @Test fun validatesFilesAgainstAnyReadableStorageVolume() {
+        val first = Files.createTempDirectory("nexus-primary").toFile()
+        val second = Files.createTempDirectory("nexus-sdcard").toFile()
+        try {
+            val fileOnSecondVolume = File(second, "notes.txt").apply { writeText("secondary storage") }
+            assertTrue(NexusFileSearch.isWithinAnyRoot(listOf(first, second), fileOnSecondVolume))
+            assertFalse(NexusFileSearch.isWithinAnyRoot(listOf(first), fileOnSecondVolume))
+        } finally {
+            first.deleteRecursively()
+            second.deleteRecursively()
+        }
+    }
+
 }
