@@ -78,8 +78,24 @@ internal object NexusStorageKnowledgeScanner {
         if (starts(37, 80, 68, 70, 45)) return "pdf"
         if (starts(137, 80, 78, 71, 13, 10, 26, 10)) return "png"
         if (starts(255, 216, 255)) return "jpg"
-        if (header.size >= 12 && String(header, 0, 4, Charsets.US_ASCII) == "RIFF" && String(header, 8, 4, Charsets.US_ASCII) == "WEBP") return "webp"
-        if (header.size >= 12 && String(header, 4, 4, Charsets.US_ASCII) == "ftyp") return "mp4"
+        if (header.size >= 12 && String(header, 0, 4, Charsets.US_ASCII) == "RIFF") {
+            when (String(header, 8, 4, Charsets.US_ASCII)) {
+                "WEBP" -> return "webp"
+                "WAVE" -> return "wav"
+            }
+        }
+        if (header.size >= 12 && String(header, 4, 4, Charsets.US_ASCII) == "ftyp") {
+            val brand = String(header, 8, 4, Charsets.US_ASCII)
+            return when {
+                brand.startsWith("M4A") || brand.startsWith("M4B") -> "m4a"
+                brand.startsWith("3gp") -> "3gp"
+                else -> "mp4"
+            }
+        }
+        if (starts(35, 33, 65, 77, 82)) return "amr"
+        if (header.size >= 2 && (header[0].toInt() and 255) == 255 &&
+            ((header[1].toInt() and 255) == 241 || (header[1].toInt() and 255) == 249)
+        ) return "aac"
         if (starts(73, 68, 51) || starts(255, 251) || starts(255, 243)) return "mp3"
         if (starts(79, 103, 103, 83)) return "ogg"
         if (starts(102, 76, 97, 67)) return "flac"
