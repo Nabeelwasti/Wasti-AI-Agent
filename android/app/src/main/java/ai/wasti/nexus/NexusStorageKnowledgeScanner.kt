@@ -3,6 +3,9 @@ package ai.wasti.nexus
 import android.content.Context
 import java.io.File
 import java.util.Locale
+import java.util.zip.ZipFile
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 
 internal data class NexusStorageScanResult(
     val sources: List<NexusAnalysisSource>,
@@ -33,7 +36,8 @@ internal object NexusStorageKnowledgeScanner {
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
         "java", "py", "js", "ts", "css", "yaml", "yml", "ini", "conf",
         "properties", "sql", "sh", "pdf", "docx", "xlsx", "pptx", "odt",
-        "ods", "odp", "jpg", "jpeg", "png", "webp", "heic", "heif"
+        "ods", "odp", "jpg", "jpeg", "png", "webp", "heic", "heif",
+        "mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr"
     )
     private val text = setOf(
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
