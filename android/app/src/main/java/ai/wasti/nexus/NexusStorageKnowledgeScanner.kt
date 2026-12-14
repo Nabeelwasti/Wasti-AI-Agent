@@ -66,7 +66,7 @@ internal object NexusStorageKnowledgeScanner {
                 NexusFileSearch.isWithinRoot(root, directory)
         }
 
-        priorityFiles.forEach { directory -> yieldAll(directory.walkable()) }
+        for (directory in priorityFiles) yieldAll(directory.walkable())
         yieldAll(root.walkTopDown().onEnter { directory ->
             val relative = directory.canonicalFile.path.removePrefix(root.path)
                 .trimStart(File.separatorChar)
