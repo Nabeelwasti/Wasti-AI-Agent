@@ -180,7 +180,6 @@ internal object NexusStorageKnowledgeScanner {
                 onProgress(visited, extracted)
                 return@forEach
             }
-            val namedExtension = file.extension.lowercase(Locale.ROOT)
             if (shouldIgnoreBinaryFile(file)) {
                 onProgress(visited, extracted)
                 return@forEach
