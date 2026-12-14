@@ -274,8 +274,9 @@ internal object NexusStorageKnowledgeScanner {
                         audioTranscriptions++
                         try {
                             NexusDocumentExtractor.extractFileForSearch(context, file, extension)
-                        } catch (permissionError: SecurityException) {
-                            audioTranscriptionPermissionBlocked = true
+                        } catch (transcriptionError: Exception) {
+                            if (transcriptionError is SecurityException) audioTranscriptionPermissionBlocked = true
+                            errors++
                             NexusDocumentExtractor.extractAudioMetadataForSearch(file)
                         }
                     }
