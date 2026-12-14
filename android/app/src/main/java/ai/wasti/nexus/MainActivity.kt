@@ -105,7 +105,9 @@ private suspend fun readNexusAttachment(context: Context, uri: Uri): NexusAttach
     val textExtensions = setOf("txt", "md", "csv", "json", "xml", "html", "kt", "py", "js", "log")
     val imageTypes = setOf("image/jpeg", "image/png", "image/webp")
     val videoExtensions = setOf("mp4", "mkv", "webm", "3gp", "mov")
+    val audioExtensions = setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr")
     val isVideo = mime.startsWith("video/") || extension in videoExtensions
+    val isAudio = mime.startsWith("audio/") || extension in audioExtensions
     val richExtensions = setOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp")
     val isText = mime in textTypes || extension in textExtensions
     val isImage = mime in imageTypes || extension in setOf("jpg", "jpeg", "png", "webp")
@@ -117,21 +119,22 @@ private suspend fun readNexusAttachment(context: Context, uri: Uri): NexusAttach
         }
         else -> mime
     }
-    require(isText || isImage || isRichDocument || isVideo) {
-        "Supported: TXT, MD, CSV, JSON, XML, HTML, code/log files, PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPEG, PNG, WebP and MP4/MKV/WebM/3GP/MOV. Legacy DOC/XLS/PPT files are not supported."
+    require(isText || isImage || isRichDocument || isVideo || isAudio) {
+        "Supported: text/code, PDF, DOCX/XLSX/PPTX/ODF, common images, MP4/MKV/WebM/3GP/MOV video and MP3/WAV/M4A/AAC/OGG/FLAC/OPUS/AMR audio. Legacy DOC/XLS/PPT files are not supported."
     }
-    if (isVideo) {
+    if (isVideo || isAudio) {
         val queriedSize = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
         } ?: -1L
         val size = if (queriedSize > 0L) queriedSize else runCatching {
             resolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
         }.getOrNull() ?: -1L
-        require(size in 1L..(100L * 1024 * 1024)) {
-            "Video attachments must have a readable file size and be no larger than 100 MB."
+        require(size in 1L..NexusDocumentExtractor.MAX_MEDIA_INPUT_BYTES.toLong()) {
+            "Media attachments must have a readable file size and be no larger than 512 MB."
         }
         val analysis = NexusDocumentExtractor.extract(context, uri, name, mime)
-        return NexusAttachment(name, mime.ifBlank { "video/*" }, textContent = analysis)
+        val fallbackMime = if (isVideo) "video/*" else "audio/*"
+        return NexusAttachment(name, mime.ifBlank { fallbackMime }, textContent = analysis)
     }
     val limit = when {
         isRichDocument -> NexusDocumentExtractor.MAX_INPUT_BYTES
