@@ -28,7 +28,7 @@ internal object NexusStorageScanDiagnostics {
             appendLine("- Rich documents remain limited to 20 MB each. Audio/video files can be up to 512 MB each, with a 1 GB total scan-input budget. Full scans transcribe at most five audio files up to 100 MB each; larger or additional audio files contribute metadata only. Larger files are reported as skipped rather than loaded into memory.")
         }
         if (scan.extractionErrors > 0) {
-            appendLine("- Some supported files failed extraction. Check for password-protected/corrupt PDFs or Office files, unreadable files, and scanned PDFs with poor image quality.")
+            appendLine("- Some supported files failed extraction. Check for password-protected/corrupt PDFs or Office files, unreadable files, poor-quality scans, unsupported media codecs, and whether an offline speech language pack is installed.")
         }
         if (scan.totalExtractedCharacters == 0 && scan.extractionErrors == 0 &&
             scan.filesSkippedAsUnsupported == 0 && scan.filesSkippedAsTooLarge == 0
@@ -38,6 +38,7 @@ internal object NexusStorageScanDiagnostics {
         if (scan.truncated) {
             appendLine("- The scan reached a safety limit. Narrow the scan to a smaller folder and retry.")
         }
+        appendLine("AI model directories, model-weight files and APK/application binaries are intentionally skipped to avoid wasting scan time on non-personal assets.")
         append("NEXUS has not read inaccessible app-private folders, Android/data, Android/obb or cloud-only files. This report does not mean every item on the phone was inspected.")
     }
 }
