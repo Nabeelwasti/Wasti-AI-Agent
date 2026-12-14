@@ -114,12 +114,15 @@ internal object NexusAudioTranscriber {
                 recognizer.setRecognitionListener(listener)
                 recognizer.startListening(intent)
             }
-            return withTimeout(TRANSCRIPTION_TIMEOUT_MS) {
+            val transcript = withTimeout(TRANSCRIPTION_TIMEOUT_MS) {
                 withContext(Dispatchers.IO) {
                     decodeToPcmPipe(context.applicationContext, uri, writeSide)
                 }
                 result.await()
             }
+            if (transcript.length > NexusDocumentExtractor.MAX_OUTPUT_CHARS) {
+                transcript.take(NexusDocumentExtractor.MAX_OUTPUT_CHARS) + "\n[Transcript truncated at the local output safety limit.]"
+            } else transcript
         } finally {
             runCatching { writeSide.close() }
             runCatching { readSide.close() }
