@@ -3,6 +3,7 @@ package ai.wasti.nexus
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.media.AudioFormat
@@ -42,9 +43,10 @@ internal object NexusAudioTranscriber {
 
     suspend fun transcribe(context: Context, uri: Uri): String {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            if (context is Activity) {
+            val activity = findActivity(context)
+            if (activity != null) {
                 withContext(Dispatchers.Main) {
-                    ActivityCompat.requestPermissions(context, arrayOf(Manifest.permission.RECORD_AUDIO), 7301)
+                    ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), 7301)
                 }
             }
             throw SecurityException("Allow Microphone permission for WASTI NEXUS, then retry the audio transcription.")
@@ -113,6 +115,15 @@ internal object NexusAudioTranscriber {
                 runCatching { recognizer.destroy() }
             }
         }
+    }
+
+    private fun findActivity(context: Context): Activity? {
+        var current: Context = context
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return current as? Activity
     }
 
     private fun decodeToPcmPipe(context: Context, uri: Uri, pipe: ParcelFileDescriptor) {
