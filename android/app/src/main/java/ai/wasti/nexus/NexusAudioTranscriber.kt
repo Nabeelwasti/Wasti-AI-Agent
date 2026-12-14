@@ -72,13 +72,14 @@ internal object NexusAudioTranscriber {
             override fun onEndOfSpeech() = Unit
             override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
             override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
-            override fun onSegmentResults(segmentResults: android.os.Bundle?) {
+            override fun onSegmentResults(segmentResults: android.os.Bundle) {
                 val segment = segmentResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (segment.isNotBlank()) synchronized(segments) { segments += segment.trim() }
             }
             override fun onEndOfSegmentedSession() {
                 val transcript = synchronized(segments) { segments.joinToString(" ") }
                 if (transcript.isNotBlank()) result.complete(transcript)
+                else result.completeExceptionally(IllegalStateException("The on-device speech recognizer returned no transcript."))
             }
             override fun onResults(results: android.os.Bundle?) {
                 val segmented = synchronized(segments) { segments.joinToString(" ") }
