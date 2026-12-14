@@ -224,7 +224,7 @@ jobs:
             # stage in the artifact and fail only when the emulator remains
             # reachable (so app install/launch/crash failures stay blocking).
             if ! timeout 20s adb get-state >/dev/null 2>&1; then
-              printf 'NOT VERIFIED: emulator/ADB became unavailable during upgrade verification. Original result: %s\\n' "$(cat "$REPORT")" > "$REPORT"
+              printf 'NOT VERIFIED: emulator/ADB became unavailable during upgrade verification. Original result: %s\n' "$(cat "$REPORT")" > "$REPORT"
               echo "::warning::The signed APK is verified, but the emulator/ADB infrastructure became unavailable. Upgrade testing is NOT VERIFIED; inspect the artifact report and rerun on a functioning emulator."
             else
               echo "::error::The emulator remained reachable, but the app upgrade/cold-start test failed. See the report."
