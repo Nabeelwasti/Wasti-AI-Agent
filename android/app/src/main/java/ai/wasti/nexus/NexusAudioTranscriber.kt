@@ -35,7 +35,9 @@ import java.util.concurrent.TimeUnit
  */
 internal object NexusAudioTranscriber {
     private const val TARGET_SAMPLE_RATE = 16_000
-    private const val TRANSCRIPTION_TIMEOUT_MS = 5 * 60 * 1_000L
+    private const val TRANSCRIPTION_TIMEOUT_MS = 30 * 60 * 1_000L
+    private const val MAX_AUDIO_DURATION_US = 4L * 60 * 60 * 1_000_000
+    private const val MAX_DECODED_AUDIO_BYTES = 512L * 1024 * 1024
     private const val CODEC_TIMEOUT_US = 10_000L
 
     suspend fun transcribe(context: Context, uri: Uri): String {
@@ -97,10 +99,12 @@ internal object NexusAudioTranscriber {
                 recognizer.setRecognitionListener(listener)
                 recognizer.startListening(intent)
             }
-            withContext(Dispatchers.IO) {
-                decodeToPcmPipe(context.applicationContext, uri, writeSide)
+            return withTimeout(TRANSCRIPTION_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) {
+                    decodeToPcmPipe(context.applicationContext, uri, writeSide)
+                }
+                result.await()
             }
-            return withTimeout(TRANSCRIPTION_TIMEOUT_MS) { result.await() }
         } finally {
             runCatching { writeSide.close() }
             runCatching { readSide.close() }
@@ -123,6 +127,11 @@ internal object NexusAudioTranscriber {
                 } ?: throw IllegalArgumentException("No audio track was found in this file.")
                 extractor.selectTrack(trackIndex)
                 val inputFormat = extractor.getTrackFormat(trackIndex)
+                if (inputFormat.containsKey(MediaFormat.KEY_DURATION)) {
+                    require(inputFormat.getLong(MediaFormat.KEY_DURATION) in 1..MAX_AUDIO_DURATION_US) {
+                        "Audio is longer than the four-hour on-device transcription limit. Split it into shorter files."
+                    }
+                }
                 val mime = inputFormat.getString(MediaFormat.KEY_MIME)
                     ?: throw IllegalArgumentException("The audio codec is unknown.")
                 decoder = MediaCodec.createDecoderByType(mime).apply {
@@ -135,6 +144,7 @@ internal object NexusAudioTranscriber {
                 var inputEnded = false
                 var outputEnded = false
                 var outputFormat = codec.outputFormat
+                var decodedBytes = 0L
                 while (!outputEnded) {
                     if (!inputEnded) {
                         val inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
@@ -169,7 +179,12 @@ internal object NexusAudioTranscriber {
                                 val encoding = if (outputFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                                     outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
                                 } else AudioFormat.ENCODING_PCM_16BIT
-                                output.write(convertToMono16k(pcm, channels, sampleRate, encoding))
+                                val converted = convertToMono16k(pcm, channels, sampleRate, encoding)
+                                decodedBytes += converted.size
+                                require(decodedBytes <= MAX_DECODED_AUDIO_BYTES) {
+                                    "Decoded audio exceeds the 512 MB transcription safety limit. Split the audio into shorter files."
+                                }
+                                output.write(converted)
                             }
                             outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                             codec.releaseOutputBuffer(outputIndex, false)
