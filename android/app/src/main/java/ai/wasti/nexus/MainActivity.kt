@@ -1718,7 +1718,11 @@ private fun NexusScreen(
                     require(attachments.count { it.imageDataUrl != null } < 2) { "You can attach up to two images per message." }
                 }
                 attachments = attachments + attachment
-                answer = "Attached " + attachment.name + if (attachment.mimeType.startsWith("video/")) ". Up to 12 video keyframes were sampled locally for timestamped OCR and coarse visual labels; audio was not transcribed." else "."
+                answer = "Attached " + attachment.name + when {
+                    attachment.mimeType.startsWith("video/") -> ". Up to 12 video keyframes were sampled locally for timestamped OCR and coarse visual labels. The video soundtrack is not transcribed yet."
+                    attachment.mimeType.startsWith("audio/") -> ". On-device speech transcription is attached to this message."
+                    else -> "."
+                }
             } catch (error: Exception) {
                 answer = "Attachment rejected: " + (error.message ?: "unsupported file")
             }
