@@ -198,8 +198,15 @@ jobs:
             grep -E "^(native-code|sdkVersion|targetSdkVersion):" "$BADGING"
             echo "APK SHA-256: $(cut -d ' ' -f 1 "$APK.sha256")"
           } > android/app/build/outputs/apk/release/release-verification.txt
+      - name: Report emulator upgrade evidence without masking a real app failure
+        if: always() && github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
+        run: |
+          REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          sh android/scripts/classify-emulator-upgrade.sh "$REPORT" adb
+
       - name: Upload signed APK
-        if: github.event_name != 'pull_request'
+        if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: wasti-nexus-signed-release-apk
@@ -211,9 +218,3 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Report emulator upgrade evidence without masking a real app failure
-        if: always() && github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
-        run: |
-          REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
-          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
-          sh android/scripts/classify-emulator-upgrade.sh "$REPORT" adb
