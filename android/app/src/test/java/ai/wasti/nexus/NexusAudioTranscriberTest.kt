@@ -10,9 +10,9 @@ import org.junit.Test
 class NexusAudioTranscriberTest {
     @Test fun convertsStereoPcmToMonoWithoutChangingSampleRate() {
         val input = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
-            .putShort(1_000).putShort(3_000)
+        input.putShort(1_000).putShort(3_000)
             .putShort((-2_000).toShort()).putShort(0)
-            .flip()
+        input.flip()
         val result = NexusAudioTranscriber.convertToMono16k(
             input, channels = 2, sourceSampleRate = 16_000,
             pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
@@ -25,9 +25,9 @@ class NexusAudioTranscriberTest {
 
     @Test fun resamplesThirtyTwoKhzPcmToSixteenKhz() {
         val input = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
-            .putShort(0).putShort(1_000).putShort(2_000).putShort(3_000)
+        input.putShort(0).putShort(1_000).putShort(2_000).putShort(3_000)
             .putShort(4_000).putShort(5_000).putShort(6_000).putShort(7_000)
-            .flip()
+        input.flip()
         val result = NexusAudioTranscriber.convertToMono16k(
             input, channels = 1, sourceSampleRate = 32_000,
             pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
