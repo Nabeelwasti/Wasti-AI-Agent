@@ -69,7 +69,19 @@ internal object NexusStorageKnowledgeScanner {
         if (starts(80, 75, 3, 4)) {
             val office = runCatching { ZipFile(file).use { zip ->
                 val names = zip.entries().asSequence().map { it.name }.toSet()
-                when { "word/document.xml" in names -> "docx"; "xl/workbook.xml" in names -> "xlsx"; "ppt/presentation.xml" in names -> "pptx"; "content.xml" in names -> "odt"; else -> null }
+                val mime = zip.getEntry("mimetype")?.let { entry ->
+                    zip.getInputStream(entry).bufferedReader().use { it.readText().take(160) }
+                }
+                when {
+                    "word/document.xml" in names -> "docx"
+                    "xl/workbook.xml" in names -> "xlsx"
+                    "ppt/presentation.xml" in names -> "pptx"
+                    mime == "application/vnd.oasis.opendocument.text" -> "odt"
+                    mime == "application/vnd.oasis.opendocument.spreadsheet" -> "ods"
+                    mime == "application/vnd.oasis.opendocument.presentation" -> "odp"
+                    "content.xml" in names -> "odt"
+                    else -> null
+                }
             } }.getOrNull()
             if (office != null) return office
         }
