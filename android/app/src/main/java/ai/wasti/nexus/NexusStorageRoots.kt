@@ -16,7 +16,7 @@ internal object NexusStorageRoots {
             ?.takeIf { it.isDirectory && it.canRead() }
             ?.let(candidates::add)
 
-        context.getExternalFilesDirs(null).filterNotNull().forEach { appSpecificDirectory ->
+        runCatching { context.getExternalFilesDirs(null).filterNotNull() }.getOrDefault(emptyList()).forEach { appSpecificDirectory ->
             val root = rootFromAppSpecificDirectory(appSpecificDirectory, context.packageName)
                 ?: return@forEach
             runCatching { root.canonicalFile }
