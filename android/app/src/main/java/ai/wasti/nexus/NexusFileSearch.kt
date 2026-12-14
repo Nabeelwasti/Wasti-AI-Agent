@@ -32,7 +32,7 @@ internal object NexusFileSearch {
     private const val MAX_CANDIDATES = 1_000
     private const val MAX_TOTAL_EXCERPT_CHARS = 24_000
     private const val MAX_RICH_FILES = 64
-    private const val MAX_TOTAL_RICH_BYTES = 128L * 1024 * 1024
+    private const val MAX_TOTAL_RICH_BYTES = 1024L * 1024 * 1024
 
     private val textExtensions = setOf(
         "txt", "md", "csv", "json", "xml", "html", "htm", "log",
@@ -41,7 +41,7 @@ internal object NexusFileSearch {
     )
     private val mediaExtensions = setOf(
         "jpg", "jpeg", "png", "webp", "gif", "heic", "heif",
-        "mp4", "mkv", "mov", "webm", "mp3", "wav", "m4a", "aac", "ogg"
+        "mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr"
     )
     private val documentExtensions = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp")
 
@@ -110,7 +110,7 @@ internal object NexusFileSearch {
             val extracted = runCatching {
                 when {
                     extension in textExtensions -> readTextBounded(file)?.first
-                    extension in setOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "jpg", "jpeg", "png", "webp") ->
+                    extension in documentExtensions || extension in mediaExtensions ->
                         NexusDocumentExtractor.extractFileForSearch(context, file)
                     else -> null
                 }
@@ -199,8 +199,11 @@ internal object NexusFileSearch {
                     excerpt = text.substring(start, (start + 900).coerceAtMost(text.length))
                 }
             }
-            if (extension in setOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "jpg", "jpeg", "png", "webp") &&
-                file.length() in 1..NexusDocumentExtractor.MAX_INPUT_BYTES.toLong() &&
+            val mediaFile = extension in mediaExtensions
+            val richFileLimit = if (mediaFile) NexusDocumentExtractor.MAX_MEDIA_INPUT_BYTES.toLong()
+                else NexusDocumentExtractor.MAX_INPUT_BYTES.toLong()
+            if ((extension in documentExtensions || extension in mediaExtensions) &&
+                file.length() in 1..richFileLimit &&
                 richFilesScanned < MAX_RICH_FILES && totalRichBytes + file.length() <= MAX_TOTAL_RICH_BYTES
             ) {
                 richFilesScanned++
