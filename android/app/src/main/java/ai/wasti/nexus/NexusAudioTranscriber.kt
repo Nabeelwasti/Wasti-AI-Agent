@@ -40,7 +40,10 @@ internal object NexusAudioTranscriber {
     private const val CODEC_TIMEOUT_US = 10_000L
 
     suspend fun transcribe(context: Context, uri: Uri): String {
-        check(SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+        val offlineSpeechAvailable = withContext(Dispatchers.Main) {
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        }
+        check(offlineSpeechAvailable) {
             "Offline speech recognition is not available on this device. Install an offline speech language pack or use a device with an on-device recognition service."
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
