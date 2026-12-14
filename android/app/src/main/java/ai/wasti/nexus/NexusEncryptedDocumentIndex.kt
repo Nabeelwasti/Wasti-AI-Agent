@@ -137,7 +137,7 @@ internal object NexusEncryptedDocumentIndex {
             require(document.text.length <= MAX_DOCUMENT_TEXT)
             merged[document.path] = document
         }
-        val root = android.os.Environment.getExternalStorageDirectory().canonicalFile
+        val roots = NexusStorageRoots.readableRoots(context)
         merged.toMap().forEach { (path, document) ->
             val candidate = File(path)
             val missing = !candidate.exists() || !candidate.isFile
@@ -145,7 +145,7 @@ internal object NexusEncryptedDocumentIndex {
                 candidate.length() != document.metadata.sizeBytes ||
                     candidate.lastModified() != document.metadata.modifiedAt
                 )
-            if (!NexusFileSearch.isWithinRoot(root, candidate) || changed ||
+            if (!NexusFileSearch.isWithinAnyRoot(roots, candidate) || changed ||
                 (missing && pruneMissingFiles)
             ) {
                 // A stale excerpt must never be returned for a file that has changed.
@@ -167,10 +167,10 @@ internal object NexusEncryptedDocumentIndex {
     fun search(context: Context, prompt: String): List<NexusFileHit> {
         val terms = NexusFileSearch.queryTerms(prompt)
         if (terms.isEmpty()) return emptyList()
-        val root = android.os.Environment.getExternalStorageDirectory().canonicalFile
+        val roots = NexusStorageRoots.readableRoots(context)
         val candidates = load(context).mapNotNull { document ->
             val file = File(document.path)
-            if (!NexusFileSearch.isWithinRoot(root, file) || !file.isFile ||
+            if (!NexusFileSearch.isWithinAnyRoot(roots, file) || !file.isFile ||
                 !NexusStorageKnowledgeScanner.isSupportedExtension(file.extension) ||
                 file.length() != document.metadata.sizeBytes ||
                 file.lastModified() != document.metadata.modifiedAt ||
