@@ -21,10 +21,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.TimeUnit
 
 /**
  * On-device speech transcription for audio files.
@@ -42,6 +40,9 @@ internal object NexusAudioTranscriber {
     private const val CODEC_TIMEOUT_US = 10_000L
 
     suspend fun transcribe(context: Context, uri: Uri): String {
+        check(SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            "Offline speech recognition is not available on this device. Install an offline speech language pack or use a device with an on-device recognition service."
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             val activity = findActivity(context)
             if (activity != null) {
@@ -51,10 +52,6 @@ internal object NexusAudioTranscriber {
             }
             throw SecurityException("Allow Microphone permission for WASTI NEXUS, then retry the audio transcription.")
         }
-        check(SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-            "Offline speech recognition is not available on this device. Install an offline speech language pack or use a device with an on-device recognition service."
-        }
-
         val pipe = ParcelFileDescriptor.createPipe()
         val readSide = pipe[0]
         val writeSide = pipe[1]
