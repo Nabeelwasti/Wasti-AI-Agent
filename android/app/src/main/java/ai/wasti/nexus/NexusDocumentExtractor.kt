@@ -31,6 +31,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 internal object NexusDocumentExtractor {
     const val MAX_INPUT_BYTES = 20 * 1024 * 1024
+    const val MAX_MEDIA_INPUT_BYTES = 512 * 1024 * 1024
     const val MAX_OUTPUT_CHARS = 200_000
     private const val MAX_ARCHIVE_ENTRIES = 500
     private const val MAX_EXPANDED_BYTES = 32 * 1024 * 1024
@@ -50,6 +51,8 @@ internal object NexusDocumentExtractor {
                 withContext(Dispatchers.IO) { extractOffice(readBounded(context, uri), extension) }
             extension in setOf("mp4", "mkv", "webm", "3gp", "mov") || mimeType.lowercase().startsWith("video/") ->
                 analyzeVideo(context, uri)
+            extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") || mimeType.lowercase().startsWith("audio/") ->
+                NexusAudioTranscriber.transcribe(context, uri)
             extension in setOf("jpg", "jpeg", "png", "webp", "heic", "heif") || mimeType.lowercase() in setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif") -> {
                 withContext(Dispatchers.IO) { readBounded(context, uri) }
                 analyzeImage(context, uri)
@@ -61,10 +64,12 @@ internal object NexusDocumentExtractor {
     internal fun extractFileForSearch(context: Context, file: java.io.File, extensionOverride: String? = null): String? {
         require(file.isFile) { "The selected path is not a regular file." }
         require(file.canRead()) { "Android cannot read this file with the current storage permission." }
-        require(file.length() in 1..MAX_INPUT_BYTES.toLong()) {
-            "The file is empty or exceeds the ${MAX_INPUT_BYTES / (1024 * 1024)} MB extraction limit."
-        }
         val extension = (extensionOverride ?: file.extension).lowercase(java.util.Locale.ROOT)
+        val isMedia = extension in setOf("mp4", "mkv", "webm", "3gp", "mov", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr")
+        val inputLimit = if (isMedia) MAX_MEDIA_INPUT_BYTES else MAX_INPUT_BYTES
+        require(file.length() in 1..inputLimit.toLong()) {
+            "The file is empty or exceeds the ${inputLimit / (1024 * 1024)} MB extraction limit for this file type."
+        }
         return when (extension) {
             "pdf" -> extractPdf(context, readFileBounded(file))
             "docx", "xlsx", "pptx", "odt", "ods", "odp" ->
@@ -74,7 +79,7 @@ internal object NexusDocumentExtractor {
             "mp4", "mkv", "webm", "3gp", "mov" ->
                 runBlocking { analyzeVideo(context, Uri.fromFile(file)) }
             "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr" ->
-                extractAudioMetadata(file)
+                runBlocking { NexusAudioTranscriber.transcribe(context, Uri.fromFile(file)) }
             else -> throw IllegalArgumentException("No on-device extractor is registered for .$extension files.")
         }
     }
