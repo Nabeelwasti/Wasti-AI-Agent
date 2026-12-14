@@ -72,7 +72,7 @@ internal object NexusStorageKnowledgeScanner {
                 val entries = zip.entries().asSequence().take(501).toList()
                 if (entries.size > 500) return@use null
                 val names = entries.map { it.name }.toSet()
-                val mime = zip.getEntry("mimetype")?.takeIf { it.size in 1..160 }?.let { entry ->
+                val mime = zip.getEntry("mimetype")?.takeIf { it.size in 1L..160L }?.let { entry ->
                     zip.getInputStream(entry).bufferedReader().use { it.readText() }
                 }
                 when {
