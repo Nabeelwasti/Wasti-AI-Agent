@@ -177,6 +177,7 @@ internal object NexusStorageKnowledgeScanner {
         var visited = 0
         var extracted = 0
         var audioTranscriptions = 0
+        var audioTranscriptionPermissionBlocked = false
         var unsupported = 0
         val unsupportedTypes = linkedMapOf<String, Int>()
         var tooLarge = 0
@@ -252,9 +253,15 @@ internal object NexusStorageKnowledgeScanner {
                 when {
                     extension in text -> NexusFileSearch.readTextBounded(file)?.first
                     extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") &&
+                        !audioTranscriptionPermissionBlocked &&
                         shouldTranscribeAudioDuringScan(extension, file.length(), audioTranscriptions) -> {
                         audioTranscriptions++
-                        NexusDocumentExtractor.extractFileForSearch(context, file, extension)
+                        try {
+                            NexusDocumentExtractor.extractFileForSearch(context, file, extension)
+                        } catch (permissionError: SecurityException) {
+                            audioTranscriptionPermissionBlocked = true
+                            NexusDocumentExtractor.extractAudioMetadataForSearch(file)
+                        }
                     }
                     extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") ->
                         NexusDocumentExtractor.extractAudioMetadataForSearch(file)
