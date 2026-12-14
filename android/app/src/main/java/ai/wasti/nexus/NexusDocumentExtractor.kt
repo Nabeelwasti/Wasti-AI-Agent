@@ -85,8 +85,8 @@ internal object NexusDocumentExtractor {
     }
 
     /**
-     * Bounded timestamped frame OCR/coarse labels. This is not audio transcription
-     * or full semantic video understanding.
+     * Bounded timestamped frame OCR/coarse labels. Explicit video attachments may
+     * also transcribe the soundtrack; storage indexing samples frames only.
      */
     private suspend fun analyzeVideo(
         context: Context,
