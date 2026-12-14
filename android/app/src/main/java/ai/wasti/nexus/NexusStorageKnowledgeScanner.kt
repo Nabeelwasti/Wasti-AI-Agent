@@ -56,6 +56,9 @@ internal object NexusStorageKnowledgeScanner {
             NexusDocumentExtractor.MAX_MEDIA_INPUT_BYTES.toLong()
         else NexusDocumentExtractor.MAX_INPUT_BYTES.toLong()
 
+    internal fun shouldIgnoreBinaryFile(file: File): Boolean =
+        file.extension.lowercase(Locale.ROOT) in ignoredBinaryExtensions
+
     /** Bounded content sniffing for extensionless and incorrectly named files. */
     internal fun detectFileExtension(file: File): String? {
         val named = file.extension.lowercase(Locale.ROOT)
@@ -178,7 +181,7 @@ internal object NexusStorageKnowledgeScanner {
                 return@forEach
             }
             val namedExtension = file.extension.lowercase(Locale.ROOT)
-            if (namedExtension in ignoredBinaryExtensions) {
+            if (shouldIgnoreBinaryFile(file)) {
                 onProgress(visited, extracted)
                 return@forEach
             }
