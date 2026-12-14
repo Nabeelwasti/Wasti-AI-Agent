@@ -99,13 +99,13 @@ internal object NexusFileSearch {
         prompt: String,
         hits: List<NexusFileHit>
     ): List<NexusFileHit> {
-        val root = Environment.getExternalStorageDirectory().canonicalFile
+        val roots = NexusStorageRoots.readableRoots(context)
         val terms = queryTerms(prompt)
         var remaining = 12_000
         return hits.map { hit ->
             if (remaining <= 0) return@map hit.copy(excerpt = "")
             val file = File(hit.path)
-            if (!file.isFile || !file.canRead() || !isWithinRoot(root, file)) return@map hit
+            if (!file.isFile || !file.canRead() || !isWithinAnyRoot(roots, file)) return@map hit
             val extension = file.extension.lowercase(Locale.ROOT)
             val extracted = runCatching {
                 when {
@@ -147,8 +147,8 @@ internal object NexusFileSearch {
         onProgress: (visited: Int, textFilesScanned: Int, richFilesScanned: Int, matches: Int) -> Unit = { _, _, _, _ -> }
     ): List<NexusFileHit> {
         check(hasAccess()) { "All files access has not been granted. Open Android's All files access setting for WASTI NEXUS first." }
-        val root = Environment.getExternalStorageDirectory().canonicalFile
-        check(root.isDirectory && root.canRead()) { "Shared storage is not readable." }
+        val roots = NexusStorageRoots.readableRoots(context)
+        check(roots.isNotEmpty()) { "No readable shared-storage volume is available." }
         val terms = queryTerms(prompt)
         require(terms.isNotEmpty()) { "Please include a filename, person, subject or keyword to search for." }
 
@@ -158,9 +158,10 @@ internal object NexusFileSearch {
         var richFilesScanned = 0
         var totalRichBytes = 0L
         var entriesVisited = 0
-        root.walkTopDown().onEnter { directory ->
-            if (!isWithinRoot(root, directory)) return@onEnter false
-            val relative = directory.canonicalFile.path.removePrefix(root.path).trimStart(File.separatorChar)
+        roots.asSequence().flatMap { storageRoot ->
+            storageRoot.walkTopDown().onEnter { directory ->
+            if (!isWithinRoot(storageRoot, directory)) return@onEnter false
+            val relative = directory.canonicalFile.path.removePrefix(storageRoot.path).trimStart(File.separatorChar)
             val androidPrivate = relative.equals("Android/data", true) ||
                 relative.startsWith("Android/data${File.separator}", true) ||
                 relative.equals("Android/obb", true) ||
@@ -170,12 +171,13 @@ internal object NexusFileSearch {
                 directory.name.equals("cache", true) ||
                 directory.name.equals("lost+found", true)
             !blocked && !directory.name.startsWith(".nomedia-skip")
+            }
         }.take(MAX_VISITED).forEachIndexed { index, file ->
             entriesVisited = index + 1
             if (index % 100 == 0) onProgress(entriesVisited, textFilesScanned, richFilesScanned, hits.size)
             // Check canonical containment before opening any file. A shared-storage
             // symlink must never cause NEXUS to read data outside the selected root.
-            if (!isWithinRoot(root, file)) return@forEachIndexed
+            if (!isWithinAnyRoot(roots, file)) return@forEachIndexed
             if (!file.isFile || !file.canRead() || file.length() > 2L * 1024 * 1024 * 1024) return@forEachIndexed
             val extension = file.extension.lowercase(Locale.ROOT)
             if (extension !in textExtensions && extension !in mediaExtensions && extension !in documentExtensions) return@forEachIndexed
@@ -280,6 +282,9 @@ internal object NexusFileSearch {
         }
         return count
     }
+
+    internal fun isWithinAnyRoot(roots: List<File>, candidate: File): Boolean =
+        roots.any { root -> isWithinRoot(root, candidate) }
 
     internal fun isWithinRoot(root: File, candidate: File): Boolean = runCatching {
         val rootPath = root.canonicalFile.path
