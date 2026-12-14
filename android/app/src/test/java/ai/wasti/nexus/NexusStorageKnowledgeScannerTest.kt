@@ -18,6 +18,8 @@ class NexusStorageKnowledgeScannerTest {
         assertTrue(NexusStorageKnowledgeScanner.isExcludedRelativePath("Android/data/com.example"))
         assertTrue(NexusStorageKnowledgeScanner.isExcludedRelativePath("Android/obb/com.example"))
         assertTrue(NexusStorageKnowledgeScanner.isExcludedRelativePath("Pictures/.thumbnails"))
+        assertTrue(NexusStorageKnowledgeScanner.isExcludedRelativePath("Downloads/AI-Models"))
+        assertTrue(NexusStorageKnowledgeScanner.isExcludedRelativePath("Documents/HuggingFace"))
         assertFalse(NexusStorageKnowledgeScanner.isExcludedRelativePath("Documents/Work"))
     }
     @Test fun visitsPersonalFoldersBeforeOtherTopLevelTrees() {
