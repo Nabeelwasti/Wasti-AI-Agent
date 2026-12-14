@@ -184,7 +184,9 @@ internal object NexusDocumentExtractor {
         return output.toByteArray()
     }
 
-    /** Metadata-only audio inspection. This does not claim speech transcription. */
+    internal fun extractAudioMetadataForSearch(file: java.io.File): String = extractAudioMetadata(file)
+
+    /** Metadata-only fallback for full-storage scans when transcription budget is exhausted. */
     private fun extractAudioMetadata(file: java.io.File): String {
         val retriever = MediaMetadataRetriever()
         try {
