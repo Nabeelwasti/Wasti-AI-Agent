@@ -167,8 +167,8 @@ internal object NexusStorageKnowledgeScanner {
         onProgress: (visited: Int, extracted: Int) -> Unit = { _, _ -> }
     ): NexusStorageScanResult {
         check(NexusFileSearch.hasAccess()) { "Android All files access is required before scanning shared storage." }
-        val root = android.os.Environment.getExternalStorageDirectory().canonicalFile
-        check(root.isDirectory && root.canRead()) { "Shared storage is not readable." }
+        val roots = NexusStorageRoots.readableRoots(context)
+        check(roots.isNotEmpty()) { "No readable shared-storage volume is available." }
 
         val sources = mutableListOf<NexusAnalysisSource>()
         val cachedByPath = NexusEncryptedDocumentIndex.load(context).associateBy { it.path }
@@ -185,9 +185,10 @@ internal object NexusStorageKnowledgeScanner {
         var outputChars = 0
         var truncated = false
 
-        walkStorageEntries(root).take(MAX_VISITED_ENTRIES).forEach { file ->
+        roots.asSequence().flatMap { root -> walkStorageEntries(root) }
+            .take(MAX_VISITED_ENTRIES).forEach { file ->
             visited++
-            if (!NexusFileSearch.isWithinRoot(root, file)) return@forEach
+            val root = roots.firstOrNull { NexusFileSearch.isWithinRoot(it, file) } ?: return@forEach
             if (!file.isFile || !file.canRead()) {
                 onProgress(visited, extracted)
                 return@forEach
