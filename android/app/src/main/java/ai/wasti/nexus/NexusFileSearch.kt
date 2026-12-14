@@ -166,10 +166,10 @@ internal object NexusFileSearch {
                 relative.startsWith("Android/data${File.separator}", true) ||
                 relative.equals("Android/obb", true) ||
                 relative.startsWith("Android/obb${File.separator}", true)
-            val blocked = androidPrivate ||
-                directory.name.equals(".thumbnails", true) ||
-                directory.name.equals("cache", true) ||
-                directory.name.equals("lost+found", true)
+            val blocked = androidPrivate || directory.name.lowercase(Locale.ROOT) in setOf(
+                ".thumbnails", "cache", "lost+found", "models", "ai-models",
+                "ai_models", "llm", "checkpoints", "weights", "huggingface"
+            )
             !blocked && !directory.name.startsWith(".nomedia-skip")
             }
         }.take(MAX_VISITED).forEachIndexed { index, file ->
