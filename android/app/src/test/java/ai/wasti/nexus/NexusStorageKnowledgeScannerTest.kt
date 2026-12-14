@@ -6,7 +6,7 @@ import org.junit.Test
 
 class NexusStorageKnowledgeScannerTest {
     @Test fun recognizesSupportedLocalKnowledgeFormats() {
-        listOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "txt", "md", "csv", "json", "jpg", "png", "webp", "heic", "heif").forEach {
+        listOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "txt", "md", "csv", "json", "jpg", "png", "webp", "heic", "heif", "mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr").forEach {
             assertTrue("$it should be supported", NexusStorageKnowledgeScanner.isSupportedExtension(it))
         }
         assertFalse(NexusStorageKnowledgeScanner.isSupportedExtension("apk"))
@@ -39,4 +39,17 @@ class NexusStorageKnowledgeScannerTest {
         }
     }
 
+    @Test fun detectsExtensionlessUtf8TextAndPdfByContent() {
+        val root = java.io.File.createTempFile("nexus-detect", "test")
+        root.delete()
+        root.mkdirs()
+        try {
+            val textFile = java.io.File(root, "personal-note").apply { writeText("My personal notes are readable UTF-8 text.\nSecond line.") }
+            val pdfFile = java.io.File(root, "downloaded-document").apply { writeBytes("%PDF-1.7\n".toByteArray()) }
+            assertTrue(NexusStorageKnowledgeScanner.detectFileExtension(textFile) == "txt")
+            assertTrue(NexusStorageKnowledgeScanner.detectFileExtension(pdfFile) == "pdf")
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }
