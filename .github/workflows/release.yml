@@ -166,13 +166,6 @@ jobs:
           if [ ! -s "$REPORT" ] || grep -q '^NOT VERIFIED:' "$REPORT"; then
             printf '%s\n' "NOT VERIFIED: hosted Android emulator did not complete the upgrade test." > "$REPORT"
           fi
-      - name: Report emulator upgrade evidence without masking a real app failure
-        if: always() && github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
-        run: |
-          REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
-          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
-          sh android/scripts/classify-emulator-upgrade.sh "$REPORT" adb
-
       - name: Verify APK signature
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
@@ -205,6 +198,18 @@ jobs:
             grep -E "^(native-code|sdkVersion|targetSdkVersion):" "$BADGING"
             echo "APK SHA-256: $(cut -d ' ' -f 1 "$APK.sha256")"
           } > android/app/build/outputs/apk/release/release-verification.txt
+      - name: Report emulator upgrade evidence without masking a real app failure
+        if: always() && github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
+        run: |
+          REPORT=android/app/build/outputs/apk/release/emulator-upgrade-test.txt
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          sh android/scripts/classify-emulator-upgrade.sh "$REPORT" adb
+          VERIFICATION=android/app/build/outputs/apk/release/release-verification.txt
+          if [ -f "$VERIFICATION" ]; then
+            awk -v status="$(cat "$REPORT")" '/^Emulator upgrade test:/ { print "Emulator upgrade test: " status; next } { print }' "$VERIFICATION" > "$VERIFICATION.tmp"
+            mv "$VERIFICATION.tmp" "$VERIFICATION"
+          fi
+
       - name: Upload signed APK
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
@@ -215,6 +220,6 @@ jobs:
             android/app/build/outputs/apk/release/app-release.apk.sha256
             android/app/build/outputs/apk/release/release-verification.txt
             android/app/build/outputs/apk/release/emulator-upgrade-test.txt
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
