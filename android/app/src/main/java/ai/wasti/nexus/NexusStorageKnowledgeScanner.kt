@@ -29,7 +29,7 @@ internal data class NexusStorageScanResult(
 internal object NexusStorageKnowledgeScanner {
     const val MAX_VISITED_ENTRIES = 8_000
     const val MAX_FILES_EXTRACTED = 250
-    const val MAX_TOTAL_INPUT_BYTES = 160L * 1024 * 1024
+    const val MAX_TOTAL_INPUT_BYTES = 1024L * 1024 * 1024
     const val MAX_TOTAL_EXTRACTED_CHARS = 300_000
     private const val MAX_TEXT_FILE_BYTES = 128 * 1024L
 
@@ -53,7 +53,7 @@ internal object NexusStorageKnowledgeScanner {
     internal fun detectFileExtension(file: File): String? {
         val named = file.extension.lowercase(Locale.ROOT)
         if (named in supported) return named
-        if (!file.isFile || !file.canRead() || file.length() !in 1..NexusDocumentExtractor.MAX_INPUT_BYTES.toLong()) return null
+        if (!file.isFile || !file.canRead() || file.length() !in 1..NexusDocumentExtractor.MAX_MEDIA_INPUT_BYTES.toLong()) return null
         val header = runCatching { file.inputStream().use { input ->
             val buffer = ByteArray(32); val count = input.read(buffer)
             if (count < 0) ByteArray(0) else buffer.copyOf(count)
@@ -182,7 +182,10 @@ internal object NexusStorageKnowledgeScanner {
                 truncated = true
                 return@forEach
             }
-            if (file.length() <= 0L || file.length() > NexusDocumentExtractor.MAX_INPUT_BYTES ||
+            val mediaFile = extension in setOf("mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr")
+            val perFileLimit = if (mediaFile) NexusDocumentExtractor.MAX_MEDIA_INPUT_BYTES.toLong()
+                else NexusDocumentExtractor.MAX_INPUT_BYTES.toLong()
+            if (file.length() <= 0L || file.length() > perFileLimit ||
                 inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES ||
                 (extension in text && file.length() > MAX_TEXT_FILE_BYTES)
             ) {
