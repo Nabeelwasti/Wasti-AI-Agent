@@ -53,6 +53,16 @@ internal object NexusStorageKnowledgeScanner {
         "properties", "sql", "sh"
     )
 
+    private class ScanSession(
+        val rootKey: String,
+        val iterator: Iterator<File>,
+        var nextOffset: Long,
+        var pendingFile: File? = null
+    )
+
+    @Volatile
+    private var activeSession: ScanSession? = null
+
     fun isSupportedExtension(extension: String): Boolean =
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in supported
 
@@ -186,6 +196,7 @@ internal object NexusStorageKnowledgeScanner {
      * Limits apply per page, not to the whole phone; this keeps memory and CPU
      * predictable while allowing a complete multi-page collection scan.
      */
+    @Synchronized
     fun scan(
         context: Context,
         startOffset: Long = 0L,
@@ -212,19 +223,27 @@ internal object NexusStorageKnowledgeScanner {
         var outputChars = 0
         var contentTruncated = false
         var deferCurrentFile = false
+        var fileForDeferredPage: File? = null
 
-        val entries = roots.asSequence().flatMap { root -> walkStorageEntries(root) }
-            .drop(startOffset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-            .iterator()
+        val rootKey = roots.joinToString("|") { it.canonicalPath }
+        val session = activeSession?.takeIf { it.rootKey == rootKey && it.nextOffset == startOffset }
+            ?: ScanSession(
+                rootKey = rootKey,
+                iterator = roots.asSequence().flatMap { root -> walkStorageEntries(root) }
+                    .drop(startOffset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                    .iterator(),
+                nextOffset = startOffset
+            ).also { activeSession = it }
+        val entries = session.iterator
 
         while (
-            entries.hasNext() &&
+            (session.pendingFile != null || entries.hasNext()) &&
             visited < MAX_VISITED_ENTRIES &&
             extracted < MAX_FILES_EXTRACTED &&
             outputChars < MAX_TOTAL_EXTRACTED_CHARS &&
             inputBytes < MAX_TOTAL_INPUT_BYTES
         ) {
-            val file = entries.next()
+            val file = session.pendingFile?.also { session.pendingFile = null } ?: entries.next()
             visited++
             try {
                 val root = roots.firstOrNull { NexusFileSearch.isWithinRoot(it, file) } ?: continue
@@ -263,6 +282,7 @@ internal object NexusStorageKnowledgeScanner {
                     val remaining = MAX_TOTAL_EXTRACTED_CHARS - outputChars
                     if (cached.text.length > remaining) {
                         deferCurrentFile = true
+                        fileForDeferredPage = file
                         break
                     }
                     sources += NexusAnalysisSource(file.name.take(180), canonicalPath.take(700), cached.text)
@@ -303,6 +323,7 @@ internal object NexusStorageKnowledgeScanner {
                         // the cursor on this file so the next page retries it with a
                         // fresh extraction budget.
                         deferCurrentFile = true
+                        fileForDeferredPage = file
                         break
                     }
                     sources += NexusAnalysisSource(
@@ -320,8 +341,11 @@ internal object NexusStorageKnowledgeScanner {
             }
         }
 
-        val hasMore = deferCurrentFile || entries.hasNext()
+        if (deferCurrentFile) session.pendingFile = fileForDeferredPage
+        val hasMore = session.pendingFile != null || entries.hasNext()
         val nextOffset = startOffset + visited - if (deferCurrentFile) 1L else 0L
+        session.nextOffset = nextOffset
+        if (!hasMore) activeSession = null
         val indexDelta = NexusEncryptedDocumentIndex.merge(
             context,
             changedDocuments,
