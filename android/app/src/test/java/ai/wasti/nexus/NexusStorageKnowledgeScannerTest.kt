@@ -7,7 +7,7 @@ import org.junit.Test
 
 class NexusStorageKnowledgeScannerTest {
     @Test fun recognizesSupportedLocalKnowledgeFormats() {
-        listOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "txt", "md", "csv", "json", "jpg", "png", "webp", "heic", "heif", "mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr").forEach {
+        listOf("pdf", "rtf", "epub", "docx", "xlsx", "pptx", "odt", "ods", "odp", "txt", "md", "csv", "json", "jpg", "png", "webp", "heic", "heif", "mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr").forEach {
             assertTrue("$it should be supported", NexusStorageKnowledgeScanner.isSupportedExtension(it))
         }
         assertFalse(NexusStorageKnowledgeScanner.isSupportedExtension("apk"))
