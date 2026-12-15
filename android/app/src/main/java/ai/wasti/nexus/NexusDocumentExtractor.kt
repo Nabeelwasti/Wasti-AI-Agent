@@ -17,6 +17,11 @@ import kotlinx.coroutines.runBlocking
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.android.gms.tasks.Tasks
@@ -105,6 +110,40 @@ internal object NexusDocumentExtractor {
         }
     }
 
+
+    /** Run bundled recognizers for all ML Kit-supported scripts without network access. */
+    private fun createOfflineTextRecognizers(): List<TextRecognizer> = listOf(
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS),
+        TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()),
+        TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build()),
+        TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()),
+        TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+    )
+
+    private suspend fun recognizeAllOfflineScripts(
+        image: InputImage,
+        recognizers: List<TextRecognizer>
+    ): String {
+        val sections = linkedSetOf<String>()
+        recognizers.forEachIndexed { index, recognizer ->
+            val text = runCatching { recognizer.process(image).await().text.trim() }.getOrDefault("")
+            if (text.isNotBlank()) sections += "[OCR engine ${index + 1}]\\n$text"
+        }
+        return sections.joinToString("\\n\\n")
+    }
+
+    private fun recognizeAllOfflineScriptsBlocking(
+        image: InputImage,
+        recognizers: List<TextRecognizer>
+    ): String {
+        val sections = linkedSetOf<String>()
+        recognizers.forEachIndexed { index, recognizer ->
+            val text = runCatching { Tasks.await(recognizer.process(image)).text.trim() }.getOrDefault("")
+            if (text.isNotBlank()) sections += "[OCR engine ${index + 1}]\\n$text"
+        }
+        return sections.joinToString("\\n\\n")
+    }
+
     /**
      * Bounded timestamped frame OCR/coarse labels. Explicit video attachments may
      * also transcribe the soundtrack; storage indexing samples frames only.
@@ -122,7 +161,7 @@ internal object NexusDocumentExtractor {
                 ?: throw IllegalArgumentException("Android could not read the video duration or codec.")
             require(durationMs > 0L) { "The selected video has no readable duration." }
             val timestamps = videoSampleTimestampsMs(durationMs)
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val recognizers = createOfflineTextRecognizers()
             val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
             val evidence = mutableListOf<String>()
             try {
@@ -133,7 +172,7 @@ internal object NexusDocumentExtractor {
                     val frame = downscaleVideoFrame(original)
                     try {
                         val input = InputImage.fromBitmap(frame, 0)
-                        val recognized = runCatching { recognizer.process(input).await().text.trim() }.getOrDefault("")
+                        val recognized = runCatching { recognizeAllOfflineScripts(input, recognizers) }.getOrDefault("")
                         val labels = runCatching { labeler.process(input).await().sortedByDescending { it.confidence }.take(5) }
                             .getOrDefault(emptyList())
                             .map { it.text + " (" + String.format(java.util.Locale.ROOT, "%.2f", it.confidence) + ")" }
@@ -150,7 +189,7 @@ internal object NexusDocumentExtractor {
                     }
                 }
             } finally {
-                recognizer.close()
+                recognizers.forEach { it.close() }
                 labeler.close()
             }
             val audioTranscript = if (transcribeAudioTrack) {
@@ -254,12 +293,12 @@ internal object NexusDocumentExtractor {
     private fun analyzeImageBlocking(context: Context, uri: Uri): String {
         val image = InputImage.fromFilePath(context, uri)
         val sections = mutableListOf<String>()
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val recognizers = createOfflineTextRecognizers()
         try {
-            val text = Tasks.await(recognizer.process(image)).text.trim()
-            if (text.isNotBlank()) sections += "Text detected on-device:\n$text"
+            val text = recognizeAllOfflineScriptsBlocking(image, recognizers)
+            if (text.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$text"
         } finally {
-            recognizer.close()
+            recognizers.forEach { it.close() }
         }
         val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
         try {
@@ -645,12 +684,12 @@ internal object NexusDocumentExtractor {
     private suspend fun analyzeImage(context: Context, uri: Uri): String {
         val image = InputImage.fromFilePath(context, uri)
         val sections = mutableListOf<String>()
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val recognizers = createOfflineTextRecognizers()
         try {
-            val recognized = recognizer.process(image).await().text.trim()
-            if (recognized.isNotBlank()) sections += "Text detected on-device:\n$recognized"
+            val recognized = recognizeAllOfflineScripts(image, recognizers)
+            if (recognized.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$recognized"
         } finally {
-            recognizer.close()
+            recognizers.forEach { it.close() }
         }
         val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
         try {
