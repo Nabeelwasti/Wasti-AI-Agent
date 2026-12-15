@@ -67,9 +67,11 @@ internal object NexusStorageKnowledgeScanner {
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in supported
 
     internal fun maxInputBytesForExtension(extension: String): Long =
-        if (extension.trim().removePrefix(".").lowercase(Locale.ROOT) in mediaExtensions)
-            NexusDocumentExtractor.MAX_MEDIA_INPUT_BYTES.toLong()
-        else NexusDocumentExtractor.MAX_INPUT_BYTES.toLong()
+        when (extension.trim().removePrefix(".").lowercase(Locale.ROOT)) {
+            "pdf" -> NexusDocumentExtractor.MAX_PDF_INPUT_BYTES.toLong()
+            in mediaExtensions -> NexusDocumentExtractor.MAX_MEDIA_INPUT_BYTES.toLong()
+            else -> NexusDocumentExtractor.MAX_INPUT_BYTES.toLong()
+        }
 
     internal fun shouldIgnoreBinaryFile(file: File): Boolean =
         file.extension.lowercase(Locale.ROOT) in ignoredBinaryExtensions
