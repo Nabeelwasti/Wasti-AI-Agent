@@ -282,10 +282,14 @@ internal object NexusEncryptedDocumentIndex {
     internal fun openLookup(context: Context): NexusDocumentIndexLookup {
         val manifest = readManifest(context)
         val legacy = if (manifest == null) readLegacyIndex(context).associateBy { it.path } else emptyMap()
+        val directory = shardDirectory(context)
+        val validatedManifest = manifest.orEmpty().mapValues { (bucket, name) ->
+            validatedShardFile(directory, bucket, name).name
+        }
         return NexusDocumentIndexLookup(
-            manifest = manifest.orEmpty(),
+            manifest = validatedManifest,
             legacyDocuments = legacy,
-            directory = shardDirectory(context),
+            directory = directory,
             readShard = ::readShard
         )
     }
