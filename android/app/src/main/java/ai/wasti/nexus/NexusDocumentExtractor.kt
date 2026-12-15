@@ -200,6 +200,7 @@ internal object NexusDocumentExtractor {
                 append("Duration: ").append(formatVideoTimestamp(durationMs)).append("\n")
                 append("Visual sampling: ").append(timestamps.size).append(" keyframes maximum, approximately every 5 seconds, bounded to 12 frames.\n\n")
                 if (evidence.isNotEmpty()) append(evidence.joinToString("\n\n"))
+                append("\n\n[OCR coverage: Latin, Chinese, Devanagari, Japanese and Korean. Arabic/Urdu OCR is not bundled and may be missed.]")
                 if (!audioTranscript.isNullOrBlank()) {
                     append("\n\n[Video soundtrack speech transcript]\n")
                     append(audioTranscript)
@@ -300,6 +301,7 @@ internal object NexusDocumentExtractor {
         } finally {
             labeler.close()
         }
+        sections += "[OCR coverage: Latin, Chinese, Devanagari, Japanese and Korean. Arabic/Urdu OCR is not bundled and may be missed.]"
         return sections.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
     }
 
@@ -685,6 +687,7 @@ internal object NexusDocumentExtractor {
             labeler.close()
         }
         require(sections.isNotEmpty()) { "No text or visual labels could be recognized in this image." }
+        sections += "[OCR coverage: Latin, Chinese, Devanagari, Japanese and Korean. Arabic/Urdu OCR is not bundled and may be missed.]"
         return sections.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
     }
 }
