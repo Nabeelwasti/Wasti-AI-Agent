@@ -235,7 +235,7 @@ internal object NexusAnalysisPlan {
         chunks: List<NexusAnalysisChunk>,
         coverage: String = "Coverage metadata was not supplied."
     ): String = buildString {
-        require(stageNumber > 0 && chunks.isNotEmpty() && chunks.size <= 8)
+        require(stageNumber > 0 && chunks.isNotEmpty() && chunks.size <= 4)
         appendLine("You are WASTI NEXUS, analyzing evidence stage $stageNumber of a streamed local document collection. The total number of stages is not yet known.")
         appendLine("Collection scan coverage: $coverage")
         appendLine("This stage is not the entire collection. Do not infer collection-wide totals, rankings, or trends from this stage alone.")
