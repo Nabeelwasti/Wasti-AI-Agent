@@ -2029,9 +2029,7 @@ private fun NexusScreen(
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
                                         val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
                                         var storageAnalysisEmptyEvidenceMessage: String? = null
-                                        var storageAnalysisTotalStages = 0
                                         val storageAnalysisStageReports = mutableListOf<String>()
-                                        var storageAnalysisDirectReport: String? = null
                                         var storageAnalysisReportsHierarchical = false
                                         var storageAnalysisSynthesisRound = 1
                                         var searchedFileHits: List<NexusFileHit> = emptyList()
@@ -2515,7 +2513,6 @@ private fun NexusScreen(
                                                 }
                                             }
                                             if (pendingChunks.isNotEmpty()) analyzeStreamingStage(pendingChunks.toList())
-                                            storageAnalysisTotalStages = stageNumber
                                             check(stageNumber > 0) {
                                                 storageAnalysisEmptyEvidenceMessage
                                                     ?: "No readable text was extracted from the indexed files."
