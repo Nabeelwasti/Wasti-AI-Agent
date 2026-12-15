@@ -22,7 +22,8 @@ internal data class NexusStorageScanResult(
     val unsupportedFileTypes: Map<String, Int> = emptyMap(),
     val nextOffset: Long = 0L,
     val hasMore: Boolean = false,
-    val contentTruncated: Boolean = false
+    val contentTruncated: Boolean = false,
+    val filesSkippedAsInaccessible: Int = 0
 )
 
 /**
@@ -227,6 +228,7 @@ internal object NexusStorageKnowledgeScanner {
         var unsupported = 0
         val unsupportedTypes = linkedMapOf<String, Int>()
         var tooLarge = 0
+        var inaccessible = 0
         var errors = 0
         var inputBytes = 0L
         var outputChars = 0
@@ -256,7 +258,12 @@ internal object NexusStorageKnowledgeScanner {
             visited++
             try {
                 val root = roots.firstOrNull { NexusFileSearch.isWithinRoot(it, file) } ?: continue
-                if (!file.isFile || !file.canRead() || shouldIgnoreBinaryFile(file)) continue
+                if (!file.isFile) continue
+                if (!file.canRead()) {
+                    inaccessible++
+                    continue
+                }
+                if (shouldIgnoreBinaryFile(file)) continue
                 val extension = detectFileExtension(file)
                 if (extension == null) {
                     unsupported++
@@ -383,7 +390,8 @@ internal object NexusStorageKnowledgeScanner {
             unsupportedFileTypes = unsupportedTypes.toMap(),
             nextOffset = nextOffset,
             hasMore = hasMore,
-            contentTruncated = contentTruncated
+            contentTruncated = contentTruncated,
+            filesSkippedAsInaccessible = inaccessible
         )
     }
 }
