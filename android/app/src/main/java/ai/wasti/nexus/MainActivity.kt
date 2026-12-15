@@ -2083,6 +2083,7 @@ private fun NexusScreen(
                                             var filesRemoved = 0
                                             var filesUnsupported = 0
                                             var filesTooLarge = 0
+                                            var filesInaccessible = 0
                                             var extractionErrors = 0
                                             var extractedCharacters = 0
                                             var contentTruncated = false
@@ -2105,6 +2106,7 @@ private fun NexusScreen(
                                                 filesRemoved = (filesRemoved.toLong() + page.filesRemovedFromIndex).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                                                 filesUnsupported = (filesUnsupported.toLong() + page.filesSkippedAsUnsupported).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                                                 filesTooLarge = (filesTooLarge.toLong() + page.filesSkippedAsTooLarge).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                filesInaccessible = (filesInaccessible.toLong() + page.filesSkippedAsInaccessible).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                                                 extractionErrors = (extractionErrors.toLong() + page.extractionErrors).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                                                 extractedCharacters = (extractedCharacters.toLong() + page.totalExtractedCharacters).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                                                 contentTruncated = contentTruncated || page.contentTruncated
@@ -2136,10 +2138,11 @@ private fun NexusScreen(
                                                 unsupportedFileTypes = unsupportedTypes.toMap(),
                                                 nextOffset = scanOffset,
                                                 hasMore = false,
-                                                contentTruncated = contentTruncated
+                                                contentTruncated = contentTruncated,
+                                                filesSkippedAsInaccessible = filesInaccessible
                                             )
                                             storageAnalysisEmptyEvidenceMessage = NexusStorageScanDiagnostics.emptyEvidenceMessage(completeScan)
-                                            lastAnalysisCoverage = "Completed $scanPages bounded scan pages across $entriesVisited accessible shared-storage entries; extracted $filesExtracted supported files ($filesReused reused from the encrypted on-device index, $filesAddedOrUpdated added/updated, $filesRemoved missing or changed entries pruned); $filesUnsupported unsupported; $filesTooLarge skipped by format or page input budgets; $extractionErrors extraction errors; $extractedCharacters characters extracted; truncated=$contentTruncated. Extracted text is stored only in the AES-256-GCM encrypted local index. Evidence is streamed from encrypted shards into bounded model stages. Unsupported formats, Android-inaccessible folders, and extractor-reported truncation remain explicit coverage limitations."
+                                            lastAnalysisCoverage = "Completed $scanPages bounded scan pages across $entriesVisited accessible shared-storage entries; extracted $filesExtracted supported files ($filesReused reused from the encrypted on-device index, $filesAddedOrUpdated added/updated, $filesRemoved missing or changed entries pruned); $filesUnsupported unsupported; $filesTooLarge skipped by format or page input budgets; $filesInaccessible unreadable files skipped; $extractionErrors extraction errors; $extractedCharacters characters extracted; truncated=$contentTruncated. Extracted text is stored only in the AES-256-GCM encrypted local index. Evidence is streamed from encrypted shards into bounded model stages. Unsupported formats, Android-inaccessible folders, and extractor-reported truncation remain explicit coverage limitations."
                                             activityStatus = "Storage scan complete · $filesExtracted files indexed across $scanPages pages. Preparing streamed evidence analysis…"
                                         }
                                         // Retrieval and routing must use the user's query, not extracted file contents.
