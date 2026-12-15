@@ -124,6 +124,21 @@ class NexusAnalysisPlanTest {
         assertTrue(prompt.contains("Do not invent evidence"))
     }
 
+    @Test fun streamingStagePromptsPreserveSourceAndChunkAttribution() {
+        val chunks = listOf(
+            NexusAnalysisChunk("report.pdf", "/docs/report.pdf", "Revenue rose", part = 2, totalParts = 4),
+            NexusAnalysisChunk("notes.txt", "/docs/notes.txt", "Costs rose")
+        )
+        val prompt = NexusAnalysisPlan.buildStreamingStagePrompt(
+            "Analyze all my files", 17, chunks, "scanPages=4; extractionErrors=0"
+        )
+        assertTrue(prompt.contains("stage 17"))
+        assertTrue(prompt.contains("total number of stages is not yet known"))
+        assertTrue(prompt.contains("/docs/report.pdf"))
+        assertTrue(prompt.contains("PART 2/4"))
+        assertTrue(prompt.contains("scanPages=4"))
+    }
+
     @Test fun finalSynthesisPromptSeparatesStageFindingsFromRawEvidence() {
         val prompt = NexusAnalysisPlan.buildSynthesisPrompt(
             "Analyze all files",
