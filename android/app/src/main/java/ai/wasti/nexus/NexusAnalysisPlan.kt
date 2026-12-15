@@ -286,7 +286,7 @@ internal object NexusAnalysisPlan {
     ): String = buildString {
         require(totalStages > 0 && completedStages in 0..totalStages)
         appendLine("You are WASTI NEXUS, synthesizing a complete multi-stage analysis of a local document collection.")
-        appendLine("$completedStages completed original analysis stages out of $totalStages planned stages; ${stageReports.size} summary units supplied.")
+        appendLine("$completedStages completed analysis stages out of $totalStages planned stages; ${stageReports.size} summary units supplied.")
         if (reportsAreHierarchicalSummaries) appendLine("The supplied summary units were produced by hierarchical synthesis and collectively represent the completed original stages. Preserve their source references and reconcile contradictions.")
         appendLine("Collection scan coverage: $coverage")
         appendLine("If completed original stages are fewer than planned stages, or coverage reports truncated=true, unsupported files, size limits, unreadable files, inaccessible locations, changed/missing entries, or extraction errors, explicitly label the result PARTIAL and state the exact limitation. Never claim full collection analysis when any scan or extraction limit was reached.")
