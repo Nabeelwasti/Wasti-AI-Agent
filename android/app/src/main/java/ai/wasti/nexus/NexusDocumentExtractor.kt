@@ -290,11 +290,8 @@ internal object NexusDocumentExtractor {
     private fun analyzeImageBlocking(context: Context, uri: Uri): String {
         val image = InputImage.fromFilePath(context, uri)
         val sections = mutableListOf<String>()
-        try {
-            val text = recognizeAllOfflineScriptsBlocking(image)
-            if (text.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$text"
-        } finally {
-        }
+        val text = recognizeAllOfflineScriptsBlocking(image)
+        if (text.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$text"
         val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
         try {
             val labels = Tasks.await(labeler.process(image)).sortedByDescending { it.confidence }.take(12)
@@ -373,8 +370,7 @@ internal object NexusDocumentExtractor {
         val output = StringBuilder()
         var ocrPages = 0
         var outputTruncated = false
-        try {
-            for (pageIndex in 0 until pageLimit) {
+        for (pageIndex in 0 until pageLimit) {
                 stripper.startPage = pageIndex + 1
                 stripper.endPage = pageIndex + 1
                 val selectable = stripper.getText(document).trim()
@@ -406,8 +402,6 @@ internal object NexusDocumentExtractor {
                         break
                     }
                 }
-            }
-        } finally {
         }
         val result = output.toString().trim().take(MAX_OUTPUT_CHARS)
         require(result.isNotBlank()) {
@@ -678,11 +672,8 @@ internal object NexusDocumentExtractor {
     private suspend fun analyzeImage(context: Context, uri: Uri): String {
         val image = InputImage.fromFilePath(context, uri)
         val sections = mutableListOf<String>()
-        try {
-            val recognized = recognizeAllOfflineScripts(image)
-            if (recognized.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$recognized"
-        } finally {
-        }
+        val recognized = recognizeAllOfflineScripts(image)
+        if (recognized.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$recognized"
         val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
         try {
             val labels = labeler.process(image).await()
