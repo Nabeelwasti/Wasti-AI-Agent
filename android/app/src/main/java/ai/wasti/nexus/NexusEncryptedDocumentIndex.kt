@@ -481,6 +481,8 @@ internal object NexusEncryptedDocumentIndex {
 
     private fun mimeFor(extension: String): String = when (extension) {
         "pdf" -> "application/pdf"
+        "rtf" -> "application/rtf"
+        "epub" -> "application/epub+zip"
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
