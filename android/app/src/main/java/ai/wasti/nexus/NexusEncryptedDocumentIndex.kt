@@ -223,6 +223,29 @@ internal object NexusEncryptedDocumentIndex {
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+    internal fun openReader(context: Context): NexusDocumentIndexReader {
+        val manifest = readManifest(context)
+        val legacy = if (manifest == null) readLegacyIndex(context) else emptyList()
+        val files = manifest.orEmpty().values.sorted().map { File(shardDirectory(context), it) }
+        return NexusDocumentIndexReader(
+            files = files,
+            legacyDocuments = legacy,
+            roots = NexusStorageRoots.readableRoots(context),
+            readShard = ::readShard
+        )
+    }
+
+    internal fun openLookup(context: Context): NexusDocumentIndexLookup {
+        val manifest = readManifest(context)
+        val legacy = if (manifest == null) readLegacyIndex(context).associateBy { it.path } else emptyMap()
+        return NexusDocumentIndexLookup(
+            manifest = manifest.orEmpty(),
+            legacyDocuments = legacy,
+            directory = shardDirectory(context),
+            readShard = ::readShard
+        )
+    }
+
     private fun commitShards(
         context: Context,
         previous: List<NexusIndexDocument>,
@@ -471,5 +494,59 @@ internal object NexusEncryptedDocumentIndex {
         "mp4", "mkv", "mov", "webm", "3gp" -> "video/*"
         "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr" -> "audio/*"
         else -> "application/octet-stream"
+    }
+}
+
+
+/** Reads encrypted index records a shard at a time to keep peak memory bounded. */
+internal class NexusDocumentIndexReader(
+    private val files: List<File>,
+    private val legacyDocuments: List<NexusIndexDocument>,
+    private val roots: List<File>,
+    private val readShard: (File) -> List<NexusIndexDocument>
+) {
+    private var fileIndex = 0
+    private var currentDocuments: Iterator<NexusIndexDocument> = legacyDocuments.iterator()
+
+    fun nextPage(limit: Int = 8): List<NexusIndexDocument> {
+        require(limit in 1..128) { "Index reader page size must be between 1 and 128 documents." }
+        val result = ArrayList<NexusIndexDocument>(limit)
+        while (result.size < limit) {
+            if (currentDocuments.hasNext()) {
+                val document = currentDocuments.next()
+                val file = File(document.path)
+                val valid = NexusFileSearch.isWithinAnyRoot(roots, file) &&
+                    file.isFile &&
+                    NexusStorageKnowledgeScanner.detectFileExtension(file) != null &&
+                    file.length() == document.metadata.sizeBytes &&
+                    file.lastModified() == document.metadata.modifiedAt &&
+                    runCatching { NexusEncryptedDocumentIndex.sha256(file) == document.metadata.contentSha256 }.getOrDefault(false)
+                if (valid) result += document
+                continue
+            }
+            if (fileIndex >= files.size) break
+            currentDocuments = readShard(files[fileIndex++]).iterator()
+        }
+        return result
+    }
+}
+
+/** Lazily reads only the relevant encrypted shard while scanning files. */
+internal class NexusDocumentIndexLookup(
+    private val manifest: Map<String, String>,
+    private val legacyDocuments: Map<String, NexusIndexDocument>,
+    private val directory: File,
+    private val readShard: (File) -> List<NexusIndexDocument>
+) {
+    private val cache = HashMap<String, Map<String, NexusIndexDocument>>()
+
+    fun find(path: String): NexusIndexDocument? {
+        legacyDocuments[path]?.let { return it }
+        val bucket = NexusEncryptedDocumentIndex.shardId(path)
+        val fileName = manifest[bucket] ?: return null
+        val documents = cache.getOrPut(bucket) {
+            readShard(File(directory, fileName)).associateBy { it.path }
+        }
+        return documents[path]
     }
 }
