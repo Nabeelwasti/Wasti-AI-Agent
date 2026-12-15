@@ -2492,7 +2492,7 @@ private fun NexusScreen(
                                                         require(summary.isNotBlank()) {
                                                             "Hierarchical synthesis round $storageAnalysisSynthesisRound failed at batch ${batchIndex + 1}."
                                                         }
-                                                        reducedReports += summary.take(12_000)
+                                                        reducedReports += summary.take(3_000)
                                                     }
                                                     storageAnalysisStageReports.clear()
                                                     storageAnalysisStageReports.addAll(reducedReports)
@@ -2540,7 +2540,7 @@ private fun NexusScreen(
                                                         require(summary.isNotBlank()) {
                                                             "Final hierarchical synthesis round $storageAnalysisSynthesisRound failed at batch ${batchIndex + 1}."
                                                         }
-                                                        reducedReports += summary.take(12_000)
+                                                        reducedReports += summary.take(3_000)
                                                     }
                                                     storageAnalysisStageReports.clear()
                                                     storageAnalysisStageReports.addAll(reducedReports)
