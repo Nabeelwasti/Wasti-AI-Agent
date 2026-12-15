@@ -74,6 +74,11 @@ internal object NexusStorageKnowledgeScanner {
     internal fun shouldIgnoreBinaryFile(file: File): Boolean =
         file.extension.lowercase(Locale.ROOT) in ignoredBinaryExtensions
 
+    internal fun nextPageOffset(startOffset: Long, entriesVisited: Int, deferCurrentFile: Boolean): Long {
+        require(startOffset >= 0L && entriesVisited >= 0)
+        return startOffset + entriesVisited.toLong() - if (deferCurrentFile) 1L else 0L
+    }
+
     internal fun shouldTranscribeAudioDuringScan(extension: String, sizeBytes: Long, transcribedCount: Int): Boolean =
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") &&
             sizeBytes in 1..MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES && transcribedCount < MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE
@@ -343,7 +348,7 @@ internal object NexusStorageKnowledgeScanner {
 
         if (deferCurrentFile) session.pendingFile = fileForDeferredPage
         val hasMore = session.pendingFile != null || entries.hasNext()
-        val nextOffset = startOffset + visited - if (deferCurrentFile) 1L else 0L
+        val nextOffset = nextPageOffset(startOffset, visited, deferCurrentFile)
         session.nextOffset = nextOffset
         if (!hasMore) activeSession = null
         val indexDelta = NexusEncryptedDocumentIndex.merge(
