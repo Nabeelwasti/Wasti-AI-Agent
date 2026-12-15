@@ -83,6 +83,18 @@ internal object NexusEncryptedDocumentIndex {
     private fun manifestFile(context: Context) =
         AtomicFile(File(indexRoot(context), "manifest.json"))
 
+    private fun validatedShardFile(directory: File, bucket: String, fileName: String): File {
+        require(bucket.matches(Regex("[a-f0-9]{3}"))) { "The knowledge index manifest has an invalid shard key." }
+        require(fileName.matches(Regex("[a-f0-9]{3}-[a-f0-9]{64}\\.enc")) && fileName.startsWith("$bucket-")) {
+            "The knowledge index manifest contains an invalid shard filename."
+        }
+        val file = File(directory, fileName)
+        require(file.parentFile?.canonicalFile == directory.canonicalFile) {
+            "The knowledge index shard path is invalid."
+        }
+        return file
+    }
+
     /** Stable 12-bit partition key; exposed internally for deterministic tests. */
     internal fun shardId(path: String): String =
         sha256(path.toByteArray(Charsets.UTF_8)).take(SHARD_HASH_CHARS)
@@ -95,15 +107,8 @@ internal object NexusEncryptedDocumentIndex {
         val documents = mutableListOf<NexusIndexDocument>()
         val seenPaths = HashSet<String>()
         manifest.toSortedMap().forEach { (bucket, fileName) ->
-            require(bucket.matches(Regex("[a-f0-9]{3}"))) { "The knowledge index manifest has an invalid shard key." }
-            require(fileName.matches(Regex("[a-f0-9]{3}-[a-f0-9]{64}\\.enc"))) {
-                "The knowledge index manifest contains an invalid shard filename."
-            }
-            require(fileName.startsWith("$bucket-")) { "The knowledge index shard does not match its manifest key." }
-            val shard = File(directory, fileName)
-            require(shard.parentFile?.canonicalFile == directory.canonicalFile && shard.isFile) {
-                "A knowledge index shard is missing."
-            }
+            val shard = validatedShardFile(directory, bucket, fileName)
+            require(shard.isFile) { "A knowledge index shard is missing." }
             val bucketDocuments = readShard(shard)
             bucketDocuments.forEach { document ->
                 require(shardId(document.path) == bucket) { "A document is stored in the wrong knowledge index shard." }
@@ -133,7 +138,7 @@ internal object NexusEncryptedDocumentIndex {
         val buckets = (manifest.orEmpty().keys + legacyBuckets.keys + updatesByBucket.keys).toSortedSet()
         buckets.forEach { bucket ->
             val oldDocuments = when {
-                manifest != null -> manifest[bucket]?.let { readShard(File(directory, it)) }.orEmpty()
+                manifest != null -> manifest[bucket]?.let { readShard(validatedShardFile(directory, bucket, it)) }.orEmpty()
                 else -> legacyBuckets[bucket].orEmpty()
             }
             previousMetadata += oldDocuments.map { it.metadata }
@@ -265,7 +270,7 @@ internal object NexusEncryptedDocumentIndex {
     internal fun openReader(context: Context): NexusDocumentIndexReader {
         val manifest = readManifest(context)
         val legacy = if (manifest == null) readLegacyIndex(context) else emptyList()
-        val files = manifest.orEmpty().values.sorted().map { File(shardDirectory(context), it) }
+        val files = manifest.orEmpty().map { (bucket, name) -> validatedShardFile(shardDirectory(context), bucket, name) }.sortedBy { it.name }
         return NexusDocumentIndexReader(
             files = files,
             legacyDocuments = legacy,
@@ -337,6 +342,10 @@ internal object NexusEncryptedDocumentIndex {
 
     private fun readShard(file: File): List<NexusIndexDocument> {
         val encrypted = readBounded(file)
+        val expectedHash = file.name.substringAfter('-', "").removeSuffix(".enc")
+        require(expectedHash.matches(Regex("[a-f0-9]{64}")) && sha256(encrypted) == expectedHash) {
+            "The encrypted knowledge-index shard failed its filename integrity check."
+        }
         val input = DataInputStream(encrypted.inputStream())
         require(input.readInt() == MAGIC) { "The encrypted knowledge-index shard format is not recognized." }
         require(input.readInt() == FORMAT_VERSION) { "The encrypted knowledge-index shard needs a newer app version." }
@@ -376,7 +385,8 @@ internal object NexusEncryptedDocumentIndex {
         if (!atomic.baseFile.exists()) return null
         val root = JSONObject(atomic.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
         require(root.optInt("version") == FORMAT_VERSION) { "The knowledge-index manifest needs a newer app version." }
-        val shards = root.optJSONObject("shards") ?: JSONObject()
+        val shards = root.optJSONObject("shards")
+            ?: throw IllegalStateException("The knowledge-index manifest is missing its shard map.")
         return buildMap {
             val keys = shards.keys()
             while (keys.hasNext()) {
