@@ -54,74 +54,64 @@ internal object NexusIndexDeltaPlanner {
 }
 
 /**
- * Local encrypted full-text index for user-visible shared-storage documents.
+ * Transactional, sharded, encrypted full-text index for shared-storage documents.
  *
- * The entire index is encrypted with an AES-256-GCM key held by Android Keystore.
- * It lives in noBackupFilesDir, is never synced, and is never sent to an AI provider.
- * A file is considered reusable only while its canonical path, byte size and modified
- * timestamp still match. New/changed files are re-extracted on the next explicit scan.
+ * Each immutable shard is encrypted with AES-256-GCM using an Android Keystore key.
+ * An AtomicFile manifest switches the active shard set only after every new shard
+ * has been written successfully. A failed update therefore leaves the previous
+ * index readable. The legacy monolithic index is read and migrated on the next merge.
  */
 internal object NexusEncryptedDocumentIndex {
     private const val KEY_ALIAS = "wasti_nexus_document_index_v1"
-    private const val FORMAT_VERSION = 1
-    private const val MAX_INDEX_BYTES = 16 * 1024 * 1024
+    private const val FORMAT_VERSION = 2
+    private const val LEGACY_FORMAT_VERSION = 1
+    private const val MAX_SHARD_BYTES = 16 * 1024 * 1024
     private const val MAX_DOCUMENT_TEXT = 200_000
-    private const val MAGIC = 0x4E584931 // NXI1
+    private const val MAGIC = 0x4E584932 // NXI2
+    private const val LEGACY_MAGIC = 0x4E584931 // NXI1
+    private const val SHARD_HASH_CHARS = 3
 
-    private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "nexus-document-index.enc"))
+    private fun legacyFile(context: Context) =
+        AtomicFile(File(context.noBackupFilesDir, "nexus-document-index.enc"))
+
+    private fun indexRoot(context: Context) =
+        File(context.noBackupFilesDir, "nexus-document-index-v2")
+
+    private fun shardDirectory(context: Context) =
+        File(indexRoot(context), "shards")
+
+    private fun manifestFile(context: Context) =
+        AtomicFile(File(indexRoot(context), "manifest.json"))
+
+    /** Stable 12-bit partition key; exposed internally for deterministic tests. */
+    internal fun shardId(path: String): String =
+        sha256(path.toByteArray(Charsets.UTF_8)).take(SHARD_HASH_CHARS)
 
     @Synchronized
     fun load(context: Context): List<NexusIndexDocument> {
-        val atomic = file(context)
-        if (!atomic.baseFile.exists()) return emptyList()
-        val encrypted = atomic.openRead().use { input ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            var total = 0
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                total += count
-                require(total <= MAX_INDEX_BYTES) { "The encrypted knowledge index is unexpectedly large." }
-                output.write(buffer, 0, count)
+        val manifest = readManifest(context)
+        if (manifest == null) return readLegacyIndex(context)
+        val directory = shardDirectory(context)
+        val documents = mutableListOf<NexusIndexDocument>()
+        val seenPaths = HashSet<String>()
+        manifest.toSortedMap().forEach { (bucket, fileName) ->
+            require(bucket.matches(Regex("[a-f0-9]{3}"))) { "The knowledge index manifest has an invalid shard key." }
+            require(fileName.matches(Regex("[a-f0-9]{3}-[a-f0-9]{64}\\.enc"))) {
+                "The knowledge index manifest contains an invalid shard filename."
             }
-            output.toByteArray()
-        }
-        val input = DataInputStream(encrypted.inputStream())
-        require(input.readInt() == MAGIC) { "The knowledge index format is not recognized." }
-        require(input.readInt() == FORMAT_VERSION) { "The knowledge index needs a newer app version." }
-        val ivSize = input.readInt()
-        require(ivSize == 12) { "The encrypted knowledge index header is invalid." }
-        val iv = ByteArray(ivSize).also(input::readFully)
-        val ciphertext = ByteArray(input.available()).also(input::readFully)
-        require(ciphertext.isNotEmpty()) { "The encrypted knowledge index is empty or damaged." }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-        val plain = cipher.doFinal(ciphertext)
-        val root = JSONObject(String(plain, Charsets.UTF_8))
-        require(root.optInt("version") == FORMAT_VERSION) { "The knowledge index schema is not supported." }
-        val documents = root.optJSONArray("documents") ?: JSONArray()
-        return buildList {
-            for (i in 0 until documents.length()) {
-                val item = documents.optJSONObject(i) ?: continue
-                val path = item.optString("path")
-                val text = item.optString("text")
-                if (path.isBlank() || text.isBlank()) continue
-                add(
-                    NexusIndexDocument(
-                        metadata = NexusIndexMetadata(
-                            path = path,
-                            sizeBytes = item.optLong("sizeBytes"),
-                            modifiedAt = item.optLong("modifiedAt"),
-                            contentSha256 = item.optString("sha256")
-                        ),
-                        name = item.optString("name").take(180),
-                        mime = item.optString("mime").ifBlank { "application/octet-stream" },
-                        text = text.take(MAX_DOCUMENT_TEXT)
-                    )
-                )
+            require(fileName.startsWith("$bucket-")) { "The knowledge index shard does not match its manifest key." }
+            val shard = File(directory, fileName)
+            require(shard.parentFile?.canonicalFile == directory.canonicalFile && shard.isFile) {
+                "A knowledge index shard is missing."
+            }
+            val bucketDocuments = readShard(shard)
+            bucketDocuments.forEach { document ->
+                require(shardId(document.path) == bucket) { "A document is stored in the wrong knowledge index shard." }
+                require(seenPaths.add(document.path)) { "The knowledge index contains a duplicate document path." }
+                documents += document
             }
         }
+        return documents.sortedBy { it.path }
     }
 
     @Synchronized
@@ -149,17 +139,17 @@ internal object NexusEncryptedDocumentIndex {
                 (missing && pruneMissingFiles)
             ) {
                 // A stale excerpt must never be returned for a file that has changed.
-                // Missing paths are pruned only after a complete scan; changed paths
-                // and paths outside shared storage are invalidated immediately.
+                // Missing paths are pruned only after a complete scan.
                 merged.remove(path)
             }
         }
+
         val current = merged.values.sortedBy { it.path }
         val delta = NexusIndexDeltaPlanner.plan(
             existing.map { it.metadata },
             current.map { it.metadata }
         )
-        write(context, current)
+        commitShards(context, existing, current)
         return delta
     }
 
@@ -171,7 +161,7 @@ internal object NexusEncryptedDocumentIndex {
         val candidates = load(context).mapNotNull { document ->
             val file = File(document.path)
             if (!NexusFileSearch.isWithinAnyRoot(roots, file) || !file.isFile ||
-                !NexusStorageKnowledgeScanner.isSupportedExtension(file.extension) ||
+                NexusStorageKnowledgeScanner.detectFileExtension(file) == null ||
                 file.length() != document.metadata.sizeBytes ||
                 file.lastModified() != document.metadata.modifiedAt ||
                 runCatching { sha256(file) != document.metadata.contentSha256 }.getOrDefault(true)
@@ -230,7 +220,43 @@ internal object NexusEncryptedDocumentIndex {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun write(context: Context, documents: List<NexusIndexDocument>) {
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun commitShards(
+        context: Context,
+        previous: List<NexusIndexDocument>,
+        current: List<NexusIndexDocument>
+    ) {
+        val directory = shardDirectory(context)
+        require(directory.exists() || directory.mkdirs()) { "Could not create the encrypted knowledge index directory." }
+        val oldBuckets = previous.groupBy { shardId(it.path) }
+        val newBuckets = current.groupBy { shardId(it.path) }
+        val active = readManifest(context)?.toMutableMap() ?: mutableMapOf()
+
+        (oldBuckets.keys + newBuckets.keys).toSortedSet().forEach { bucket ->
+            val documents = newBuckets[bucket].orEmpty().sortedBy { it.path }
+            if (documents.isEmpty()) {
+                active.remove(bucket)
+            } else if (oldBuckets[bucket] != documents || bucket !in active) {
+                active[bucket] = writeShard(directory, bucket, documents)
+            }
+        }
+
+        // Atomic manifest replacement is the transaction commit point. Until this
+        // succeeds, readers continue to use the complete previous shard generation.
+        writeManifest(context, active.toSortedMap())
+        val retained = active.values.toSet()
+        directory.listFiles()?.filter { it.isFile && it.name.endsWith(".enc") && it.name !in retained }
+            ?.forEach { it.delete() }
+        legacyFile(context).baseFile.takeIf { it.exists() }?.delete()
+    }
+
+    private fun writeShard(
+        directory: File,
+        bucket: String,
+        documents: List<NexusIndexDocument>
+    ): String {
         val json = JSONObject().put("version", FORMAT_VERSION).put("documents", JSONArray().apply {
             documents.forEach { document ->
                 put(JSONObject()
@@ -243,29 +269,171 @@ internal object NexusEncryptedDocumentIndex {
                     .put("text", document.text))
             }
         }).toString().toByteArray(Charsets.UTF_8)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val ciphertext = cipher.doFinal(json)
+        val encrypted = encrypt(json)
         val bytes = ByteArrayOutputStream().use { output ->
             DataOutputStream(output).use { data ->
                 data.writeInt(MAGIC)
                 data.writeInt(FORMAT_VERSION)
-                data.writeInt(cipher.iv.size)
-                data.write(cipher.iv)
-                data.write(ciphertext)
+                data.writeInt(encrypted.first.size)
+                data.write(encrypted.first)
+                data.write(encrypted.second)
             }
             output.toByteArray()
         }
-        require(bytes.size <= MAX_INDEX_BYTES) { "The encrypted knowledge index is too large to store safely." }
-        val atomic = file(context)
+        require(bytes.size <= MAX_SHARD_BYTES) {
+            "One encrypted knowledge-index shard exceeds 16 MB. The index was not changed; retry after storage cleanup."
+        }
+        val fileName = "\${bucket}-\${sha256(bytes)}.enc"
+        val target = AtomicFile(File(directory, fileName))
+        if (!target.baseFile.exists()) {
+            val stream = target.startWrite()
+            try {
+                stream.write(bytes)
+                stream.fd.sync()
+                target.finishWrite(stream)
+            } catch (error: Exception) {
+                target.failWrite(stream)
+                throw error
+            }
+        }
+        return fileName
+    }
+
+    private fun readShard(file: File): List<NexusIndexDocument> {
+        val encrypted = readBounded(file)
+        val input = DataInputStream(encrypted.inputStream())
+        require(input.readInt() == MAGIC) { "The encrypted knowledge-index shard format is not recognized." }
+        require(input.readInt() == FORMAT_VERSION) { "The encrypted knowledge-index shard needs a newer app version." }
+        val ivSize = input.readInt()
+        require(ivSize == 12) { "The encrypted knowledge-index shard header is invalid." }
+        val iv = ByteArray(ivSize).also(input::readFully)
+        val ciphertext = ByteArray(input.available()).also(input::readFully)
+        require(ciphertext.isNotEmpty()) { "The encrypted knowledge-index shard is empty or damaged." }
+        val root = JSONObject(String(decrypt(iv, ciphertext), Charsets.UTF_8))
+        require(root.optInt("version") == FORMAT_VERSION) { "The knowledge-index shard schema is not supported." }
+        val documents = root.optJSONArray("documents") ?: JSONArray()
+        return buildList {
+            for (i in 0 until documents.length()) {
+                val item = documents.optJSONObject(i) ?: continue
+                val path = item.optString("path")
+                val text = item.optString("text")
+                if (path.isBlank() || text.isBlank()) continue
+                add(
+                    NexusIndexDocument(
+                        metadata = NexusIndexMetadata(
+                            path = path,
+                            sizeBytes = item.optLong("sizeBytes"),
+                            modifiedAt = item.optLong("modifiedAt"),
+                            contentSha256 = item.optString("sha256")
+                        ),
+                        name = item.optString("name").take(180),
+                        mime = item.optString("mime").ifBlank { "application/octet-stream" },
+                        text = text.take(MAX_DOCUMENT_TEXT)
+                    )
+                )
+            }
+        }
+    }
+
+    private fun readManifest(context: Context): Map<String, String>? {
+        val atomic = manifestFile(context)
+        if (!atomic.baseFile.exists()) return null
+        val root = JSONObject(atomic.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
+        require(root.optInt("version") == FORMAT_VERSION) { "The knowledge-index manifest needs a newer app version." }
+        val shards = root.optJSONObject("shards") ?: JSONObject()
+        return buildMap {
+            val keys = shards.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                put(key, shards.getString(key))
+            }
+        }
+    }
+
+    private fun writeManifest(context: Context, shards: Map<String, String>) {
+        val root = indexRoot(context)
+        require(root.exists() || root.mkdirs()) { "Could not create the knowledge-index manifest directory." }
+        val bytes = JSONObject().put("version", FORMAT_VERSION).put("shards", JSONObject(shards)).toString()
+            .toByteArray(Charsets.UTF_8)
+        val atomic = manifestFile(context)
         val stream = atomic.startWrite()
         try {
             stream.write(bytes)
+            stream.fd.sync()
             atomic.finishWrite(stream)
         } catch (error: Exception) {
             atomic.failWrite(stream)
             throw error
         }
+    }
+
+    private fun readLegacyIndex(context: Context): List<NexusIndexDocument> {
+        val atomic = legacyFile(context)
+        if (!atomic.baseFile.exists()) return emptyList()
+        val encrypted = readBounded(atomic.openRead())
+        val input = DataInputStream(encrypted.inputStream())
+        require(input.readInt() == LEGACY_MAGIC) { "The legacy knowledge index format is not recognized." }
+        require(input.readInt() == LEGACY_FORMAT_VERSION) { "The legacy knowledge index needs a newer app version." }
+        val ivSize = input.readInt()
+        require(ivSize == 12) { "The legacy encrypted knowledge index header is invalid." }
+        val iv = ByteArray(ivSize).also(input::readFully)
+        val ciphertext = ByteArray(input.available()).also(input::readFully)
+        require(ciphertext.isNotEmpty()) { "The legacy encrypted knowledge index is empty or damaged." }
+        val root = JSONObject(String(decrypt(iv, ciphertext), Charsets.UTF_8))
+        require(root.optInt("version") == LEGACY_FORMAT_VERSION) { "The legacy knowledge index schema is not supported." }
+        val documents = root.optJSONArray("documents") ?: JSONArray()
+        return buildList {
+            for (i in 0 until documents.length()) {
+                val item = documents.optJSONObject(i) ?: continue
+                val path = item.optString("path")
+                val text = item.optString("text")
+                if (path.isBlank() || text.isBlank()) continue
+                add(
+                    NexusIndexDocument(
+                        metadata = NexusIndexMetadata(
+                            path = path,
+                            sizeBytes = item.optLong("sizeBytes"),
+                            modifiedAt = item.optLong("modifiedAt"),
+                            contentSha256 = item.optString("sha256")
+                        ),
+                        name = item.optString("name").take(180),
+                        mime = item.optString("mime").ifBlank { "application/octet-stream" },
+                        text = text.take(MAX_DOCUMENT_TEXT)
+                    )
+                )
+            }
+        }
+    }
+
+    private fun readBounded(file: File): ByteArray =
+        file.inputStream().use { readBounded(it) }
+
+    private fun readBounded(input: java.io.InputStream): ByteArray {
+        input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= MAX_SHARD_BYTES) { "The encrypted knowledge index shard is unexpectedly large." }
+                output.write(buffer, 0, count)
+            }
+            return output.toByteArray()
+        }
+    }
+
+    private fun encrypt(plain: ByteArray): Pair<ByteArray, ByteArray> {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        return cipher.iv to cipher.doFinal(plain)
+    }
+
+    private fun decrypt(iv: ByteArray, ciphertext: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        return cipher.doFinal(ciphertext)
     }
 
     private fun getOrCreateKey(): SecretKey {
@@ -294,9 +462,14 @@ internal object NexusEncryptedDocumentIndex {
         "md" -> "text/markdown"
         "csv" -> "text/csv"
         "json" -> "application/json"
+        "xml" -> "application/xml"
+        "html", "htm" -> "text/html"
         "jpg", "jpeg" -> "image/jpeg"
         "png" -> "image/png"
         "webp" -> "image/webp"
+        "heic", "heif" -> "image/heic"
+        "mp4", "mkv", "mov", "webm", "3gp" -> "video/*"
+        "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr" -> "audio/*"
         else -> "application/octet-stream"
     }
 }
