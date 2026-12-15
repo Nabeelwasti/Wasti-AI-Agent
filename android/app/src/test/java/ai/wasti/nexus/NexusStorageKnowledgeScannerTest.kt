@@ -107,10 +107,10 @@ class NexusStorageKnowledgeScannerTest {
         }
     }
 
-    @Test fun boundsAutomaticAudioTranscriptionForFullStorageScans() {
+    @Test fun boundsAutomaticAudioTranscriptionPerScanPage() {
         assertTrue(NexusStorageKnowledgeScanner.shouldTranscribeAudioDuringScan("mp3", 20L * 1024 * 1024, 0))
         assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeAudioDuringScan("mp3", 120L * 1024 * 1024, 0))
-        assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeAudioDuringScan("wav", 20L * 1024 * 1024, NexusStorageKnowledgeScanner.MAX_AUDIO_TRANSCRIPTIONS_PER_SCAN))
+        assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeAudioDuringScan("wav", 20L * 1024 * 1024, NexusStorageKnowledgeScanner.MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE))
         assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeAudioDuringScan("mp4", 20L * 1024 * 1024, 0))
     }
 
