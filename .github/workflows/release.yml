@@ -20,11 +20,11 @@ on:
 
 permissions:
   contents: read
-  actions: read
+  actions: write
 
 concurrency:
-  group: nexus-release-emulator-v3-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: nexus-release-emulator-v4-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   signed-release:
@@ -34,6 +34,16 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
+      - name: Cancel superseded queued release runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --jq '.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber) and .head_sha != env.GITHUB_SHA and (.status == "queued" or .status == "in_progress")) | .id' "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?branch=main&per_page=100" |
+            while IFS= read -r run_id; do
+              [ -n "$run_id" ] || continue
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id/cancel" || true
+            done
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
