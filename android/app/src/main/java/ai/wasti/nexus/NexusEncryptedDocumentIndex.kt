@@ -538,15 +538,17 @@ internal class NexusDocumentIndexLookup(
     private val directory: File,
     private val readShard: (File) -> List<NexusIndexDocument>
 ) {
-    private val cache = HashMap<String, Map<String, NexusIndexDocument>>()
+    // Keep only a few decrypted shards resident while a long storage scan runs.
+    private val cache = LinkedHashMap<String, Map<String, NexusIndexDocument>>(8, 0.75f, true)
 
     fun find(path: String): NexusIndexDocument? {
         legacyDocuments[path]?.let { return it }
         val bucket = NexusEncryptedDocumentIndex.shardId(path)
         val fileName = manifest[bucket] ?: return null
-        val documents = cache.getOrPut(bucket) {
-            readShard(File(directory, fileName)).associateBy { it.path }
+        if (!cache.containsKey(bucket)) {
+            if (cache.size >= 4) cache.remove(cache.keys.first())
+            cache[bucket] = readShard(File(directory, fileName)).associateBy { it.path }
         }
-        return documents[path]
+        return cache[bucket]?.get(path)
     }
 }
