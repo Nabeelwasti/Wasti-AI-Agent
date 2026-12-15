@@ -121,7 +121,7 @@ class NexusStorageKnowledgeScannerTest {
     @Test fun usesLargerBoundForMediaThanDocuments() {
         assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("mp4"))
         assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("mp3"))
-        assertEquals(20L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("pdf"))
+        assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("pdf"))
     }
 
     @Test fun ignoresLargeModelAndApplicationBinaries() {
