@@ -63,7 +63,7 @@ internal object NexusDocumentExtractor {
                 withContext(Dispatchers.IO) { readBounded(context, uri) }
                 analyzeImage(context, uri)
             }
-            else -> throw IllegalArgumentException("Supported rich documents: PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP. Images: JPEG, PNG, WebP, HEIC. Video: MP4, MKV, WebM, 3GP and MOV.")
+            else -> throw IllegalArgumentException("Supported rich documents: PDF, RTF, EPUB, DOCX, XLSX, PPTX, ODT, ODS and ODP. Images: JPEG, PNG, WebP, HEIC. Video: MP4, MKV, WebM, 3GP and MOV.")
         }
     }
 
