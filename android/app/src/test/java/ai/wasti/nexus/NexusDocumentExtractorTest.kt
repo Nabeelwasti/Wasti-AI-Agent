@@ -5,6 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NexusDocumentExtractorTest {
+    @Test fun offlineOcrAdvertisesOnlyBundledScriptModels() {
+        assertEquals(
+            listOf("Latin", "Chinese", "Devanagari", "Japanese", "Korean"),
+            NexusDocumentExtractor.offlineOcrScriptLabels()
+        )
+    }
+
     @Test fun extractsWordAndSpreadsheetTextWithoutExternalEntities() {
         val xml = """<?xml version="1.0"?><root><w:p xmlns:w="urn:w"><w:r><w:t>Hello world</w:t></w:r></w:p><c><v>42</v></c></root>"""
         val text = NexusDocumentExtractor.extractOfficeXmlText(xml.toByteArray())
