@@ -43,7 +43,7 @@ internal object NexusStorageKnowledgeScanner {
     private val supported = setOf(
         "txt", "md", "csv", "json", "xml", "html", "htm", "log", "kt", "kts",
         "java", "py", "js", "ts", "css", "yaml", "yml", "ini", "conf",
-        "properties", "sql", "sh", "pdf", "docx", "xlsx", "pptx", "odt",
+        "properties", "sql", "sh", "pdf", "rtf", "epub", "docx", "xlsx", "pptx", "odt",
         "ods", "odp", "jpg", "jpeg", "png", "webp", "heic", "heif",
         "mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr"
     )
@@ -94,6 +94,7 @@ internal object NexusStorageKnowledgeScanner {
         } }.getOrNull() ?: return null
         fun starts(vararg bytes: Int) = header.size >= bytes.size && bytes.indices.all { (header[it].toInt() and 255) == bytes[it] }
         if (starts(37, 80, 68, 70, 45)) return "pdf"
+        if (header.size >= 5 && String(header, 0, 5, Charsets.US_ASCII) == "{\\rtf") return "rtf"
         if (starts(137, 80, 78, 71, 13, 10, 26, 10)) return "png"
         if (starts(255, 216, 255)) return "jpg"
         if (header.size >= 12 && String(header, 0, 4, Charsets.US_ASCII) == "RIFF") {
@@ -126,6 +127,7 @@ internal object NexusStorageKnowledgeScanner {
                     zip.getInputStream(entry).bufferedReader().use { it.readText() }
                 }
                 when {
+                    "META-INF/container.xml" in names -> "epub"
                     "word/document.xml" in names -> "docx"
                     "xl/workbook.xml" in names -> "xlsx"
                     "ppt/presentation.xml" in names -> "pptx"
