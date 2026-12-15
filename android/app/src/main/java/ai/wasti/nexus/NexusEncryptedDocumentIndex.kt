@@ -156,7 +156,9 @@ internal object NexusEncryptedDocumentIndex {
                     candidate.length() != document.metadata.sizeBytes ||
                         candidate.lastModified() != document.metadata.modifiedAt
                     )
-                if (!NexusFileSearch.isWithinAnyRoot(roots, candidate) || changed ||
+                val contentChanged = pruneMissingFiles && candidate.isFile &&
+                    runCatching { sha256(candidate) != document.metadata.contentSha256 }.getOrDefault(true)
+                if (!NexusFileSearch.isWithinAnyRoot(roots, candidate) || changed || contentChanged ||
                     (missing && pruneMissingFiles)
                 ) {
                     // A stale excerpt must never be returned for a changed file.
