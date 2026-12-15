@@ -293,6 +293,7 @@ internal object NexusStorageKnowledgeScanner {
                     sources += NexusAnalysisSource(file.name.take(180), canonicalPath.take(700), cached.text)
                     outputChars += cached.text.length
                     extracted++
+                    if (cached.text.length >= NexusDocumentExtractor.MAX_OUTPUT_CHARS) contentTruncated = true
                     reusedFromIndex++
                     continue
                 }
