@@ -375,7 +375,7 @@ internal object NexusDocumentExtractor {
         val pageLimit = pdfPageLimit(document.numberOfPages)
         val stripper = PDFTextStripper().apply { sortByPosition = true }
         val renderer = PDFRenderer(document)
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val recognizers = createOfflineTextRecognizers()
         val output = StringBuilder()
         var ocrPages = 0
         var outputTruncated = false
@@ -397,7 +397,7 @@ internal object NexusDocumentExtractor {
                         val bitmap = renderer.renderImage(pageIndex, scale, ImageType.RGB)
                         ocrPages++
                         try {
-                            val recognized = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text.trim()
+                            val recognized = recognizeAllOfflineScriptsBlocking(InputImage.fromBitmap(bitmap, 0), recognizers)
                             if (recognized.isNotBlank()) recognized else selectable
                         } finally {
                             bitmap.recycle()
@@ -414,7 +414,7 @@ internal object NexusDocumentExtractor {
                 }
             }
         } finally {
-            recognizer.close()
+            recognizers.forEach { it.close() }
         }
         val result = output.toString().trim().take(MAX_OUTPUT_CHARS)
         require(result.isNotBlank()) {
@@ -423,6 +423,7 @@ internal object NexusDocumentExtractor {
         val note = buildString {
             if (outputTruncated) append("\n\n[Text extraction reached the $MAX_OUTPUT_CHARS character safety ceiling before all pages were processed.]")
             if (ocrPages >= MAX_PDF_OCR_PAGES) append("\n\n[Scanned-page OCR is limited to $MAX_PDF_OCR_PAGES pages per import; selectable text is still extracted from every processed page.]")
+            append("\n\n[Offline OCR scripts: Latin, Chinese, Devanagari, Japanese and Korean. Arabic and Urdu script OCR is not provided by the bundled ML Kit recognizers and may be missed.]")
         }
         return (result + note).take(MAX_OUTPUT_CHARS)
     }
