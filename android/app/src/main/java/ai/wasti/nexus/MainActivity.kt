@@ -2028,8 +2028,12 @@ private fun NexusScreen(
                                         }
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
                                         val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
-                                        var storageAnalysisStages: List<NexusAnalysisStage> = emptyList()
                                         var storageAnalysisEmptyEvidenceMessage: String? = null
+                                        var storageAnalysisTotalStages = 0
+                                        val storageAnalysisStageReports = mutableListOf<String>()
+                                        var storageAnalysisDirectReport: String? = null
+                                        var storageAnalysisReportsHierarchical = false
+                                        var storageAnalysisSynthesisRound = 1
                                         var searchedFileHits: List<NexusFileHit> = emptyList()
                                         if (!storageAnalysisRequest) {
                                             lastAnalysisSourceFiles = emptyList()
@@ -2068,34 +2072,77 @@ private fun NexusScreen(
                                             textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, searchedFileHits)
                                             activityStatus = "Found ${searchedFileHits.size} candidate files · asking the selected brain to evaluate relevance…"
                                         } else if (storageAnalysisRequest) {
-                                            activityStatus = "Scanning supported files on this phone locally…"
+                                            activityStatus = "Scanning all accessible shared storage locally…"
                                             val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
-                                            val scan = withContext(Dispatchers.IO) {
-                                                NexusStorageKnowledgeScanner.scan(context) { visited, extracted ->
-                                                    if (visited % 20 == 0 || (extracted > 0 && extracted % 10 == 0)) {
-                                                        progressHandler.post {
-                                                            activityStatus = "Inspecting storage · $visited entries visited · $extracted files extracted"
+                                            val sourcePaths = linkedSetOf<String>()
+                                            val unsupportedTypes = linkedMapOf<String, Int>()
+                                            var scanOffset = 0L
+                                            var scanPages = 0
+                                            var entriesVisited = 0
+                                            var filesExtracted = 0
+                                            var filesReused = 0
+                                            var filesAddedOrUpdated = 0
+                                            var filesRemoved = 0
+                                            var filesUnsupported = 0
+                                            var filesTooLarge = 0
+                                            var extractionErrors = 0
+                                            var extractedCharacters = 0
+                                            var contentTruncated = false
+                                            while (true) {
+                                                val previousOffset = scanOffset
+                                                val page = withContext(Dispatchers.IO) {
+                                                    NexusStorageKnowledgeScanner.scan(context, startOffset = scanOffset) { visited, extracted ->
+                                                        if (visited % 20 == 0 || (extracted > 0 && extracted % 10 == 0)) {
+                                                            progressHandler.post {
+                                                                activityStatus = "Inspecting storage page ${scanPages + 1} · $visited entries · $extracted files extracted"
+                                                            }
                                                         }
                                                     }
                                                 }
+                                                scanPages++
+                                                entriesVisited = (entriesVisited.toLong() + page.entriesVisited).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                filesExtracted = (filesExtracted.toLong() + page.filesExtracted).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                filesReused = (filesReused.toLong() + page.filesReusedFromIndex).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                filesAddedOrUpdated = (filesAddedOrUpdated.toLong() + page.filesAddedOrUpdatedInIndex).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                filesRemoved = (filesRemoved.toLong() + page.filesRemovedFromIndex).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                filesUnsupported = (filesUnsupported.toLong() + page.filesSkippedAsUnsupported).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                filesTooLarge = (filesTooLarge.toLong() + page.filesSkippedAsTooLarge).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                extractionErrors = (extractionErrors.toLong() + page.extractionErrors).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                extractedCharacters = (extractedCharacters.toLong() + page.totalExtractedCharacters).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                contentTruncated = contentTruncated || page.contentTruncated
+                                                sourcePaths.addAll(page.sources.map { it.path })
+                                                page.unsupportedFileTypes.forEach { (extension, count) ->
+                                                    unsupportedTypes[extension] = ((unsupportedTypes[extension] ?: 0).toLong() + count)
+                                                        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                }
+                                                scanOffset = page.nextOffset
+                                                if (!page.hasMore) break
+                                                check(scanOffset > previousOffset) {
+                                                    "The shared-storage scan could not advance its cursor. Stop and retry rather than looping forever."
+                                                }
+                                                activityStatus = "Continuing complete storage scan · page $scanPages · $entriesVisited entries visited · $filesExtracted files extracted"
                                             }
-                                            lastAnalysisSourceFiles = scan.sources.map { it.path }
-                                            storageAnalysisEmptyEvidenceMessage = NexusStorageScanDiagnostics.emptyEvidenceMessage(scan)
-                                            lastAnalysisCoverage = "Visited ${scan.entriesVisited} shared-storage entries; extracted ${scan.filesExtracted} supported files (${scan.filesReusedFromIndex} reused from the encrypted on-device index, ${scan.filesAddedOrUpdatedInIndex} added/updated, ${scan.filesRemovedFromIndex} deleted entries pruned); ${scan.filesSkippedAsUnsupported} unsupported; ${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; ${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}. Extracted text is stored only in an AES-256-GCM encrypted local index. All extracted text is divided into bounded inference stages; each model request receives only one stage. Scanner limits and extraction errors remain explicit coverage limitations."
-                                            activityStatus = "Building evidence index from ${scan.filesExtracted} extracted files…"
-                                            val evidence = NexusAnalysisPlan.selectRelevantEvidence(
-                                                submittedPrompt, scan.sources, maxChunks = 8, charsPerChunk = 1_200
+                                            lastAnalysisSourceFiles = sourcePaths.toList()
+                                            val completeScan = NexusStorageScanResult(
+                                                sources = emptyList(),
+                                                entriesVisited = entriesVisited,
+                                                filesExtracted = filesExtracted,
+                                                filesReusedFromIndex = filesReused,
+                                                filesAddedOrUpdatedInIndex = filesAddedOrUpdated,
+                                                filesRemovedFromIndex = filesRemoved,
+                                                filesSkippedAsUnsupported = filesUnsupported,
+                                                filesSkippedAsTooLarge = filesTooLarge,
+                                                extractionErrors = extractionErrors,
+                                                truncated = contentTruncated,
+                                                totalExtractedCharacters = extractedCharacters,
+                                                unsupportedFileTypes = unsupportedTypes.toMap(),
+                                                nextOffset = scanOffset,
+                                                hasMore = false,
+                                                contentTruncated = contentTruncated
                                             )
-                                            textContextPrompt = NexusAnalysisPlan.buildAnalysisPrompt(
-                                                submittedPrompt, evidence, lastAnalysisCoverage
-                                            )
-                                            val completeChunks = NexusAnalysisPlan.chunkEvidence(
-                                                scan.sources, maxChars = 1_200
-                                            )
-                                            storageAnalysisStages = NexusAnalysisPlan.buildStages(
-                                                submittedPrompt, completeChunks, chunksPerStage = 8
-                                            )
-                                            activityStatus = "Storage scan complete. Prepared ${storageAnalysisStages.size} analysis stages across ${completeChunks.size} evidence chunks…"
+                                            storageAnalysisEmptyEvidenceMessage = NexusStorageScanDiagnostics.emptyEvidenceMessage(completeScan)
+                                            lastAnalysisCoverage = "Completed $scanPages bounded scan pages across $entriesVisited accessible shared-storage entries; extracted $filesExtracted supported files ($filesReused reused from the encrypted on-device index, $filesAddedOrUpdated added/updated, $filesRemoved missing or changed entries pruned); $filesUnsupported unsupported; $filesTooLarge skipped by format or page input budgets; $extractionErrors extraction errors; $extractedCharacters characters extracted; contentTruncated=$contentTruncated. Extracted text is stored only in the AES-256-GCM encrypted local index. Evidence is streamed from encrypted shards into bounded model stages. Unsupported formats, Android-inaccessible folders, and extractor-reported truncation remain explicit coverage limitations."
+                                            activityStatus = "Storage scan complete · $filesExtracted files indexed across $scanPages pages. Preparing streamed evidence analysis…"
                                         }
                                         // Retrieval and routing must use the user's query, not extracted file contents.
                                         // Otherwise arbitrary document text can trigger unrelated app knowledge,
