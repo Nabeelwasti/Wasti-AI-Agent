@@ -7,7 +7,7 @@ internal object NexusStorageScanDiagnostics {
         appendLine(
             "Scan report: ${scan.entriesVisited} entries visited; ${scan.filesExtracted} files yielded text; " +
                 "${scan.filesReusedFromIndex} reused from the encrypted index; ${scan.filesSkippedAsUnsupported} unsupported; " +
-                "${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.extractionErrors} extraction errors; " +
+                "${scan.filesSkippedAsTooLarge} skipped by size limits; ${scan.filesSkippedAsInaccessible} unreadable; ${scan.extractionErrors} extraction errors; " +
                 "${scan.totalExtractedCharacters} characters extracted; truncated=${scan.truncated}."
         )
         appendLine("What to check:")
@@ -26,6 +26,9 @@ internal object NexusStorageScanDiagnostics {
         }
         if (scan.filesSkippedAsTooLarge > 0) {
             appendLine("- Plain-text files are limited to 4 MB each; PDFs are streamed from disk up to 512 MB and 5,000 pages (scanned-page OCR is limited to 20 pages per PDF); Office, RTF and EPUB documents remain limited to 20 MB each. Audio/video files can be up to 512 MB each, with a 1 GB input budget per page. NEXUS continues through additional pages automatically and transcribes up to five audio files per page, each up to 100 MB; larger or additional audio files contribute metadata only. Larger files are reported as skipped rather than loaded into memory.")
+        }
+        if (scan.filesSkippedAsInaccessible > 0) {
+            appendLine("- Some files were visible in the directory listing but Android could not open them. This is reported separately from missing storage permission and unsupported file formats.")
         }
         if (scan.extractionErrors > 0) {
             appendLine("- Some supported files failed extraction. Check for password-protected/corrupt PDFs or Office files, unreadable files, poor-quality scans, unsupported media codecs, and whether an offline speech language pack is installed.")
