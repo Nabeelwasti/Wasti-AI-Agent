@@ -2726,6 +2726,29 @@ private fun NexusScreen(
                 }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (NexusSystemAccess.hasAllFilesAccess()) "Persistent shared storage, file search & analysis · enabled" else "Enable shared storage for model files, search & analysis")
                 }
+                OutlinedButton(onClick = {
+                    if (!NexusSystemAccess.hasAllFilesAccess()) {
+                        answer = "Enable All files access first. Android will ask you to grant it in system settings."
+                        NexusSystemAccess.openAllFilesAccess(context)
+                    } else {
+                        runCatching { NexusStorageIndexWork.enqueue(context) }
+                            .onSuccess { answer = "Background indexing was queued. NEXUS will process small resumable pages and show progress in an ongoing Android notification. You can keep using the app." }
+                            .onFailure { answer = "Could not queue background indexing: ${it.message.orEmpty()}" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Start resumable background storage indexing")
+                }
+                OutlinedButton(onClick = {
+                    NexusStorageIndexWork.cancel(context)
+                    answer = "Background storage-index cancellation requested. The current page will stop at its next safe checkpoint."
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancel background storage indexing")
+                }
+                Text(
+                    "Background indexing stores extracted text only in the encrypted on-device index. It processes bounded pages, can resume after process interruption, and does not upload files. Android may defer or stop long-running work under battery and job quotas; open the app and retry if Android pauses it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = allowFileContextOnline,
