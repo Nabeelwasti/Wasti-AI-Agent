@@ -2430,12 +2430,38 @@ private fun NexusScreen(
                                                 }
                                             }
                                             singleStageReport ?: run {
+                                                // Reduce large report collections in bounded groups. This prevents
+                                                // the old fixed 24k synthesis budget from failing after 48 stages
+                                                // or creating one oversized final model prompt.
+                                                var synthesisRound = 1
+                                                while (stageReports.size > 4) {
+                                                    val batches = NexusAnalysisPlan.buildSynthesisBatches(stageReports, reportsPerBatch = 4)
+                                                    val reducedReports = mutableListOf<String>()
+                                                    batches.forEachIndexed { batchIndex, batch ->
+                                                        activityStatus = "Reconciling collection evidence · synthesis round $synthesisRound · batch ${batchIndex + 1} of ${batches.size}"
+                                                        streamingResponse = ""
+                                                        val intermediatePrompt = NexusAnalysisPlan.buildIntermediateSynthesisPrompt(
+                                                            submittedPrompt, synthesisRound, batchIndex + 1, batches.size,
+                                                            batch, lastAnalysisCoverage
+                                                        )
+                                                        val intermediateResult = inferWithSelectedRoute(intermediatePrompt, intermediatePrompt)
+                                                        require(intermediateResult.isNotBlank()) {
+                                                            "Collection synthesis round $synthesisRound batch ${batchIndex + 1} returned no report. The final report is incomplete."
+                                                        }
+                                                        reducedReports += intermediateResult.take(12_000)
+                                                    }
+                                                    stageReports.clear()
+                                                    stageReports.addAll(reducedReports)
+                                                    synthesisRound++
+                                                }
                                                 activityStatus = "Synthesizing ${stages.size} completed document-analysis stages…"
                                                 streamingResponse = ""
                                                 val synthesisPrompt = NexusAnalysisPlan.buildSynthesisPrompt(
-                                                    submittedPrompt, stages.size, stageReports, lastAnalysisCoverage
+                                                    submittedPrompt, stages.size, stageReports, lastAnalysisCoverage,
+                                                    completedStages = stages.size,
+                                                    reportsAreHierarchicalSummaries = synthesisRound > 1
                                                 )
-                                                // Synthesis is restricted to the stage-derived evidence summaries.
+                                                // Final synthesis is restricted to the bounded stage-derived summaries.
                                                 inferWithSelectedRoute(synthesisPrompt, synthesisPrompt)
                                             }
                                         } else {
