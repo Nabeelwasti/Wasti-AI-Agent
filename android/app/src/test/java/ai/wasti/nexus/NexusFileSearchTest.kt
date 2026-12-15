@@ -176,7 +176,7 @@ class NexusFileSearchTest {
         val directory = Files.createTempDirectory("nexus-bounded-read").toFile()
         val valid = File(directory, "valid.txt").apply { writeText("safe text") }
         val oversized = File(directory, "oversized.txt").apply {
-            writeBytes(ByteArray(1024 * 1024 + 1) { 'x'.code.toByte() })
+            writeBytes(ByteArray(4 * 1024 * 1024 + 1) { 'x'.code.toByte() })
         }
         try {
             assertEquals("safe text", NexusFileSearch.readTextBounded(valid)?.first)
