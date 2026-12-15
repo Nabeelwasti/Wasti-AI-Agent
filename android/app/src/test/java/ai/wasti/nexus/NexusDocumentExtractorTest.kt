@@ -20,8 +20,8 @@ class NexusDocumentExtractorTest {
 
     @Test fun pdfPagePlanningCoversEveryPageWithinTheDocumentSafetyCeiling() {
         assertEquals(1, NexusDocumentExtractor.pdfPageLimit(1))
-        assertEquals(500, NexusDocumentExtractor.pdfPageLimit(500))
-        assertTrue(runCatching { NexusDocumentExtractor.pdfPageLimit(501) }.isFailure)
+        assertEquals(5_000, NexusDocumentExtractor.pdfPageLimit(5_000))
+        assertTrue(runCatching { NexusDocumentExtractor.pdfPageLimit(5_001) }.isFailure)
     }
 
     @Test fun videoSamplingIsEvenlySpacedAndBounded() {
