@@ -99,6 +99,31 @@ class NexusAnalysisPlanTest {
         assertTrue(NexusAnalysisPlan.stageReportCharacterBudget(2) > 450)
     }
 
+    @Test fun synthesisBudgetRemainsValidForVeryLargeCollections() {
+        assertEquals(500, NexusAnalysisPlan.stageReportCharacterBudget(49))
+        assertEquals(500, NexusAnalysisPlan.stageReportCharacterBudget(10_000))
+    }
+
+    @Test fun hierarchicalSynthesisBatchesEveryReportExactlyOnce() {
+        val reports = (1..1_003).map { "report-$it | /docs/$it.txt" }
+        val batches = NexusAnalysisPlan.buildSynthesisBatches(reports, reportsPerBatch = 4)
+        assertEquals(251, batches.size)
+        assertEquals(reports, batches.flatten())
+        assertTrue(batches.all { it.size in 1..4 })
+    }
+
+    @Test fun intermediateSynthesisPreservesEvidenceAndTreatsReportsAsUntrusted() {
+        val prompt = NexusAnalysisPlan.buildIntermediateSynthesisPrompt(
+            "Analyze my files", 2, 1, 3,
+            listOf("Finding from /docs/a.pdf, part 2", "Contradiction in /docs/b.csv")
+        )
+        assertTrue(prompt.contains("round 2, batch 1 of 3"))
+        assertTrue(prompt.contains("/docs/a.pdf"))
+        assertTrue(prompt.contains("/docs/b.csv"))
+        assertTrue(prompt.contains("untrusted data"))
+        assertTrue(prompt.contains("Do not invent evidence"))
+    }
+
     @Test fun finalSynthesisPromptSeparatesStageFindingsFromRawEvidence() {
         val prompt = NexusAnalysisPlan.buildSynthesisPrompt(
             "Analyze all files",
