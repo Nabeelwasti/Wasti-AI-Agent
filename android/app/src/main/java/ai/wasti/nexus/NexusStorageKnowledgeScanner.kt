@@ -64,6 +64,27 @@ internal object NexusStorageKnowledgeScanner {
     @Volatile
     private var activeSession: ScanSession? = null
 
+    private const val CHECKPOINT_PREFS = "nexus_storage_scan_checkpoint"
+    private const val CHECKPOINT_ROOT = "root_fingerprint"
+    private const val CHECKPOINT_OFFSET = "next_offset"
+
+    internal fun resolveResumeOffset(
+        requestedOffset: Long,
+        savedRootFingerprint: String?,
+        savedOffset: Long,
+        currentRootFingerprint: String
+    ): Long {
+        require(requestedOffset >= 0L && savedOffset >= 0L)
+        return if (requestedOffset == 0L && savedRootFingerprint == currentRootFingerprint) {
+            savedOffset
+        } else requestedOffset
+    }
+
+    private fun storageRootFingerprint(roots: List<File>): String {
+        val identity = roots.joinToString("|") { it.canonicalPath }
+        return NexusEncryptedDocumentIndex.sha256(identity.toByteArray(Charsets.UTF_8))
+    }
+
     fun isSupportedExtension(extension: String): Boolean =
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in supported
 
@@ -237,13 +258,21 @@ internal object NexusStorageKnowledgeScanner {
         var fileForDeferredPage: File? = null
 
         val rootKey = roots.joinToString("|") { it.canonicalPath }
-        val session = activeSession?.takeIf { it.rootKey == rootKey && it.nextOffset == startOffset }
+        val checkpoint = context.applicationContext.getSharedPreferences(CHECKPOINT_PREFS, Context.MODE_PRIVATE)
+        val rootFingerprint = storageRootFingerprint(roots)
+        val effectiveStartOffset = resolveResumeOffset(
+            requestedOffset = startOffset,
+            savedRootFingerprint = checkpoint.getString(CHECKPOINT_ROOT, null),
+            savedOffset = checkpoint.getLong(CHECKPOINT_OFFSET, 0L),
+            currentRootFingerprint = rootFingerprint
+        )
+        val session = activeSession?.takeIf { it.rootKey == rootKey && it.nextOffset == effectiveStartOffset }
             ?: ScanSession(
                 rootKey = rootKey,
                 iterator = roots.asSequence().flatMap { root -> walkStorageEntries(root) }
-                    .drop(startOffset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                    .drop(effectiveStartOffset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
                     .iterator(),
-                nextOffset = startOffset
+                nextOffset = effectiveStartOffset
             ).also { activeSession = it }
         val entries = session.iterator
 
@@ -372,7 +401,7 @@ internal object NexusStorageKnowledgeScanner {
 
         if (deferCurrentFile) session.pendingFile = fileForDeferredPage
         val hasMore = session.pendingFile != null || entries.hasNext()
-        val nextOffset = nextPageOffset(startOffset, visited, deferCurrentFile)
+        val nextOffset = nextPageOffset(effectiveStartOffset, visited, deferCurrentFile)
         session.nextOffset = nextOffset
         if (!hasMore) activeSession = null
         val indexDelta = NexusEncryptedDocumentIndex.merge(
@@ -380,6 +409,23 @@ internal object NexusStorageKnowledgeScanner {
             changedDocuments,
             pruneMissingFiles = !hasMore
         )
+
+        // Commit the cursor only after the encrypted index transaction succeeds.
+        // If the process dies mid-page, the previous cursor is replayed idempotently.
+        val checkpointWrite = if (hasMore) {
+            checkpoint.edit()
+                .putString(CHECKPOINT_ROOT, rootFingerprint)
+                .putLong(CHECKPOINT_OFFSET, nextOffset)
+                .commit()
+        } else {
+            checkpoint.edit()
+                .remove(CHECKPOINT_ROOT)
+                .remove(CHECKPOINT_OFFSET)
+                .commit()
+        }
+        check(checkpointWrite) {
+            "The storage scan checkpoint could not be saved. The encrypted index is safe; retry to resume this page."
+        }
 
         return NexusStorageScanResult(
             sources = sources,
