@@ -120,68 +120,97 @@ internal object NexusEncryptedDocumentIndex {
         updates: Collection<NexusIndexDocument>,
         pruneMissingFiles: Boolean
     ): NexusIndexDelta {
-        val existing = load(context)
-        val merged = existing.associateBy { it.path }.toMutableMap()
-        updates.forEach { document ->
-            require(document.path.isNotBlank() && document.text.isNotBlank())
-            require(document.text.length <= MAX_DOCUMENT_TEXT)
-            merged[document.path] = document
-        }
+        val manifest = readManifest(context)
+        val legacyBuckets = if (manifest == null) readLegacyIndex(context).groupBy { shardId(it.path) } else emptyMap()
+        val active = manifest?.toMutableMap() ?: mutableMapOf()
+        val updatesByBucket = updates.groupBy { shardId(it.path) }
         val roots = NexusStorageRoots.readableRoots(context)
-        merged.toMap().forEach { (path, document) ->
-            val candidate = File(path)
-            val missing = !candidate.exists() || !candidate.isFile
-            val changed = candidate.isFile && (
-                candidate.length() != document.metadata.sizeBytes ||
-                    candidate.lastModified() != document.metadata.modifiedAt
-                )
-            if (!NexusFileSearch.isWithinAnyRoot(roots, candidate) || changed ||
-                (missing && pruneMissingFiles)
-            ) {
-                // A stale excerpt must never be returned for a file that has changed.
-                // Missing paths are pruned only after a complete scan.
-                merged.remove(path)
+        val previousMetadata = mutableListOf<NexusIndexMetadata>()
+        val currentMetadata = mutableListOf<NexusIndexMetadata>()
+        val directory = shardDirectory(context)
+        require(directory.exists() || directory.mkdirs()) { "Could not create the encrypted knowledge index directory." }
+
+        val buckets = (manifest.orEmpty().keys + legacyBuckets.keys + updatesByBucket.keys).toSortedSet()
+        buckets.forEach { bucket ->
+            val oldDocuments = when {
+                manifest != null -> manifest[bucket]?.let { readShard(File(directory, it)) }.orEmpty()
+                else -> legacyBuckets[bucket].orEmpty()
+            }
+            previousMetadata += oldDocuments.map { it.metadata }
+            val merged = oldDocuments.associateBy { it.path }.toMutableMap()
+
+            oldDocuments.forEach { document ->
+                val candidate = File(document.path)
+                val missing = !candidate.exists() || !candidate.isFile
+                val changed = candidate.isFile && (
+                    candidate.length() != document.metadata.sizeBytes ||
+                        candidate.lastModified() != document.metadata.modifiedAt
+                    )
+                if (!NexusFileSearch.isWithinAnyRoot(roots, candidate) || changed ||
+                    (missing && pruneMissingFiles)
+                ) {
+                    // A stale excerpt must never be returned for a changed file.
+                    merged.remove(document.path)
+                }
+            }
+
+            updatesByBucket[bucket].orEmpty().forEach { document ->
+                require(document.path.isNotBlank() && document.text.isNotBlank())
+                require(document.text.length <= MAX_DOCUMENT_TEXT)
+                require(NexusFileSearch.isWithinAnyRoot(roots, File(document.path))) {
+                    "An indexed document is outside readable shared storage."
+                }
+                merged[document.path] = document
+            }
+
+            val newDocuments = merged.values.sortedBy { it.path }
+            currentMetadata += newDocuments.map { it.metadata }
+            if (newDocuments.isEmpty()) {
+                active.remove(bucket)
+            } else if (oldDocuments != newDocuments || bucket !in active) {
+                active[bucket] = writeShard(directory, bucket, newDocuments)
             }
         }
 
-        val current = merged.values.sortedBy { it.path }
-        val delta = NexusIndexDeltaPlanner.plan(
-            existing.map { it.metadata },
-            current.map { it.metadata }
-        )
-        commitShards(context, existing, current)
-        return delta
+        // The manifest is the atomic transaction commit point. A failed shard or
+        // manifest write leaves the prior index generation active and readable.
+        writeManifest(context, active.toSortedMap())
+        val retained = active.values.toSet()
+        directory.listFiles()?.filter { it.isFile && it.name.endsWith(".enc") && it.name !in retained }
+            ?.forEach { it.delete() }
+        legacyFile(context).baseFile.takeIf { it.exists() }?.delete()
+
+        return NexusIndexDeltaPlanner.plan(previousMetadata, currentMetadata)
     }
 
     @Synchronized
     fun search(context: Context, prompt: String): List<NexusFileHit> {
         val terms = NexusFileSearch.queryTerms(prompt)
         if (terms.isEmpty()) return emptyList()
-        val roots = NexusStorageRoots.readableRoots(context)
-        val candidates = load(context).mapNotNull { document ->
-            val file = File(document.path)
-            if (!NexusFileSearch.isWithinAnyRoot(roots, file) || !file.isFile ||
-                NexusStorageKnowledgeScanner.detectFileExtension(file) == null ||
-                file.length() != document.metadata.sizeBytes ||
-                file.lastModified() != document.metadata.modifiedAt ||
-                runCatching { sha256(file) != document.metadata.contentSha256 }.getOrDefault(true)
-            ) return@mapNotNull null
-            val lower = document.text.lowercase()
-            val name = document.name.lowercase()
-            val nameScore = terms.sumOf { if (name.contains(it)) 12 else 0 }
-            val contentScore = terms.sumOf { NexusFileSearch.countOccurrences(lower, it) * 2 }
-            val score = nameScore + contentScore
-            if (score <= 0) return@mapNotNull null
-            val firstMatch = terms.map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull()
-            val start = ((firstMatch ?: 0) - 240).coerceAtLeast(0)
-            score to NexusFileHit(
-                name = document.name,
-                path = document.path,
-                mime = document.mime,
-                sizeBytes = document.metadata.sizeBytes,
-                modifiedAt = document.metadata.modifiedAt,
-                excerpt = document.text.substring(start, (start + 900).coerceAtMost(document.text.length))
-            )
+        val reader = openReader(context)
+        val candidates = mutableListOf<Pair<Int, NexusFileHit>>()
+        while (true) {
+            val documents = reader.nextPage(32)
+            if (documents.isEmpty()) break
+            documents.forEach { document ->
+                val lower = document.text.lowercase()
+                val name = document.name.lowercase()
+                val nameScore = terms.sumOf { if (name.contains(it)) 12 else 0 }
+                val contentScore = terms.sumOf { NexusFileSearch.countOccurrences(lower, it) * 2 }
+                val score = nameScore + contentScore
+                if (score > 0) {
+                    val firstMatch = terms.map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull()
+                    val start = ((firstMatch ?: 0) - 240).coerceAtLeast(0)
+                    candidates += score to NexusFileHit(
+                        name = document.name,
+                        path = document.path,
+                        mime = document.mime,
+                        sizeBytes = document.metadata.sizeBytes,
+                        modifiedAt = document.metadata.modifiedAt,
+                        excerpt = document.text.substring(start, (start + 900).coerceAtMost(document.text.length))
+                    )
+                }
+            }
         }
         val ordered = if (NexusFileSearch.wantsLatest(prompt)) {
             candidates.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
@@ -244,35 +273,6 @@ internal object NexusEncryptedDocumentIndex {
             directory = shardDirectory(context),
             readShard = ::readShard
         )
-    }
-
-    private fun commitShards(
-        context: Context,
-        previous: List<NexusIndexDocument>,
-        current: List<NexusIndexDocument>
-    ) {
-        val directory = shardDirectory(context)
-        require(directory.exists() || directory.mkdirs()) { "Could not create the encrypted knowledge index directory." }
-        val oldBuckets = previous.groupBy { shardId(it.path) }
-        val newBuckets = current.groupBy { shardId(it.path) }
-        val active = readManifest(context)?.toMutableMap() ?: mutableMapOf()
-
-        (oldBuckets.keys + newBuckets.keys).toSortedSet().forEach { bucket ->
-            val documents = newBuckets[bucket].orEmpty().sortedBy { it.path }
-            if (documents.isEmpty()) {
-                active.remove(bucket)
-            } else if (oldBuckets[bucket] != documents || bucket !in active) {
-                active[bucket] = writeShard(directory, bucket, documents)
-            }
-        }
-
-        // Atomic manifest replacement is the transaction commit point. Until this
-        // succeeds, readers continue to use the complete previous shard generation.
-        writeManifest(context, active.toSortedMap())
-        val retained = active.values.toSet()
-        directory.listFiles()?.filter { it.isFile && it.name.endsWith(".enc") && it.name !in retained }
-            ?.forEach { it.delete() }
-        legacyFile(context).baseFile.takeIf { it.exists() }?.delete()
     }
 
     private fun writeShard(
