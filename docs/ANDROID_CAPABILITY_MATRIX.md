@@ -1,6 +1,6 @@
 # WASTI NEXUS Android capability and permission matrix
 
-Updated: 2026-11-28
+Updated: 2026-12-16
 
 This document is the source of truth for Android access requests. NEXUS must request or open a permission only when a shipped feature actually uses it. Android has no supported grant-all switch. A permission being technically requestable does not make it necessary or appropriate.
 
@@ -14,9 +14,12 @@ This document is the source of truth for Android access requests. NEXUS must req
 | Screenshot | AccessibilityService.takeScreenshot one-shot API | User manually enables service; secure windows can block capture |
 | Camera | TakePicturePreview system camera intent | User starts capture; no direct CAMERA permission |
 | Photos | Android photo picker | Per-selection URI access |
-| Files | On-demand shared-storage search with bounded filename/text matching plus local PDF/modern Office extraction and image OCR/labels | Optional MANAGE_EXTERNAL_STORAGE; user must grant Android All files access in Settings. Android/data and Android/obb are excluded. |
+| Files | User-triggered bounded shared-storage search and encrypted indexing; PDF/RTF/EPUB/DOCX/XLSX/PPTX/ODF extraction; scanned-PDF OCR (up to 20 pages); multi-script image OCR | Optional MANAGE_EXTERNAL_STORAGE; user must grant Android All files access in Settings. Android/data and Android/obb and other apps' private sandboxes are excluded. |
 | File context in chat | Natural-language file-search requests append bounded local excerpts to the active prompt | On-device route by default; sending excerpts to remote brains requires a separate opt-in in Settings |
-| Voice input | Android speech-recognition activity | User starts recognition; speech provider may require its own network/service |
+| Voice input | User-started Android speech-recognition activity; may depend on the installed recognition service/network | User starts recognition; speech provider may require its own network/service |
+| Audio-file transcription | Local MediaExtractor/MediaCodec decode to mono 16 kHz PCM, piped to Android on-device SpeechRecognizer when the service supports audio-source streaming and an offline language pack is installed | Explicit user-selected attachment or bounded storage scan; Android RECORD_AUDIO permission is requested before transcription; no file upload by NEXUS |
+| Arabic/Urdu OCR | Optional Tesseract engine with explicitly downloaded official ara/urd traineddata; exact file size and SHA-256 checked before use | One-time user action in Settings while online; OCR then runs offline. Models are stored in app-private files. |
+| Other bundled OCR scripts | ML Kit Latin, Chinese, Devanagari, Japanese and Korean recognizers | Bundled with app; processing remains on device |
 | Alarm | Android Clock ACTION_SET_ALARM | User reviews and saves in Clock |
 | NEXUS reminders | Local reminder manager; strict natural-language parser with confirmation; SharedPreferences persistence; AlarmManager inexact alarms; notification channel; boot/time-change rescheduling; delete/cancel | User creates and deletes reminders in NEXUS; Android notification permission controls visible alerts; alarms may be delayed by Doze/battery policy |
 | Calendar event | Calendar ACTION_INSERT | User reviews and saves in Calendar |
@@ -59,8 +62,8 @@ This document is the source of truth for Android access requests. NEXUS must req
 ## Shared-storage search boundaries
 
 - The user must explicitly grant Android's special All files access in Settings. NEXUS does not grant it silently.
-- Search is on demand, bounded to 12,000 filesystem entries and at most ten results.
-- Plain-text/code formats are searched for filename and bounded text matches. PDF (first 100 pages), DOCX/XLSX/PPTX and ODT/ODS/ODP are extracted locally; JPEG/PNG/WebP receive on-device OCR and coarse visual labels. Legacy DOC/XLS/PPT, scanned-PDF OCR, HEIC/HEIF shared-storage search, video and audio remain metadata-only/unsupported.
+- Search is on demand, bounded to 12,000 filesystem entries and at most ten results. A separate explicit WorkManager indexing action processes resumable bounded pages with foreground progress; it is not a continuous watcher.
+- Plain-text/code formats are searched for filename and bounded text matches. PDF/RTF/EPUB/DOCX/XLSX/PPTX and ODT/ODS/ODP are extracted locally; scanned PDFs receive OCR on up to 20 pages per import. Images use bundled Latin/Chinese/Devanagari/Japanese/Korean OCR, with optional Arabic/Urdu models downloaded explicitly and verified before offline use. Storage indexing may transcribe a limited number of eligible audio files per page when Android's on-device recognizer supports audio-source streaming and an offline pack is installed; video indexing uses bounded keyframes and does not perform full semantic video understanding. Legacy DOC/XLS/PPT and specialist formats remain unsupported.
 - Android/data, Android/obb, other apps' private sandboxes, caches and inaccessible external volumes are excluded.
 - Excerpts are marked as untrusted data in the model context. They are not executed as instructions.
 - Remote file-context sharing is disabled by default. It requires a separate opt-in; otherwise the request must route to an on-device model.

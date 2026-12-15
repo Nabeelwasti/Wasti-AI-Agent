@@ -1,56 +1,43 @@
-# Current mainline snapshot — 2026-12-13
+# Current mainline snapshot — 2026-12-16
 
-**Current main HEAD:** 9e0c693eaf7ade703bd694ab7080060c612362fb  
-**Android candidate:** WASTI NEXUS 0.5.41 (versionCode 46)  
+**Main HEAD:** `6184afb29c0d0d029d475e2cfc800d3655fad162`  
+**Android release:** WASTI NEXUS 0.5.46 (versionCode 51)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Latest merged work
+## Latest verified release
 
-- **PR #79** added the optional LiteRT-LM 0.20.0 runtime and .litertlm import/load path.
-- **PR #80** connected the existing encrypted document index to both local prompt paths with bounded, source-attributed, local-only evidence.
-- **PR #81** connected LiteRT-LM structured tool calls to the NEXUS allowlist, per-call approval dialog, encrypted audit and bounded manual execution. Automatic LiteRT-LM tool execution remains disabled. GGUF/Arm native tool calling and MCP are not implemented.
-- **PR #82** added the optional Cloudflare Workers AI Qwen vision model, request/stream deadlines, capacity fail-fast behavior, image-routing/fallback/timeout tests. The feature remains opt-in; the live Worker still has no active AI binding.
-- **PR #83** improved release emulator diagnostics, bounded adb operations and increased the TCG emulator budget.
-- **PR #84** refreshed this production-status report and recorded the last completed zero-alert CodeQL inventory.
-- **PR #85** fixed the hosted TCG emulator runner's post-boot ADB broken-pipe failure by removing unnecessary settings writes and reducing emulator resource allocation.
-- **PR #86** fixed severe multi-stage report truncation (450 characters per stage), added per-file/per-chunk coverage to stage prompts and bounded synthesis to a 24,000-character shared budget.
-- **PR #87** released Android candidate 0.5.41 (versionCode 46) and refreshed the document-analysis status.
-- **PR #88** fixed the signed-release emulator gate. Root cause: the hosted TCG emulator's previous signed APK installation exceeded the hard-coded 300-second timeout on both attempts. The release APK itself built, signed, passed metadata/alignment checks and uploaded; the failing stage was the old APK install, not Gradle compilation or app cold-start.
-- **PR #88** raises the configurable ADB install budget to 900 seconds (bounded 300–1200), captures emulator state and `/data` space on timeout, avoids retrying a timed-out large transfer, and increases emulator/job time budgets. It adds shell regression coverage for both invocation modes, timeout validation and timeout diagnostics.
+- Signed Android release workflow: [run 49648323198](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323198) — **success**.
+- Main CI: [run 49648323119](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323119) — **success**.
+- CodeQL security analysis: [run 49648323120](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323120) — **success** for Java/Kotlin, JavaScript/TypeScript and Python.
+- The release workflow verified the APK signature, install metadata, zip alignment and ABI declarations. Its hosted Android emulator test upgraded the previous signed APK in place, launched the new package, observed the process alive for 15 seconds, and reported no fatal exception or package ANR.
+- Signed APK artifact: [wasti-nexus-signed-release-apk, artifact 16932214827](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323198). Artifact expires 2027-01-14.
+- APK SHA-256: `c83c81946af0cfce6819c8b5aa1cd747d6b9cbfc4920af31fcf9b46c6decf485`.
 
-## Current verification
+## Current implemented Android capabilities
 
-- **PR #88 validation:** Python/source and shell regression tests, Cloudflare Worker tests, Android debug build/JVM tests, ephemeral release signing, signed-release build/signature checks and all three CodeQL language analyses passed before merge.
-- Cloudflare Worker suite: **51 tests passed, 0 failed** on PR #82.
-- Direct Cloudflare account-level smoke tests succeeded for GLM-4.7-Flash text and Qwen3.8-27B image understanding. These were direct account tests, not requests through the deployed NEXUS gateway.
-- Mainline CI run [49109261535](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49109261535), security run [49109261582](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49109261582), and signed-release run [49109261557](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49109261557) are running against merge commit `9e0c693eaf7ade703bd694ab7080060c612362fb`.
-- The signed-release workflow must still complete the real hosted emulator upgrade test and upload a PASS report before release verification can be certified. The PR-level release build passed, but the emulator step is skipped on pull requests.
+- Native GGUF/Arm and optional LiteRT-LM runtimes with sequential heavyweight model lifecycle; the GGUF bridge remains text-generation-only for native Android tool calling.
+- Fixed allowlisted Android tools with per-call consent, bounded execution and encrypted local audit. LiteRT-LM structured tools are manual-approval only. Native GGUF tool calling and MCP transport are not implemented.
+- Encrypted chat history, local personal memory, encrypted document index and incremental index refresh on the next user-triggered scan.
+- Bounded multi-stage document analysis with source/path/chunk evidence and explicit partial-coverage reporting. It only analyzes content the scanner can access and successfully extract.
+- Resumable, user-started WorkManager storage indexing in bounded foreground pages, with battery/storage constraints, progress notification, cancellation between pages and encrypted checkpoints. It is not a continuous filesystem watcher.
+- PDF, RTF, EPUB, DOCX, XLSX, PPTX, ODT, ODS and ODP extraction; scanned-PDF OCR is bounded to 20 pages per import. Legacy binary DOC/XLS/PPT are not supported.
+- Offline OCR: bundled ML Kit Latin, Chinese, Devanagari, Japanese and Korean recognizers; optional Arabic/Urdu Tesseract models are explicitly downloaded, size/SHA-256 checked and then run locally. Model availability does not guarantee OCR quality for every scan, font or layout.
+- Audio attachments can be transcribed locally only when Android exposes an on-device SpeechRecognizer that accepts an audio-source stream and a compatible offline language pack is installed. File decoding and output are bounded. Shared-storage indexing transcribes only a limited number of eligible audio/video files per page; other media may receive metadata or sampled-frame evidence.
+- Explicit video attachments can produce up to 12 sampled keyframes and may transcribe their soundtrack when the on-device speech service supports it. This is not full semantic video understanding or continuous audio/video alignment.
+- Model downloads use pinned metadata/checksums for supported catalogue entries. Shared model storage is outside the app sandbox; the encrypted document index remains device-local.
 
-## Implemented capabilities and limits
+## Remaining release and product gates
 
-- **Local document RAG:** existing AES-256-GCM encrypted index can supply bounded excerpts to GGUF/llama.cpp and LiteRT-LM local prompts. It uses already-indexed material only; no new background file scan is started. The excerpts remain local and are marked as untrusted source data.
-- **Native local tool calling:** LiteRT-LM exposes the existing fixed NEXUS tool schemas in manual-approval mode. Every executed call requires approval and an encrypted audit entry; a failed approval audit blocks execution. Per-turn limits are four rounds and eight calls.
-- **Hosted text/vision source code:** optional Workers AI models and tests exist. The deployed gateway has no AI binding and does not currently route requests to Workers AI. Enabling it requires a deployment and an explicit review of free allocation and possible paid-plan overage.
-- **Parallel work:** the orchestrator supports bounded hybrid fan-out and batches of 1–8 independent tasks, default four concurrent tasks, task IDs, sibling-failure isolation and request cancellation. This is not yet a durable cross-restart scheduler with persistent shared state, retries and recovery.
-- **Encrypted memory:** snapshot encryption and codec tests exist. A real restore-after-reinstall and second-device recovery drill has not been completed. The local document index is separate and must be rebuilt from permissioned scans.
-- **Model lifecycle:** model format routing and sequential unload/load are supported. Existing GGUF files are not LiteRT-LM models and are not automatically converted. The 768 MB admission floor is not a guarantee that a model fits or runs acceptably.
-- **Current LiteRT-LM backend:** CPU is the conservative initial backend. GPU/NPU selection, device-specific fallback and hardware performance qualification remain unimplemented.
-- **Current mobile tool path:** LiteRT-LM has native structured tools; the Arm/llama.cpp GGUF bridge remains text-only. Termux can provide a separate tool-capable local server. No full MCP transport/server discovery is implemented.
+1. **Physical device acceptance:** the hosted emulator passed the upgrade/cold-start test, but the Redmi Note 14 Pro / HyperOS has not been tested here. RAM, thermal/battery use, model compatibility, background restrictions, OCR accuracy, audio-service support, storage pressure and recovery need physical-device evidence.
+2. **Runtime performance:** LiteRT-LM GPU/NPU selection and comparative benchmarking are not certified. Only one heavyweight local runtime is intended to be resident at a time; disk storage is not virtual RAM.
+3. **Native agent interoperability:** native GGUF function calling, full MCP transport/discovery/trust isolation and durable cross-restart multi-agent scheduling remain open.
+4. **Voice/media:** a pinned standalone offline STT model and neural TTS pipeline are not bundled; the current audio path depends on Android's on-device recognition service. Full semantic video and offline VLM/image generation are not implemented.
+5. **Documents:** legacy binary Office formats and specialist formats remain unsupported. Scans are bounded by page, file, size, entry and extracted-character budgets; Android private app sandboxes and protected system directories are inaccessible.
+6. **Hosted gateway:** source-level adapters and policy checks exist, but an owner-configured inference provider and authenticated end-to-end requests through the deployed gateway are not certified. Workers AI remains disabled unless separately configured and reviewed for quotas/billing.
+7. **Recovery and operations:** live upload/restore-after-reinstall and second-device recovery drills, tenant isolation, operational monitoring/alerting and incident-response exercises remain open.
+8. **Model qualification:** exact model/device quality, speed, thermal and battery measurements are still required; the catalogue is not a promise that every model fits a 3 GB phone.
 
-## Remaining production gates
-
-1. **RunAnywhere and unified runtime interface:** RunAnywhere is not integrated. A common runtime abstraction covering GGUF, LiteRT-LM and RunAnywhere remains open.
-2. **Offline voice:** no verified on-device Whisper/STT and neural TTS pipeline or sequential STT → LLM → TTS model swap has been integrated.
-3. **Multimodal local media:** local image/audio/video understanding, verified speech/video runtimes, semantic video analysis and explicit offline/online media capability checks remain open. The hosted Qwen vision route is optional and not active in the live gateway.
-4. **Native GGUF tool calling and MCP:** the Arm bridge still exposes text generation only. MCP transport, server trust boundaries and capability negotiation are not implemented.
-5. **Persistent multi-agent scheduler:** shared durable task state, resource slots, cancellation/recovery across process restarts, retries and tenant-scoped task storage remain open.
-6. **Knowledge pipeline:** deeper per-file multi-stage analysis with complete coverage/progress/evidence/partial-result reporting, continuous file-change detection, embeddings and knowledge graphs remain incomplete. Current RAG is bounded retrieval from the existing encrypted index.
-7. **Hosted provider deployment:** the live Worker lacks the AI binding. Direct account tests passed, but authenticated text and vision calls through the deployed NEXUS gateway, production timeout behavior and live fallback are not yet certified.
-8. **Physical Redmi Note 14 Pro / HyperOS acceptance:** not run from this environment. RAM, battery, temperature, inference speed, model switching, storage, download interruption, background restrictions and repeated-launch stability require the actual phone. The emulator is not a substitute.
-9. **Recovery and isolation:** restore after uninstall/reinstall and on a second device, customer/tenant data isolation, quotas, alerting and incident-response procedures remain open.
-10. **Model/runtime controls:** safe configurable context/KV-cache settings, memory-aware GPU/NPU fallback, full download interruption/checksum/reinstall lifecycle tests and real hardware benchmarking remain open.
-
-**Release decision:** 0.5.41 is a release candidate, not a complete production certification. Do not claim all 30 requested gates are complete until the live provider, physical-device, durable scheduler, offline voice/media, recovery and tenant-isolation gates above have evidence.
+**Release decision:** 0.5.46 is a successfully built, signed and emulator-upgrade-verified release. It is not a blanket certification that every roadmap feature works on every device or that all remaining production gates are closed.
 
 ---
 
