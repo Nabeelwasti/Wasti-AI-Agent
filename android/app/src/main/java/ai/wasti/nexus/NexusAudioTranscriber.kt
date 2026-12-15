@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.roundToInt
 
 /**
  * On-device speech transcription for audio files.
@@ -267,7 +268,7 @@ internal object NexusAudioTranscriber {
             val right = (left + 1).coerceAtMost(frameCount - 1)
             val fraction = (position - left).toFloat().coerceIn(0f, 1f)
             val value = mono[left] + (mono[right] - mono[left]) * fraction
-            output.putShort((value * 32767f).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
+            output.putShort((value * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort())
         }
         return output.array()
     }
