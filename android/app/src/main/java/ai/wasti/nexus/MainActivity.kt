@@ -2727,6 +2727,19 @@ private fun NexusScreen(
                     Text(if (NexusSystemAccess.hasAllFilesAccess()) "Persistent shared storage, file search & analysis · enabled" else "Enable shared storage for model files, search & analysis")
                 }
                 OutlinedButton(onClick = {
+                    answer = "Downloading and verifying the official Arabic and Urdu OCR models…"
+                    scope.launch {
+                        answer = NexusArabicUrduOcr.downloadModels(context)
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Download Arabic/Urdu offline OCR models · 2.8 MB")
+                }
+                Text(
+                    "This is an explicit one-time download. Only the OCR model files are downloaded; your images and documents stay on this phone. After verification, Arabic/Urdu OCR runs offline.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = {
                     if (!NexusSystemAccess.hasAllFilesAccess()) {
                         answer = "Enable All files access first. Android will ask you to grant it in system settings."
                         NexusSystemAccess.openAllFilesAccess(context)
