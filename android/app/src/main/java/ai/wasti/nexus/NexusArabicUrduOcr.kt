@@ -15,14 +15,14 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-internal data class NexusOcrModelDescriptor(val languageCode: String, val expectedBytes: Long, val gitBlobSha: String, val downloadUrl: String)
+internal data class NexusOcrModelDescriptor(val languageCode: String, val expectedBytes: Long, val sha256: String, val downloadUrl: String)
 internal data class NexusArabicUrduOcrResult(val text: String, val status: String)
 
 /** Verified optional offline Arabic/Urdu OCR using official Tesseract fast models. */
 internal object NexusArabicUrduOcr {
     internal val modelDescriptors = listOf(
-        NexusOcrModelDescriptor("ara", 1_432_056L, "c8d129c67821c1592cac46836686b057ecc203dc", "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ara.traineddata"),
-        NexusOcrModelDescriptor("urd", 1_398_718L, "715a159d4abea25294c82971be28be215b3d1c4a", "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/urd.traineddata")
+        NexusOcrModelDescriptor("ara", 1_432_056L, "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729", "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ara.traineddata"),
+        NexusOcrModelDescriptor("urd", 1_398_718L, "62e8250ce2a994106e313a82e26a516a39e2cf159d0ce3c5b5008387fd0d555f", "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/urd.traineddata")
     )
     private const val MAX_MODEL_BYTES = 2_000_000L
     private val lock = Any()
@@ -84,7 +84,7 @@ internal object NexusArabicUrduOcr {
     }
 
     private fun isVerified(file: File, model: NexusOcrModelDescriptor): Boolean =
-        file.isFile && file.length() == model.expectedBytes && gitBlobSha(file) == model.gitBlobSha
+        file.isFile && file.length() == model.expectedBytes && sha256(file) == model.sha256
 
     private fun downloadAndVerify(target: File, model: NexusOcrModelDescriptor) {
         require(model.expectedBytes in 1L..MAX_MODEL_BYTES) { "The OCR model manifest exceeds the allowed download size." }
@@ -113,20 +113,22 @@ internal object NexusArabicUrduOcr {
                     }
                 }
             }
-            require(gitBlobSha(temporary) == model.gitBlobSha) { "The downloaded ${model.languageCode} OCR model failed its integrity check." }
+            require(sha256(temporary) == model.sha256) { "The downloaded ${model.languageCode} OCR model failed its integrity check." }
             if (target.exists()) target.delete()
             check(temporary.renameTo(target)) { "The verified OCR model could not be installed atomically." }
         } finally { temporary.delete() }
     }
 
-    /** GitHub immutable blob identity over the exact downloaded bytes. */
-    private fun gitBlobSha(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-1")
-        digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.US_ASCII))
+    /** SHA-256 of the exact downloaded model bytes. */
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).use { input ->
             val buffer = ByteArray(16 * 1024)
-            while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-}
+    }}

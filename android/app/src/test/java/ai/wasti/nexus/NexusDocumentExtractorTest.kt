@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NexusDocumentExtractorTest {
-    @Test fun offlineOcrAdvertisesOnlyBundledScriptModels() {
+    @Test fun offlineOcrAdvertisesSupportedScriptModels() {
         assertEquals(
             listOf("Latin", "Chinese", "Devanagari", "Japanese", "Korean", "Arabic", "Urdu"),
             NexusDocumentExtractor.offlineOcrScriptLabels()
@@ -16,9 +16,9 @@ class NexusDocumentExtractorTest {
         val models = NexusArabicUrduOcr.modelDescriptors
         assertEquals(setOf("ara", "urd"), models.map { it.languageCode }.toSet())
         assertTrue(models.all { it.expectedBytes in 1_000_000L..2_000_000L })
-        assertEquals("c8d129c67821c1592cac46836686b057ecc203dc", models.single { it.languageCode == "ara" }.gitBlobSha)
-        assertEquals("715a159d4abea25294c82971be28be215b3d1c4a", models.single { it.languageCode == "urd" }.gitBlobSha)
-        assertTrue(models.all { it.gitBlobSha.matches(Regex("[a-f0-9]{40}")) })
+        assertEquals("e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729", models.single { it.languageCode == "ara" }.sha256)
+        assertEquals("62e8250ce2a994106e313a82e26a516a39e2cf159d0ce3c5b5008387fd0d555f", models.single { it.languageCode == "urd" }.sha256)
+        assertTrue(models.all { it.sha256.matches(Regex("[a-f0-9]{64}")) })
         assertTrue(models.all { it.downloadUrl.startsWith("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/") })
     }
 
