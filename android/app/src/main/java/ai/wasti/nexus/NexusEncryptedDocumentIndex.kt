@@ -176,7 +176,7 @@ internal object NexusEncryptedDocumentIndex {
         // manifest write leaves the prior index generation active and readable.
         writeManifest(context, active.toSortedMap())
         val retained = active.values.toSet()
-        directory.listFiles()?.filter { it.isFile && it.name.endsWith(".enc") && it.name !in retained }
+        directory.listFiles()?.filter { it.isFile && (it.name.endsWith(".enc") || it.name.endsWith(".bak")) && it.name !in retained }
             ?.forEach { it.delete() }
         legacyFile(context).baseFile.takeIf { it.exists() }?.delete()
 
@@ -308,7 +308,10 @@ internal object NexusEncryptedDocumentIndex {
         }
         val fileName = "${bucket}-${sha256(bytes)}.enc"
         val target = AtomicFile(File(directory, fileName))
-        if (!target.baseFile.exists()) {
+        val existingMatches = target.baseFile.isFile &&
+            runCatching { readBounded(target.baseFile).contentEquals(bytes) }.getOrDefault(false)
+        if (!existingMatches) {
+            target.delete()
             val stream = target.startWrite()
             try {
                 stream.write(bytes)
