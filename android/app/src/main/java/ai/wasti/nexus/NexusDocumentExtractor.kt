@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.rendering.PDFRenderer
 import com.tom_roush.pdfbox.rendering.ImageType
@@ -33,6 +34,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 internal object NexusDocumentExtractor {
     const val MAX_INPUT_BYTES = 20 * 1024 * 1024
+    const val MAX_PDF_INPUT_BYTES = 512 * 1024 * 1024
     const val MAX_MEDIA_INPUT_BYTES = 512 * 1024 * 1024
     const val MAX_OUTPUT_CHARS = 200_000
     private const val MAX_ARCHIVE_ENTRIES = 500
@@ -48,7 +50,14 @@ internal object NexusDocumentExtractor {
         val extension = name.substringAfterLast('.', "").lowercase()
         return when {
             extension == "pdf" || mimeType.equals("application/pdf", true) ->
-                withContext(Dispatchers.IO) { extractPdf(context, readBounded(context, uri)) }
+                withContext(Dispatchers.IO) {
+                    val temporaryPdf = copyUriToTempFile(context, uri, MAX_PDF_INPUT_BYTES.toLong())
+                    try {
+                        extractPdf(context, temporaryPdf)
+                    } finally {
+                        temporaryPdf.delete()
+                    }
+                }
             extension == "rtf" || mimeType.equals("application/rtf", true) ->
                 withContext(Dispatchers.IO) { extractRtfText(readBounded(context, uri)) }
             extension == "epub" || mimeType.equals("application/epub+zip", true) ->
@@ -72,12 +81,16 @@ internal object NexusDocumentExtractor {
         require(file.canRead()) { "Android cannot read this file with the current storage permission." }
         val extension = (extensionOverride ?: file.extension).lowercase(java.util.Locale.ROOT)
         val isMedia = extension in setOf("mp4", "mkv", "webm", "3gp", "mov", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr")
-        val inputLimit = if (isMedia) MAX_MEDIA_INPUT_BYTES else MAX_INPUT_BYTES
+        val inputLimit = when {
+            extension == "pdf" -> MAX_PDF_INPUT_BYTES
+            isMedia -> MAX_MEDIA_INPUT_BYTES
+            else -> MAX_INPUT_BYTES
+        }
         require(file.length() in 1..inputLimit.toLong()) {
             "The file is empty or exceeds the ${inputLimit / (1024 * 1024)} MB extraction limit for this file type."
         }
         return when (extension) {
-            "pdf" -> extractPdf(context, readFileBounded(file))
+            "pdf" -> extractPdf(context, file)
             "rtf" -> extractRtfText(readFileBounded(file))
             "epub" -> extractEpub(readFileBounded(file))
             "docx", "xlsx", "pptx", "odt", "ods", "odp" ->
@@ -276,65 +289,103 @@ internal object NexusDocumentExtractor {
         return output.toByteArray()
     }
 
+    private fun copyUriToTempFile(context: Context, uri: Uri, maxBytes: Long): java.io.File {
+        val temporary = java.io.File.createTempFile("nexus-pdf-", ".pdf", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Android could not open the selected PDF.")
+            input.use { source ->
+                temporary.outputStream().use { target ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= maxBytes) { "This PDF exceeds the 512 MB streaming input ceiling." }
+                        target.write(buffer, 0, count)
+                    }
+                    target.fd.sync()
+                }
+            }
+            require(temporary.length() > 0L) { "The selected PDF is empty." }
+            return temporary
+        } catch (error: Exception) {
+            temporary.delete()
+            throw error
+        }
+    }
+
+    private fun extractPdf(context: Context, file: java.io.File): String {
+        PDFBoxResourceLoader.init(context)
+        PDDocument.load(file, MemoryUsageSetting.setupTempFileOnly()).use { document ->
+            return extractPdfDocument(context, document)
+        }
+    }
+
     private fun extractPdf(context: Context, bytes: ByteArray): String {
         PDFBoxResourceLoader.init(context)
-        PDDocument.load(ByteArrayInputStream(bytes)).use { document ->
-            require(!document.isEncrypted) { "This PDF is password-protected. Unlock it locally before importing." }
-            require(document.numberOfPages <= 500) { "This PDF has more than 500 pages; split it into smaller files." }
-            val pageLimit = pdfPageLimit(document.numberOfPages)
-            val stripper = PDFTextStripper().apply { sortByPosition = true }
-            val renderer = PDFRenderer(document)
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val output = StringBuilder()
-            var ocrPages = 0
-            var outputTruncated = false
-            try {
-                for (pageIndex in 0 until pageLimit) {
-                    stripper.startPage = pageIndex + 1
-                    stripper.endPage = pageIndex + 1
-                    val selectable = stripper.getText(document).trim()
-                    val pageText = if (selectable.length >= 24 || ocrPages >= MAX_PDF_OCR_PAGES) {
+        PDDocument.load(ByteArrayInputStream(bytes), MemoryUsageSetting.setupTempFileOnly()).use { document ->
+            return extractPdfDocument(context, document)
+        }
+    }
+
+    private fun extractPdfDocument(context: Context, document: PDDocument): String {
+        require(!document.isEncrypted) { "This PDF is password-protected. Unlock it locally before importing." }
+        require(document.numberOfPages <= 5_000) { "This PDF has more than 5,000 pages; split it into smaller files." }
+        val pageLimit = pdfPageLimit(document.numberOfPages)
+        val stripper = PDFTextStripper().apply { sortByPosition = true }
+        val renderer = PDFRenderer(document)
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val output = StringBuilder()
+        var ocrPages = 0
+        var outputTruncated = false
+        try {
+            for (pageIndex in 0 until pageLimit) {
+                stripper.startPage = pageIndex + 1
+                stripper.endPage = pageIndex + 1
+                val selectable = stripper.getText(document).trim()
+                val pageText = if (selectable.length >= 24 || ocrPages >= MAX_PDF_OCR_PAGES) {
+                    selectable
+                } else {
+                    val page = document.getPage(pageIndex)
+                    val box = page.mediaBox
+                    val pagePixels = (box.width.toDouble() * box.height.toDouble()).coerceAtLeast(1.0)
+                    val scale = minOf(1.0, sqrt(MAX_PDF_OCR_PIXELS / pagePixels)).toFloat()
+                    if (scale < 0.05f) {
                         selectable
                     } else {
-                        val page = document.getPage(pageIndex)
-                        val box = page.mediaBox
-                        val pagePixels = (box.width.toDouble() * box.height.toDouble()).coerceAtLeast(1.0)
-                        val scale = minOf(1.0, sqrt(MAX_PDF_OCR_PIXELS / pagePixels)).toFloat()
-                        if (scale < 0.05f) {
-                            selectable
-                        } else {
-                            val bitmap = renderer.renderImage(pageIndex, scale, ImageType.RGB)
-                            ocrPages++
-                            try {
-                                val recognized = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text.trim()
-                                if (recognized.isNotBlank()) recognized else selectable
-                            } finally {
-                                bitmap.recycle()
-                            }
-                        }
-                    }
-                    if (pageText.isNotBlank()) {
-                        output.append("[Page ").append(pageIndex + 1).append("]\n")
-                            .append(pageText).append("\n\n")
-                        if (output.length >= MAX_OUTPUT_CHARS) {
-                            outputTruncated = true
-                            break
+                        val bitmap = renderer.renderImage(pageIndex, scale, ImageType.RGB)
+                        ocrPages++
+                        try {
+                            val recognized = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).text.trim()
+                            if (recognized.isNotBlank()) recognized else selectable
+                        } finally {
+                            bitmap.recycle()
                         }
                     }
                 }
-            } finally {
-                recognizer.close()
+                if (pageText.isNotBlank()) {
+                    output.append("[Page ").append(pageIndex + 1).append("]\n")
+                        .append(pageText).append("\n\n")
+                    if (output.length >= MAX_OUTPUT_CHARS) {
+                        outputTruncated = true
+                        break
+                    }
+                }
             }
-            val result = output.toString().trim().take(MAX_OUTPUT_CHARS)
-            require(result.isNotBlank()) {
-                "No selectable text or OCR text was found in the first $pageLimit PDF pages. The PDF may contain protected or unusually low-quality scans."
-            }
-            val note = buildString {
-                if (outputTruncated) append("\n\n[Text extraction reached the $MAX_OUTPUT_CHARS character safety ceiling before all pages were processed.]")
-                if (ocrPages >= MAX_PDF_OCR_PAGES) append("\n\n[Scanned-page OCR is limited to $MAX_PDF_OCR_PAGES pages per import; selectable text is still extracted from every processed page.]")
-            }
-            return (result + note).take(MAX_OUTPUT_CHARS)
+        } finally {
+            recognizer.close()
         }
+        val result = output.toString().trim().take(MAX_OUTPUT_CHARS)
+        require(result.isNotBlank()) {
+            "No selectable text or OCR text was found in the first $pageLimit PDF pages. The PDF may contain protected or unusually low-quality scans."
+        }
+        val note = buildString {
+            if (outputTruncated) append("\n\n[Text extraction reached the $MAX_OUTPUT_CHARS character safety ceiling before all pages were processed.]")
+            if (ocrPages >= MAX_PDF_OCR_PAGES) append("\n\n[Scanned-page OCR is limited to $MAX_PDF_OCR_PAGES pages per import; selectable text is still extracted from every processed page.]")
+        }
+        return (result + note).take(MAX_OUTPUT_CHARS)
     }
 
     private fun extractOffice(bytes: ByteArray, extension: String): String {
@@ -553,7 +604,7 @@ internal object NexusDocumentExtractor {
     }
 
     internal fun pdfPageLimit(pageCount: Int): Int {
-        require(pageCount in 0..500) { "PDF page count exceeds the supported 500-page safety ceiling." }
+        require(pageCount in 0..5_000) { "PDF page count exceeds the supported 5,000-page safety ceiling." }
         return pageCount
     }
 
