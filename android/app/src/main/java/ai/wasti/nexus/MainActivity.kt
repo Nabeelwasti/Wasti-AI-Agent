@@ -2070,7 +2070,8 @@ private fun NexusScreen(
                                             textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, searchedFileHits)
                                             activityStatus = "Found ${searchedFileHits.size} candidate files · asking the selected brain to evaluate relevance…"
                                         } else if (storageAnalysisRequest) {
-                                            activityStatus = "Scanning all accessible shared storage locally…"
+                                            NexusStorageIndexWork.cancel(context)
+                                            activityStatus = "Finishing any background index page, then scanning shared storage locally…"
                                             val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             val sourcePaths = linkedSetOf<String>()
                                             val unsupportedTypes = linkedMapOf<String, Int>()
@@ -2715,6 +2716,40 @@ private fun NexusScreen(
                         .getOrElse { historyNotice = "Security audit could not be read."; emptyList() }
                     showActionAudit = true
                 }, modifier = Modifier.fillMaxWidth()) { Text("Security action audit · encrypted on this phone") }
+                OutlinedButton(onClick = {
+                    answer = "Downloading and verifying the official Arabic and Urdu OCR models…"
+                    scope.launch { answer = NexusArabicUrduOcr.downloadModels(context) }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Download Arabic/Urdu offline OCR models · 2.8 MB")
+                }
+                Text(
+                    "One-time, explicit download. Only OCR model files are downloaded; your documents and images stay on this phone. After verification, Arabic/Urdu OCR runs offline.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = {
+                    if (!NexusSystemAccess.hasAllFilesAccess()) {
+                        answer = "Enable All files access first. Android will open its system permission screen."
+                        NexusSystemAccess.openAllFilesAccess(context)
+                    } else {
+                        runCatching { NexusStorageIndexWork.enqueue(context) }
+                            .onSuccess { answer = "Background indexing queued. NEXUS processes small resumable pages and shows an ongoing notification. Android may wait until battery and storage are not low." }
+                            .onFailure { answer = "Could not queue background indexing: ${it.message.orEmpty()}" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Start resumable background storage indexing")
+                }
+                OutlinedButton(onClick = {
+                    NexusStorageIndexWork.cancel(context)
+                    answer = "Cancellation requested. The current bounded page will finish its encrypted checkpoint, then stop before another page."
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancel background storage indexing")
+                }
+                Text(
+                    "This local-only index does not upload document contents. WorkManager waits for battery and storage to be healthy, and Android may defer background jobs under system quotas.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 OutlinedButton(onClick = {
                     answer = if (NexusSystemAccess.hasAllFilesAccess()) {
                         "All files access is enabled. NEXUS can search shared storage and keep GGUF models in Documents/WASTI-NEXUS-Models, outside app-private storage so Termux and File Manager can use them."

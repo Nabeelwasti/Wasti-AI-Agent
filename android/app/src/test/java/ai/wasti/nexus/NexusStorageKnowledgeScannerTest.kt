@@ -86,6 +86,22 @@ class NexusStorageKnowledgeScannerTest {
             root.deleteRecursively()
         }
     }
+    @Test fun backgroundIndexBudgetIsBoundedButAllowsOneMaximumDocument() {
+        val budget = NexusStorageKnowledgeScanner.BACKGROUND_BUDGET
+        assertTrue(budget.maxVisitedEntries < NexusStorageKnowledgeScanner.MAX_VISITED_ENTRIES)
+        assertTrue(budget.maxFilesExtracted < NexusStorageKnowledgeScanner.MAX_FILES_EXTRACTED)
+        assertTrue(budget.maxTotalInputBytes >= 512L * 1024 * 1024)
+        assertTrue(budget.maxTotalExtractedChars >= NexusDocumentExtractor.MAX_OUTPUT_CHARS)
+        assertTrue(budget.maxAudioTranscriptions <= 1)
+    }
+
+    @Test fun videoSoundtrackTranscriptionHasIndependentFileAndCountBounds() {
+        assertTrue(NexusStorageKnowledgeScanner.shouldTranscribeVideoAudioDuringScan("mp4", 20L * 1024 * 1024, 0, 1))
+        assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeVideoAudioDuringScan("mp4", 120L * 1024 * 1024, 0, 1))
+        assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeVideoAudioDuringScan("mp4", 20L * 1024 * 1024, 1, 1))
+        assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeVideoAudioDuringScan("mp3", 20L * 1024 * 1024, 0, 1))
+    }
+
     @Test fun pageCursorAdvancesAndRetriesADeferredFileExactly() {
         assertEquals(8L, NexusStorageKnowledgeScanner.nextPageOffset(0L, 8, false))
         assertEquals(7L, NexusStorageKnowledgeScanner.nextPageOffset(0L, 8, true))
@@ -103,7 +119,7 @@ class NexusStorageKnowledgeScannerTest {
             NexusStorageKnowledgeScanner.resolveResumeOffset(0L, "root-a", 128L, "root-b")
         )
         assertEquals(
-            64L,
+            128L,
             NexusStorageKnowledgeScanner.resolveResumeOffset(64L, "root-a", 128L, "root-a")
         )
         assertEquals(

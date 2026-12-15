@@ -16,6 +16,8 @@ class NexusDocumentExtractorTest {
         val models = NexusArabicUrduOcr.modelDescriptors
         assertEquals(setOf("ara", "urd"), models.map { it.languageCode }.toSet())
         assertTrue(models.all { it.expectedBytes in 1_000_000L..2_000_000L })
+        assertEquals("c8d129c67821c1592cac46836686b057ecc203dc", models.single { it.languageCode == "ara" }.gitBlobSha)
+        assertEquals("715a159d4abea25294c82971be28be215b3d1c4a", models.single { it.languageCode == "urd" }.gitBlobSha)
         assertTrue(models.all { it.gitBlobSha.matches(Regex("[a-f0-9]{40}")) })
         assertTrue(models.all { it.downloadUrl.startsWith("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/") })
     }

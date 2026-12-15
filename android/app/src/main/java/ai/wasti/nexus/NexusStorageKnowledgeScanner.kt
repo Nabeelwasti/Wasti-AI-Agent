@@ -27,6 +27,21 @@ internal data class NexusStorageScanResult(
     val filesSkippedAsInaccessible: Int = 0
 )
 
+internal data class NexusStorageScanBudget(
+    val maxVisitedEntries: Int,
+    val maxFilesExtracted: Int,
+    val maxTotalInputBytes: Long,
+    val maxTotalExtractedChars: Int,
+    val maxAudioTranscriptions: Int,
+    val maxAudioTranscriptionBytes: Long
+) {
+    init {
+        require(maxVisitedEntries > 0 && maxFilesExtracted > 0)
+        require(maxTotalInputBytes > 0L && maxTotalExtractedChars > 0)
+        require(maxAudioTranscriptions >= 0 && maxAudioTranscriptionBytes >= 0L)
+    }
+}
+
 /**
  * Explicit, bounded, on-device scan of Android shared storage.
  * This is not a background surveillance service and never uploads file contents.
@@ -38,6 +53,18 @@ internal object NexusStorageKnowledgeScanner {
     const val MAX_TOTAL_EXTRACTED_CHARS = 300_000
     const val MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE = 5
     const val MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES = 100L * 1024 * 1024
+    val DEFAULT_BUDGET = NexusStorageScanBudget(
+        MAX_VISITED_ENTRIES, MAX_FILES_EXTRACTED, MAX_TOTAL_INPUT_BYTES,
+        MAX_TOTAL_EXTRACTED_CHARS, MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE, MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES
+    )
+    val BACKGROUND_BUDGET = NexusStorageScanBudget(
+        maxVisitedEntries = 1_000,
+        maxFilesExtracted = 4,
+        maxTotalInputBytes = 512L * 1024 * 1024,
+        maxTotalExtractedChars = NexusDocumentExtractor.MAX_OUTPUT_CHARS,
+        maxAudioTranscriptions = 1,
+        maxAudioTranscriptionBytes = 100L * 1024 * 1024
+    )
     private const val MAX_TEXT_FILE_BYTES = 4 * 1024 * 1024L
     private val mediaExtensions = setOf("mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr")
     private val ignoredBinaryExtensions = setOf("gguf", "litertlm", "tflite", "onnx", "safetensors", "apk", "apks", "xapk", "dex", "so", "jar")
@@ -65,6 +92,8 @@ internal object NexusStorageKnowledgeScanner {
     @Volatile
     private var activeSession: ScanSession? = null
 
+    internal fun resetActiveSessionAfterFailure() { activeSession = null }
+
     private const val CHECKPOINT_PREFS = "nexus_storage_scan_checkpoint"
     private const val CHECKPOINT_ROOT = "root_fingerprint"
     private const val CHECKPOINT_OFFSET = "next_offset"
@@ -76,7 +105,7 @@ internal object NexusStorageKnowledgeScanner {
         currentRootFingerprint: String
     ): Long {
         require(requestedOffset >= 0L && savedOffset >= 0L)
-        return if (requestedOffset == 0L && savedRootFingerprint == currentRootFingerprint) {
+        return if (savedRootFingerprint == currentRootFingerprint && savedOffset >= requestedOffset) {
             savedOffset
         } else requestedOffset
     }
@@ -105,9 +134,25 @@ internal object NexusStorageKnowledgeScanner {
         return startOffset + entriesVisited.toLong() - if (deferCurrentFile) 1L else 0L
     }
 
-    internal fun shouldTranscribeAudioDuringScan(extension: String, sizeBytes: Long, transcribedCount: Int): Boolean =
+    internal fun shouldTranscribeAudioDuringScan(
+        extension: String,
+        sizeBytes: Long,
+        transcribedCount: Int,
+        maxTranscriptions: Int = MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE,
+        maxBytes: Long = MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES
+    ): Boolean =
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") &&
-            sizeBytes in 1..MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES && transcribedCount < MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE
+            sizeBytes in 1..maxBytes && transcribedCount < maxTranscriptions
+
+    internal fun shouldTranscribeVideoAudioDuringScan(
+        extension: String,
+        sizeBytes: Long,
+        transcribedCount: Int,
+        maxTranscriptions: Int = MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE,
+        maxBytes: Long = MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES
+    ): Boolean =
+        extension.trim().removePrefix(".").lowercase(Locale.ROOT) in setOf("mp4", "mkv", "webm", "3gp", "mov") &&
+            sizeBytes in 1..maxBytes && transcribedCount < maxTranscriptions
 
     /** Bounded content sniffing for extensionless and incorrectly named files. */
     internal fun detectFileExtension(file: File): String? {
@@ -233,9 +278,11 @@ internal object NexusStorageKnowledgeScanner {
     fun scan(
         context: Context,
         startOffset: Long = 0L,
+        budget: NexusStorageScanBudget = DEFAULT_BUDGET,
         onProgress: (visited: Int, extracted: Int) -> Unit = { _, _ -> }
     ): NexusStorageScanResult {
         require(startOffset >= 0L) { "The storage scan cursor cannot be negative." }
+        require(budget.maxVisitedEntries > 0 && budget.maxFilesExtracted > 0)
         check(NexusFileSearch.hasAccess()) { "Android All files access is required before scanning shared storage." }
         val roots = NexusStorageRoots.readableRoots(context)
         check(roots.isNotEmpty()) { "No readable shared-storage volume is available." }
@@ -280,10 +327,10 @@ internal object NexusStorageKnowledgeScanner {
 
         while (
             (session.pendingFile != null || entries.hasNext()) &&
-            visited < MAX_VISITED_ENTRIES &&
-            extracted < MAX_FILES_EXTRACTED &&
-            outputChars < MAX_TOTAL_EXTRACTED_CHARS &&
-            inputBytes < MAX_TOTAL_INPUT_BYTES
+            visited < budget.maxVisitedEntries &&
+            extracted < budget.maxFilesExtracted &&
+            outputChars < budget.maxTotalExtractedChars &&
+            inputBytes < budget.maxTotalInputBytes
         ) {
             val file = session.pendingFile?.also { session.pendingFile = null } ?: entries.next()
             visited++
@@ -311,7 +358,7 @@ internal object NexusStorageKnowledgeScanner {
                     tooLarge++
                     continue
                 }
-                if (inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES) {
+                if (inputBytes + file.length() > budget.maxTotalInputBytes) {
                     // This file may fit on a fresh page. Keep it as the next
                     // cursor item instead of misclassifying it as too large.
                     deferCurrentFile = true
@@ -332,7 +379,7 @@ internal object NexusStorageKnowledgeScanner {
                     cached.metadata.modifiedAt == file.lastModified() &&
                     cached.metadata.contentSha256 == contentSha256 && cached.text.isNotBlank()
                 ) {
-                    val remaining = MAX_TOTAL_EXTRACTED_CHARS - outputChars
+                    val remaining = budget.maxTotalExtractedChars - outputChars
                     if (cached.text.length > remaining) {
                         deferCurrentFile = true
                         fileForDeferredPage = file
@@ -354,7 +401,7 @@ internal object NexusStorageKnowledgeScanner {
                         extension in text -> NexusFileSearch.readTextBounded(file)?.first?.take(NexusDocumentExtractor.MAX_OUTPUT_CHARS)
                         extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") &&
                             !audioTranscriptionPermissionBlocked &&
-                            shouldTranscribeAudioDuringScan(extension, file.length(), audioTranscriptions) -> {
+                            shouldTranscribeAudioDuringScan(extension, file.length(), audioTranscriptions, budget.maxAudioTranscriptions, budget.maxAudioTranscriptionBytes) -> {
                             audioTranscriptions++
                             try {
                                 NexusDocumentExtractor.extractFileForSearch(context, file, extension)
@@ -366,6 +413,20 @@ internal object NexusStorageKnowledgeScanner {
                         }
                         extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") ->
                             NexusDocumentExtractor.extractAudioMetadataForSearch(file)
+                        extension in setOf("mp4", "mkv", "webm", "3gp", "mov") &&
+                            !audioTranscriptionPermissionBlocked &&
+                            shouldTranscribeVideoAudioDuringScan(extension, file.length(), audioTranscriptions, budget.maxAudioTranscriptions, budget.maxAudioTranscriptionBytes) -> {
+                            audioTranscriptions++
+                            try {
+                                NexusDocumentExtractor.extractFileForSearch(context, file, extension, transcribeVideoAudio = true)
+                            } catch (transcriptionError: Exception) {
+                                if (transcriptionError is SecurityException) audioTranscriptionPermissionBlocked = true
+                                errors++
+                                runCatching {
+                                    NexusDocumentExtractor.extractFileForSearch(context, file, extension, transcribeVideoAudio = false)
+                                }.getOrNull()
+                            }
+                        }
                         else -> NexusDocumentExtractor.extractFileForSearch(context, file, extension)
                     }
                 } catch (_: Exception) {
@@ -374,7 +435,7 @@ internal object NexusStorageKnowledgeScanner {
                 }
 
                 if (!content.isNullOrBlank()) {
-                    val remaining = MAX_TOTAL_EXTRACTED_CHARS - outputChars
+                    val remaining = budget.maxTotalExtractedChars - outputChars
                     if (content.length > remaining) {
                         // Do not cache a partial document as if it were complete. Leave
                         // the cursor on this file so the next page retries it with a
@@ -406,11 +467,16 @@ internal object NexusStorageKnowledgeScanner {
         val nextOffset = nextPageOffset(effectiveStartOffset, visited, deferCurrentFile)
         session.nextOffset = nextOffset
         if (!hasMore) activeSession = null
-        val indexDelta = NexusEncryptedDocumentIndex.merge(
-            context,
-            changedDocuments,
-            pruneMissingFiles = !hasMore
-        )
+        val indexDelta = try {
+            NexusEncryptedDocumentIndex.merge(
+                context,
+                changedDocuments,
+                pruneMissingFiles = !hasMore
+            )
+        } catch (error: Exception) {
+            activeSession = null
+            throw error
+        }
 
         // Commit the cursor only after the encrypted index transaction succeeds.
         // If the process dies mid-page, the previous cursor is replayed idempotently.
