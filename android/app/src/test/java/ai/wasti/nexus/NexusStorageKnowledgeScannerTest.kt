@@ -93,6 +93,28 @@ class NexusStorageKnowledgeScannerTest {
         assertTrue(runCatching { NexusStorageKnowledgeScanner.nextPageOffset(-1L, 1, false) }.isFailure)
     }
 
+    @Test fun resumesOnlyAnInterruptedScanForTheSameStorageRoots() {
+        assertEquals(
+            128L,
+            NexusStorageKnowledgeScanner.resolveResumeOffset(0L, "root-a", 128L, "root-a")
+        )
+        assertEquals(
+            0L,
+            NexusStorageKnowledgeScanner.resolveResumeOffset(0L, "root-a", 128L, "root-b")
+        )
+        assertEquals(
+            64L,
+            NexusStorageKnowledgeScanner.resolveResumeOffset(64L, "root-a", 128L, "root-a")
+        )
+        assertEquals(
+            0L,
+            NexusStorageKnowledgeScanner.resolveResumeOffset(0L, null, 0L, "root-a")
+        )
+        assertTrue(runCatching {
+            NexusStorageKnowledgeScanner.resolveResumeOffset(-1L, "root-a", 10L, "root-a")
+        }.isFailure)
+    }
+
     @Test fun detectsExtensionlessRtfAndEpubByContent() {
         val root = java.io.File.createTempFile("nexus-rich-detect", "test")
         root.delete()
