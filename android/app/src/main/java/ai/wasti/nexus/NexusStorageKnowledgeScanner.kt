@@ -197,7 +197,7 @@ internal object NexusStorageKnowledgeScanner {
         check(roots.isNotEmpty()) { "No readable shared-storage volume is available." }
 
         val sources = mutableListOf<NexusAnalysisSource>()
-        val cachedByPath = NexusEncryptedDocumentIndex.load(context).associateBy { it.path }
+        val cachedLookup = NexusEncryptedDocumentIndex.openLookup(context)
         val changedDocuments = mutableListOf<NexusIndexDocument>()
         var reusedFromIndex = 0
         var visited = 0
@@ -255,7 +255,7 @@ internal object NexusStorageKnowledgeScanner {
                     errors++
                     continue
                 }
-                val cached = cachedByPath[canonicalPath]
+                val cached = cachedLookup.find(canonicalPath)
                 if (cached != null && cached.metadata.sizeBytes == file.length() &&
                     cached.metadata.modifiedAt == file.lastModified() &&
                     cached.metadata.contentSha256 == contentSha256 && cached.text.isNotBlank()
