@@ -111,37 +111,36 @@ internal object NexusDocumentExtractor {
     }
 
 
-    /** Run bundled recognizers for all ML Kit-supported scripts without network access. */
-    private fun createOfflineTextRecognizers(): List<TextRecognizer> = listOf(
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS),
-        TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()),
-        TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build()),
-        TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()),
-        TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+    /** Script-specific clients are created and closed one at a time to limit peak RAM. */
+    internal fun offlineOcrScriptLabels(): List<String> = listOf("Latin", "Chinese", "Devanagari", "Japanese", "Korean")
+    private fun offlineOcrRecognizerFactories(): List<Pair<String, () -> TextRecognizer>> = listOf(
+        "Latin" to { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) },
+        "Chinese" to { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) },
+        "Devanagari" to { TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build()) },
+        "Japanese" to { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) },
+        "Korean" to { TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()) }
     )
-
-    private suspend fun recognizeAllOfflineScripts(
-        image: InputImage,
-        recognizers: List<TextRecognizer>
-    ): String {
+    private suspend fun recognizeAllOfflineScripts(image: InputImage): String {
         val sections = linkedSetOf<String>()
-        recognizers.forEachIndexed { index, recognizer ->
-            val text = runCatching { recognizer.process(image).await().text.trim() }.getOrDefault("")
-            if (text.isNotBlank()) sections += "[OCR engine ${index + 1}]\\n$text"
+        offlineOcrRecognizerFactories().forEach { (script, createRecognizer) ->
+            val recognizer = runCatching { createRecognizer() }.getOrNull() ?: return@forEach
+            try {
+                val text = runCatching { recognizer.process(image).await().text.trim() }.getOrDefault("")
+                if (text.isNotBlank()) sections += "[OCR: $script]\n$text"
+            } finally { recognizer.close() }
         }
-        return sections.joinToString("\\n\\n")
+        return sections.joinToString("\n\n")
     }
-
-    private fun recognizeAllOfflineScriptsBlocking(
-        image: InputImage,
-        recognizers: List<TextRecognizer>
-    ): String {
+    private fun recognizeAllOfflineScriptsBlocking(image: InputImage): String {
         val sections = linkedSetOf<String>()
-        recognizers.forEachIndexed { index, recognizer ->
-            val text = runCatching { Tasks.await(recognizer.process(image)).text.trim() }.getOrDefault("")
-            if (text.isNotBlank()) sections += "[OCR engine ${index + 1}]\\n$text"
+        offlineOcrRecognizerFactories().forEach { (script, createRecognizer) ->
+            val recognizer = runCatching { createRecognizer() }.getOrNull() ?: return@forEach
+            try {
+                val text = runCatching { Tasks.await(recognizer.process(image)).text.trim() }.getOrDefault("")
+                if (text.isNotBlank()) sections += "[OCR: $script]\n$text"
+            } finally { recognizer.close() }
         }
-        return sections.joinToString("\\n\\n")
+        return sections.joinToString("\n\n")
     }
 
     /**
@@ -161,7 +160,6 @@ internal object NexusDocumentExtractor {
                 ?: throw IllegalArgumentException("Android could not read the video duration or codec.")
             require(durationMs > 0L) { "The selected video has no readable duration." }
             val timestamps = videoSampleTimestampsMs(durationMs)
-            val recognizers = createOfflineTextRecognizers()
             val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
             val evidence = mutableListOf<String>()
             try {
@@ -172,7 +170,7 @@ internal object NexusDocumentExtractor {
                     val frame = downscaleVideoFrame(original)
                     try {
                         val input = InputImage.fromBitmap(frame, 0)
-                        val recognized = runCatching { recognizeAllOfflineScripts(input, recognizers) }.getOrDefault("")
+                        val recognized = runCatching { recognizeAllOfflineScripts(input) }.getOrDefault("")
                         val labels = runCatching { labeler.process(input).await().sortedByDescending { it.confidence }.take(5) }
                             .getOrDefault(emptyList())
                             .map { it.text + " (" + String.format(java.util.Locale.ROOT, "%.2f", it.confidence) + ")" }
@@ -189,7 +187,6 @@ internal object NexusDocumentExtractor {
                     }
                 }
             } finally {
-                recognizers.forEach { it.close() }
                 labeler.close()
             }
             val audioTranscript = if (transcribeAudioTrack) {
@@ -293,12 +290,10 @@ internal object NexusDocumentExtractor {
     private fun analyzeImageBlocking(context: Context, uri: Uri): String {
         val image = InputImage.fromFilePath(context, uri)
         val sections = mutableListOf<String>()
-        val recognizers = createOfflineTextRecognizers()
         try {
-            val text = recognizeAllOfflineScriptsBlocking(image, recognizers)
+            val text = recognizeAllOfflineScriptsBlocking(image)
             if (text.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$text"
         } finally {
-            recognizers.forEach { it.close() }
         }
         val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
         try {
@@ -375,7 +370,6 @@ internal object NexusDocumentExtractor {
         val pageLimit = pdfPageLimit(document.numberOfPages)
         val stripper = PDFTextStripper().apply { sortByPosition = true }
         val renderer = PDFRenderer(document)
-        val recognizers = createOfflineTextRecognizers()
         val output = StringBuilder()
         var ocrPages = 0
         var outputTruncated = false
@@ -397,7 +391,7 @@ internal object NexusDocumentExtractor {
                         val bitmap = renderer.renderImage(pageIndex, scale, ImageType.RGB)
                         ocrPages++
                         try {
-                            val recognized = recognizeAllOfflineScriptsBlocking(InputImage.fromBitmap(bitmap, 0), recognizers)
+                            val recognized = recognizeAllOfflineScriptsBlocking(InputImage.fromBitmap(bitmap, 0))
                             if (recognized.isNotBlank()) recognized else selectable
                         } finally {
                             bitmap.recycle()
@@ -414,7 +408,6 @@ internal object NexusDocumentExtractor {
                 }
             }
         } finally {
-            recognizers.forEach { it.close() }
         }
         val result = output.toString().trim().take(MAX_OUTPUT_CHARS)
         require(result.isNotBlank()) {
@@ -685,12 +678,10 @@ internal object NexusDocumentExtractor {
     private suspend fun analyzeImage(context: Context, uri: Uri): String {
         val image = InputImage.fromFilePath(context, uri)
         val sections = mutableListOf<String>()
-        val recognizers = createOfflineTextRecognizers()
         try {
-            val recognized = recognizeAllOfflineScripts(image, recognizers)
+            val recognized = recognizeAllOfflineScripts(image)
             if (recognized.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$recognized"
         } finally {
-            recognizers.forEach { it.close() }
         }
         val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
         try {
