@@ -34,7 +34,7 @@ internal object NexusStorageKnowledgeScanner {
     const val MAX_FILES_EXTRACTED = 250
     const val MAX_TOTAL_INPUT_BYTES = 1024L * 1024 * 1024
     const val MAX_TOTAL_EXTRACTED_CHARS = 300_000
-    const val MAX_AUDIO_TRANSCRIPTIONS_PER_SCAN = 5
+    const val MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE = 5
     const val MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES = 100L * 1024 * 1024
     private const val MAX_TEXT_FILE_BYTES = 128 * 1024L
     private val mediaExtensions = setOf("mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr")
@@ -66,7 +66,7 @@ internal object NexusStorageKnowledgeScanner {
 
     internal fun shouldTranscribeAudioDuringScan(extension: String, sizeBytes: Long, transcribedCount: Int): Boolean =
         extension.trim().removePrefix(".").lowercase(Locale.ROOT) in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") &&
-            sizeBytes in 1..MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES && transcribedCount < MAX_AUDIO_TRANSCRIPTIONS_PER_SCAN
+            sizeBytes in 1..MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES && transcribedCount < MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE
 
     /** Bounded content sniffing for extensionless and incorrectly named files. */
     internal fun detectFileExtension(file: File): String? {
