@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.text.Html
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
@@ -23,6 +24,8 @@ import kotlinx.coroutines.tasks.await
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -47,6 +50,10 @@ internal object NexusDocumentExtractor {
         return when {
             extension == "pdf" || mimeType.equals("application/pdf", true) ->
                 withContext(Dispatchers.IO) { extractPdf(context, readBounded(context, uri)) }
+            extension == "rtf" || mimeType.equals("application/rtf", true) ->
+                withContext(Dispatchers.IO) { extractRtfText(readBounded(context, uri)) }
+            extension == "epub" || mimeType.equals("application/epub+zip", true) ->
+                withContext(Dispatchers.IO) { extractEpub(readBounded(context, uri)) }
             extension in officeExtensions ->
                 withContext(Dispatchers.IO) { extractOffice(readBounded(context, uri), extension) }
             extension in setOf("mp4", "mkv", "webm", "3gp", "mov") || mimeType.lowercase().startsWith("video/") ->
@@ -72,6 +79,8 @@ internal object NexusDocumentExtractor {
         }
         return when (extension) {
             "pdf" -> extractPdf(context, readFileBounded(file))
+            "rtf" -> extractRtfText(readFileBounded(file))
+            "epub" -> extractEpub(readFileBounded(file))
             "docx", "xlsx", "pptx", "odt", "ods", "odp" ->
                 extractOffice(readFileBounded(file), extension)
             "jpg", "jpeg", "png", "webp", "heic", "heif" ->
@@ -367,6 +376,161 @@ internal object NexusDocumentExtractor {
         val result = output.toString().trim()
         require(result.isNotBlank()) { "No readable text was found in this $extension document." }
         return result
+    }
+
+    internal fun extractRtfText(bytes: ByteArray): String {
+        val source = String(bytes, Charsets.ISO_8859_1)
+        val output = StringBuilder()
+        val skippedDestinations = setOf("fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "footer", "filetbl", "listtable", "listoverridetable")
+        fun skipGroup(start: Int): Int {
+            var depth = 0
+            var cursor = start
+            while (cursor < source.length) {
+                when (source[cursor]) {
+                    '\\' -> {
+                        cursor++
+                        if (cursor < source.length) cursor++
+                    }
+                    '{' -> { depth++; cursor++ }
+                    '}' -> {
+                        depth--
+                        cursor++
+                        if (depth == 0) return cursor
+                    }
+                    else -> cursor++
+                }
+            }
+            return source.length
+        }
+
+        var index = 0
+        while (index < source.length && output.length < MAX_OUTPUT_CHARS) {
+            when (val ch = source[index]) {
+                '{' -> {
+                    var cursor = index + 1
+                    while (cursor < source.length && source[cursor].isWhitespace()) cursor++
+                    if (cursor < source.length && source[cursor] == '\\') {
+                        cursor++
+                        if (cursor < source.length && source[cursor] == '*') cursor++
+                        val start = cursor
+                        while (cursor < source.length && source[cursor].isLetter()) cursor++
+                        val destination = source.substring(start, cursor).lowercase()
+                        if (destination in skippedDestinations) {
+                            index = skipGroup(index)
+                        } else {
+                            index++
+                        }
+                    } else index++
+                }
+                '}' -> index++
+                '\\' -> {
+                    index++
+                    if (index >= source.length) break
+                    when (val next = source[index]) {
+                        '\\', '{', '}' -> { output.append(next); index++ }
+                        '\'' -> {
+                            if (index + 2 < source.length) {
+                                val hex = source.substring(index + 1, index + 3)
+                                val value = hex.toIntOrNull(16)
+                                if (value != null) {
+                                    val decoded = Charset.forName("windows-1252")
+                                        .decode(ByteBuffer.wrap(byteArrayOf(value.toByte())))
+                                        .toString()
+                                    output.append(decoded)
+                                }
+                                index += 3
+                            } else index++
+                        }
+                        '~' -> { output.append(' '); index++ }
+                        '_' -> { output.append('-'); index++ }
+                        '-' -> index++
+                        '*' -> index++
+                        else -> {
+                            if (next.isLetter()) {
+                                val start = index
+                                while (index < source.length && source[index].isLetter()) index++
+                                val word = source.substring(start, index).lowercase()
+                                val numberStart = index
+                                if (index < source.length && source[index] == '-') index++
+                                while (index < source.length && source[index].isDigit()) index++
+                                val parameter = source.substring(numberStart, index).toIntOrNull()
+                                when (word) {
+                                    "par", "line" -> output.append('\n')
+                                    "tab" -> output.append('\t')
+                                    "emdash" -> output.append('—')
+                                    "endash" -> output.append('–')
+                                    "bullet" -> output.append('•')
+                                    "lquote" -> output.append('‘')
+                                    "rquote" -> output.append('’')
+                                    "ldblquote" -> output.append('“')
+                                    "rdblquote" -> output.append('”')
+                                    "u" -> parameter?.let { output.append(it.toChar()) }
+                                    "bin" -> if (parameter != null && parameter > 0) index = (index + parameter).coerceAtMost(source.length)
+                                }
+                                if (index < source.length && source[index] == ' ') index++
+                                if (word == "u" && index < source.length && source[index] != '\\') index++
+                            } else index++
+                        }
+                    }
+                }
+                '\r', '\n' -> index++
+                else -> {
+                    if (!ch.isISOControl()) output.append(ch)
+                    index++
+                }
+            }
+        }
+        val result = output.toString().trim()
+        require(result.isNotBlank()) { "No readable text was found in this RTF document." }
+        return result.take(MAX_OUTPUT_CHARS)
+    }
+
+    internal fun extractEpub(bytes: ByteArray): String {
+        val output = StringBuilder()
+        var expandedBytes = 0
+        var entries = 0
+        var truncated = false
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries++
+                require(entries <= MAX_ARCHIVE_ENTRIES) { "The EPUB archive contains too many entries." }
+                val wanted = !entry.isDirectory && entry.name.lowercase().let {
+                    it.endsWith(".xhtml") || it.endsWith(".html") || it.endsWith(".htm")
+                }
+                val data = if (wanted) ByteArrayOutputStream() else null
+                val buffer = ByteArray(8 * 1024)
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    expandedBytes += count
+                    require(expandedBytes <= MAX_EXPANDED_BYTES) { "The EPUB archive expands beyond the 32 MB safety limit." }
+                    data?.write(buffer, 0, count)
+                }
+                if (data != null) {
+                    val html = String(data.toByteArray(), Charsets.UTF_8)
+                    val text = Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                    if (text.isNotBlank()) {
+                        val remaining = MAX_OUTPUT_CHARS - output.length
+                        if (text.length > remaining) {
+                            output.append(text.take(remaining))
+                            truncated = true
+                            break
+                        }
+                        output.append(text).append('\n')
+                    }
+                    if (output.length >= MAX_OUTPUT_CHARS) {
+                        truncated = true
+                        break
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        val result = output.toString().trim()
+        require(result.isNotBlank()) { "No readable XHTML or HTML text was found in this EPUB book." }
+        val note = if (truncated) "\n[EPUB text extraction reached the 200,000 character per-document ceiling.]" else ""
+        return (result + note).take(MAX_OUTPUT_CHARS)
     }
 
     internal fun pdfPageLimit(pageCount: Int): Int {
