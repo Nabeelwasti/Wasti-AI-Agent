@@ -18,6 +18,10 @@ class NexusDocumentExtractorTest {
         assertTrue(result.isFailure)
     }
 
+    @Test fun pdfFileBackedInputBudgetSupportsLargeDocuments() {
+        assertEquals(512 * 1024 * 1024, NexusDocumentExtractor.MAX_PDF_INPUT_BYTES)
+    }
+
     @Test fun pdfPagePlanningCoversEveryPageWithinTheDocumentSafetyCeiling() {
         assertEquals(1, NexusDocumentExtractor.pdfPageLimit(1))
         assertEquals(5_000, NexusDocumentExtractor.pdfPageLimit(5_000))
