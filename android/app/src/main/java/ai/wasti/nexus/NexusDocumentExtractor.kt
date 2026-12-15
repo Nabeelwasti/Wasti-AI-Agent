@@ -82,12 +82,7 @@ internal object NexusDocumentExtractor {
         }
     }
 
-    internal fun extractFileForSearch(
-        context: Context,
-        file: java.io.File,
-        extensionOverride: String? = null,
-        transcribeVideoAudio: Boolean = false
-    ): String? {
+    internal fun extractFileForSearch(context: Context, file: java.io.File, extensionOverride: String? = null): String? {
         require(file.isFile) { "The selected path is not a regular file." }
         require(file.canRead()) { "Android cannot read this file with the current storage permission." }
         val extension = (extensionOverride ?: file.extension).lowercase(java.util.Locale.ROOT)
@@ -109,7 +104,7 @@ internal object NexusDocumentExtractor {
             "jpg", "jpeg", "png", "webp", "heic", "heif" ->
                 analyzeImageBlocking(context, Uri.fromFile(file))
             "mp4", "mkv", "webm", "3gp", "mov" ->
-                runBlocking { analyzeVideo(context, Uri.fromFile(file), transcribeAudioTrack = transcribeVideoAudio) }
+                runBlocking { analyzeVideo(context, Uri.fromFile(file), transcribeAudioTrack = false) }
             "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr" ->
                 runBlocking { NexusAudioTranscriber.transcribe(context, Uri.fromFile(file)) }
             else -> throw IllegalArgumentException("No on-device extractor is registered for .$extension files.")

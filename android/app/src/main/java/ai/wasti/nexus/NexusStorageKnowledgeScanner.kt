@@ -61,7 +61,7 @@ internal object NexusStorageKnowledgeScanner {
         maxVisitedEntries = 1_000,
         maxFilesExtracted = 4,
         maxTotalInputBytes = 512L * 1024 * 1024,
-        maxTotalExtractedChars = 40_000,
+        maxTotalExtractedChars = 200_000,
         maxAudioTranscriptions = 1,
         maxAudioTranscriptionBytes = 100L * 1024 * 1024
     )
@@ -91,6 +91,10 @@ internal object NexusStorageKnowledgeScanner {
 
     @Volatile
     private var activeSession: ScanSession? = null
+
+    internal fun resetActiveSessionAfterFailure() {
+        activeSession = null
+    }
 
     private const val CHECKPOINT_PREFS = "nexus_storage_scan_checkpoint"
     private const val CHECKPOINT_ROOT = "root_fingerprint"
@@ -377,7 +381,7 @@ internal object NexusStorageKnowledgeScanner {
                     cached.metadata.modifiedAt == file.lastModified() &&
                     cached.metadata.contentSha256 == contentSha256 && cached.text.isNotBlank()
                 ) {
-                    val remaining = MAX_TOTAL_EXTRACTED_CHARS - outputChars
+                    val remaining = budget.maxTotalExtractedChars - outputChars
                     if (cached.text.length > remaining) {
                         deferCurrentFile = true
                         fileForDeferredPage = file
@@ -433,7 +437,7 @@ internal object NexusStorageKnowledgeScanner {
                 }
 
                 if (!content.isNullOrBlank()) {
-                    val remaining = MAX_TOTAL_EXTRACTED_CHARS - outputChars
+                    val remaining = budget.maxTotalExtractedChars - outputChars
                     if (content.length > remaining) {
                         // Do not cache a partial document as if it were complete. Leave
                         // the cursor on this file so the next page retries it with a
@@ -465,11 +469,18 @@ internal object NexusStorageKnowledgeScanner {
         val nextOffset = nextPageOffset(effectiveStartOffset, visited, deferCurrentFile)
         session.nextOffset = nextOffset
         if (!hasMore) activeSession = null
-        val indexDelta = NexusEncryptedDocumentIndex.merge(
-            context,
-            changedDocuments,
-            pruneMissingFiles = !hasMore
-        )
+        val indexDelta = try {
+            NexusEncryptedDocumentIndex.merge(
+                context,
+                changedDocuments,
+                pruneMissingFiles = !hasMore
+            )
+        } catch (error: Exception) {
+            // The iterator has advanced but the encrypted transaction did not commit.
+            // Force the retry to rebuild from the last durable cursor, never the in-memory iterator.
+            activeSession = null
+            throw error
+        }
 
         // Commit the cursor only after the encrypted index transaction succeeds.
         // If the process dies mid-page, the previous cursor is replayed idempotently.

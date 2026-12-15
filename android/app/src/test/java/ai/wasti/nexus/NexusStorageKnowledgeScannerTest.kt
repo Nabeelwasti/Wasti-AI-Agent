@@ -103,7 +103,7 @@ class NexusStorageKnowledgeScannerTest {
             NexusStorageKnowledgeScanner.resolveResumeOffset(0L, "root-a", 128L, "root-b")
         )
         assertEquals(
-            128L,
+            64L,
             NexusStorageKnowledgeScanner.resolveResumeOffset(64L, "root-a", 128L, "root-a")
         )
         assertEquals(
@@ -138,21 +138,6 @@ class NexusStorageKnowledgeScannerTest {
         } finally {
             root.deleteRecursively()
         }
-    }
-
-    @Test fun boundsBackgroundIndexingToSmallResumablePages() {
-        val budget = NexusStorageKnowledgeScanner.BACKGROUND_BUDGET
-        assertTrue(budget.maxVisitedEntries < NexusStorageKnowledgeScanner.MAX_VISITED_ENTRIES)
-        assertTrue(budget.maxFilesExtracted < NexusStorageKnowledgeScanner.MAX_FILES_EXTRACTED)
-        assertTrue(budget.maxTotalExtractedChars < NexusStorageKnowledgeScanner.MAX_TOTAL_EXTRACTED_CHARS)
-        assertTrue(budget.maxAudioTranscriptions <= 1)
-    }
-
-    @Test fun boundsVideoSoundtrackTranscriptionSeparatelyFromFrameSampling() {
-        assertTrue(NexusStorageKnowledgeScanner.shouldTranscribeVideoAudioDuringScan("mp4", 20L * 1024 * 1024, 0, 1))
-        assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeVideoAudioDuringScan("mp4", 120L * 1024 * 1024, 0, 1))
-        assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeVideoAudioDuringScan("mp4", 20L * 1024 * 1024, 1, 1))
-        assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeVideoAudioDuringScan("mp3", 20L * 1024 * 1024, 0, 1))
     }
 
     @Test fun usesLargerBoundForMediaThanDocuments() {

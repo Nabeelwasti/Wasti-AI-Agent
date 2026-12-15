@@ -40,7 +40,6 @@ internal object NexusStorageIndexWork {
     fun cancel(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(CANCEL_REQUESTED, true).commit()
-        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
     }
 
     internal fun isCancellationRequested(context: Context): Boolean =
@@ -120,6 +119,7 @@ internal class NexusStorageIndexWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            NexusStorageKnowledgeScanner.resetActiveSessionAfterFailure()
             if (runAttemptCount < 2 && !NexusStorageIndexWork.isCancellationRequested(applicationContext)) {
                 Result.retry()
             } else {
