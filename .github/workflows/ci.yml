@@ -84,6 +84,8 @@ jobs:
           ai = config.get("ai", {})
           assert ai.get("binding") == "AI", ai
           PY
+      - name: Compute trusted SHA-256 pins for Arabic and Urdu OCR models
+        run: sh scripts/print_ocr_model_checksums.sh
       - name: Audit public Hugging Face GGUF metadata (report only)
         continue-on-error: true
         run: python tools/audit_hf_model_catalog.py
