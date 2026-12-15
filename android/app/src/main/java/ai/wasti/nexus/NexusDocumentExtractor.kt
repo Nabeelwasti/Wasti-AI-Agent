@@ -146,7 +146,6 @@ internal object NexusDocumentExtractor {
         }
         val arabicUrdu = NexusArabicUrduOcr.recognize(context, bitmap)
         if (arabicUrdu.text.isNotBlank()) sections += "[OCR: Arabic/Urdu]\\n${arabicUrdu.text}"
-        sections += "[OCR status: ${arabicUrdu.status}]"
         return sections.joinToString("\\n\\n")
     }
 
