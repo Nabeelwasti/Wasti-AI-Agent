@@ -93,6 +93,31 @@ class NexusStorageKnowledgeScannerTest {
         assertTrue(runCatching { NexusStorageKnowledgeScanner.nextPageOffset(-1L, 1, false) }.isFailure)
     }
 
+    @Test fun detectsExtensionlessRtfAndEpubByContent() {
+        val root = java.io.File.createTempFile("nexus-rich-detect", "test")
+        root.delete()
+        root.mkdirs()
+        try {
+            val rtf = java.io.File(root, "memo").apply {
+                writeBytes("{\\rtf1\\ansi A note}".toByteArray(Charsets.ISO_8859_1))
+            }
+            val epub = java.io.File(root, "book").apply {
+                java.util.zip.ZipOutputStream(outputStream()).use { zip ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("META-INF/container.xml"))
+                    zip.write("<container/>".toByteArray())
+                    zip.closeEntry()
+                    zip.putNextEntry(java.util.zip.ZipEntry("OEBPS/chapter.xhtml"))
+                    zip.write("<html/>".toByteArray())
+                    zip.closeEntry()
+                }
+            }
+            assertEquals("rtf", NexusStorageKnowledgeScanner.detectFileExtension(rtf))
+            assertEquals("epub", NexusStorageKnowledgeScanner.detectFileExtension(epub))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun usesLargerBoundForMediaThanDocuments() {
         assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("mp4"))
         assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("mp3"))
