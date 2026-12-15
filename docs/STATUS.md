@@ -1,21 +1,20 @@
 # Current mainline snapshot — 2026-12-16
 
-**Last verified source commit:** `b5954a8b44706a9f24ea61230480934d1a044a7c`  
-**Current release candidate:** WASTI NEXUS 0.5.48 (versionCode 53)  
-**Last verified signed release:** 0.5.47 (versionCode 52)  
+**Latest verified source commit:** `38528a580448a169c5500de3b19aecbcca85b387`  
+**Latest verified signed release:** WASTI NEXUS 0.5.48 (versionCode 53)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
 ## Latest verified release
 
-WASTI NEXUS 0.5.47 is the latest verified signed release. Candidate 0.5.48 adds cooperative cancellation checks to bounded audio decoding and is pending exact-commit CI, CodeQL and signed-release validation.
+WASTI NEXUS 0.5.48 is the latest verified signed Android release. It includes cooperative cancellation checks in bounded audio decoding.
 
-- Signed Android release workflow: [run 49657377168](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49657377168) — **success**.
-- Main CI: [run 49657377167](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49657377167) — **success**.
-- CodeQL security analysis: [run 49657377349](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49657377349) — **success** for Java/Kotlin, JavaScript/TypeScript and Python; zero open alerts (0 critical, 0 high).
-- The release workflow verified the APK signature, install metadata, zip alignment and ABI declarations. Its hosted Android emulator test upgraded the previous signed APK in place, launched the new package, observed the process alive for 15 seconds, and reported no fatal exception or package ANR.
-- Signed APK artifact: [wasti-nexus-signed-release-apk, artifact 16938112925](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49657377168). Artifact expires 2027-01-14.
-- Package: `ai.wasti.nexus`; Android API 33 minimum, API 36 target; ABIs: arm64-v8a, armeabi-v7a, x86 and x86_64.
-- APK SHA-256: `e2dfad85ace6fe05c618b405eea56994ff5db0543837ceeef17a92d0fd464b3f`.
+- Signed Android release workflow: [run 49669057235](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49669057235) — **success**.
+- Main CI: [run 49669056988](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49669056988) — **success**, including Android debug build/JVM tests, Python/source validation, Worker syntax/tests and deployed gateway policy smoke test.
+- CodeQL security analysis: [run 49669057103](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49669057103) — **success** for Java/Kotlin, JavaScript/TypeScript and Python; exact-commit alert inventory: zero open alerts (zero critical/high).
+- The release workflow verified the APK signature, install metadata, zip alignment and ABI declarations. Its hosted Android emulator upgraded the previous signed APK in place, launched the new package, observed the process alive for 15 seconds, and reported no fatal exception or package ANR.
+- Signed APK artifact: [wasti-nexus-signed-release-apk, artifact 16941729729](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49669057235). Artifact expires 2027-01-15.
+- Package: `ai.wasti.nexus`; version `0.5.48` / versionCode `53`; Android API 33 minimum, API 36 target; ABIs: arm64-v8a, armeabi-v7a, x86 and x86_64.
+- APK SHA-256: `92ae5865468f621143c515b7ad1a12bfad86c1037c6702962bc9d2526dafe357`.
 
 ## Current implemented Android capabilities
 
@@ -41,7 +40,7 @@ WASTI NEXUS 0.5.47 is the latest verified signed release. Candidate 0.5.48 adds 
 7. **Recovery and operations:** live upload/restore-after-reinstall and second-device recovery drills, tenant isolation, operational monitoring/alerting and incident-response exercises remain open.
 8. **Model qualification:** exact model/device quality, speed, thermal and battery measurements are still required; the catalogue is not a promise that every model fits a 3 GB phone.
 
-**Release decision:** 0.5.46 is a successfully built, signed and emulator-upgrade-verified release. It is not a blanket certification that every roadmap feature works on every device or that all remaining production gates are closed.
+**Release decision:** 0.5.48 is a successfully built, signed and hosted-emulator-upgrade-verified release. It is not a blanket certification that every roadmap feature works on every device or that all remaining production gates are closed.
 
 ---
 

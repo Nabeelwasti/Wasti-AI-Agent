@@ -1,6 +1,6 @@
 # Redmi Note 14 Pro / HyperOS Acceptance Checklist
 
-**Target release:** WASTI NEXUS 0.5.39 (versionCode 44), only after its signed APK is published and the release report is checked.  
+**Target release:** WASTI NEXUS 0.5.48 (versionCode 53), signed and hosted-emulator-upgrade-verified on main commit `38528a580448a169c5500de3b19aecbcca85b387`. This checklist is still pending physical execution on the Redmi Note 14 Pro / HyperOS.  
 **Purpose:** Validate real-device behavior that GitHub-hosted Android emulators cannot certify.
 
 > Do not uninstall an existing working build until you have backed up important chats, personal notes and model files. Keep the previous signed APK available for rollback.
@@ -9,7 +9,7 @@
 
 - [ ] Confirm the APK is signed and its SHA-256 matches the release artifact metadata.
 - [ ] Install over the existing WASTI NEXUS package (do not clear app data).
-- [ ] Confirm Android reports version 0.5.33 / versionCode 38.
+- [ ] Confirm Android reports version 0.5.48 / versionCode 53.
 - [ ] Launch the app, close it, and launch it again.
 - [ ] Reboot the phone and launch again.
 - [ ] Confirm no crash loop, blank screen, frozen splash screen or repeated permission prompt.
@@ -115,4 +115,4 @@ Record the HyperOS build, Android version, app version, model name/size, free st
 
 LiteRT-LM tool calling is not yet connected to the NEXUS approval-gated tool executor. GPU/NPU backend selection and a dedicated background inference service are not enabled by default. The app deliberately does not set android:largeHeap as a substitute for native/GPU memory management.
 
-Audio-file transcription, semantic video understanding, native Android function calling, configurable native KV-cache/context controls and a live hosted inference provider are not yet implemented/configured. Do not mark these as passed based on ordinary chat, image OCR or emulator launch tests.
+Current features that still need physical acceptance include Android on-device SpeechRecognizer audio transcription (requires compatible audio-source streaming and an offline language pack), bounded video keyframe OCR/coarse labels and optional soundtrack transcription, LiteRT-LM approval-gated structured tools, model download/resume, and encrypted recovery. The following capabilities remain unimplemented or unconfigured: a dedicated pinned offline STT runtime and neural TTS; full semantic video understanding/audio-video alignment; native GGUF function calling; MCP transport/discovery/trust isolation; configurable native GGUF context/KV-cache controls; certified GPU/NPU backend selection; and a live hosted inference provider. Do not mark these as passed based on ordinary chat or emulator launch tests.
