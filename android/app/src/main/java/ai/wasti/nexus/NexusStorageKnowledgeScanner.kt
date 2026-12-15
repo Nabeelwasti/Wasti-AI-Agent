@@ -19,7 +19,10 @@ internal data class NexusStorageScanResult(
     val extractionErrors: Int,
     val truncated: Boolean,
     val totalExtractedCharacters: Int,
-    val unsupportedFileTypes: Map<String, Int> = emptyMap()
+    val unsupportedFileTypes: Map<String, Int> = emptyMap(),
+    val nextOffset: Long = 0L,
+    val hasMore: Boolean = false,
+    val contentTruncated: Boolean = false
 )
 
 /**
@@ -178,10 +181,17 @@ internal object NexusStorageKnowledgeScanner {
             }
     }
 
+    /**
+     * Scans one bounded page. Call again with nextOffset while hasMore is true.
+     * Limits apply per page, not to the whole phone; this keeps memory and CPU
+     * predictable while allowing a complete multi-page collection scan.
+     */
     fun scan(
         context: Context,
+        startOffset: Long = 0L,
         onProgress: (visited: Int, extracted: Int) -> Unit = { _, _ -> }
     ): NexusStorageScanResult {
+        require(startOffset >= 0L) { "The storage scan cursor cannot be negative." }
         check(NexusFileSearch.hasAccess()) { "Android All files access is required before scanning shared storage." }
         val roots = NexusStorageRoots.readableRoots(context)
         check(roots.isNotEmpty()) { "No readable shared-storage volume is available." }
@@ -200,119 +210,122 @@ internal object NexusStorageKnowledgeScanner {
         var errors = 0
         var inputBytes = 0L
         var outputChars = 0
-        var truncated = false
+        var contentTruncated = false
+        var deferCurrentFile = false
 
-        roots.asSequence().flatMap { root -> walkStorageEntries(root) }
-            .take(MAX_VISITED_ENTRIES).forEach { file ->
+        val entries = roots.asSequence().flatMap { root -> walkStorageEntries(root) }
+            .drop(startOffset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            .iterator()
+
+        while (
+            entries.hasNext() &&
+            visited < MAX_VISITED_ENTRIES &&
+            extracted < MAX_FILES_EXTRACTED &&
+            outputChars < MAX_TOTAL_EXTRACTED_CHARS &&
+            inputBytes < MAX_TOTAL_INPUT_BYTES
+        ) {
+            val file = entries.next()
             visited++
-            val root = roots.firstOrNull { NexusFileSearch.isWithinRoot(it, file) } ?: return@forEach
-            if (!file.isFile || !file.canRead()) {
-                onProgress(visited, extracted)
-                return@forEach
-            }
-            if (shouldIgnoreBinaryFile(file)) {
-                onProgress(visited, extracted)
-                return@forEach
-            }
-            val extension = detectFileExtension(file)
-            if (extension != null && extension in ignoredBinaryExtensions) {
-                onProgress(visited, extracted)
-                return@forEach
-            }
-            if (extension == null) {
-                unsupported++
-                val label = file.extension.lowercase(Locale.ROOT).take(24).ifBlank { "[no extension]" }
-                unsupportedTypes[label] = (unsupportedTypes[label] ?: 0) + 1
-                onProgress(visited, extracted)
-                return@forEach
-            }
-            if (extracted >= MAX_FILES_EXTRACTED || outputChars >= MAX_TOTAL_EXTRACTED_CHARS) {
-                truncated = true
-                return@forEach
-            }
-            val perFileLimit = maxInputBytesForExtension(extension)
-            if (file.length() <= 0L || file.length() > perFileLimit ||
-                inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES ||
-                (extension in text && file.length() > MAX_TEXT_FILE_BYTES)
-            ) {
-                tooLarge++
-                onProgress(visited, extracted)
-                return@forEach
-            }
+            try {
+                val root = roots.firstOrNull { NexusFileSearch.isWithinRoot(it, file) } ?: continue
+                if (!file.isFile || !file.canRead() || shouldIgnoreBinaryFile(file)) continue
+                val extension = detectFileExtension(file)
+                if (extension == null) {
+                    unsupported++
+                    val label = file.extension.lowercase(Locale.ROOT).take(24).ifBlank { "[no extension]" }
+                    unsupportedTypes[label] = (unsupportedTypes[label] ?: 0) + 1
+                    continue
+                }
+                if (extension in ignoredBinaryExtensions) continue
 
-            inputBytes += file.length()
-            val canonicalPath = file.canonicalPath
-            val contentSha256 = try {
-                NexusEncryptedDocumentIndex.sha256(file)
-            } catch (_: Exception) {
-                errors++
-                onProgress(visited, extracted)
-                return@forEach
-            }
-            val cached = cachedByPath[canonicalPath]
-            if (cached != null && cached.metadata.sizeBytes == file.length() &&
-                cached.metadata.modifiedAt == file.lastModified() &&
-                cached.metadata.contentSha256 == contentSha256 && cached.text.isNotBlank()
-            ) {
-                val bounded = cached.text.take(MAX_TOTAL_EXTRACTED_CHARS - outputChars)
-                if (bounded.isNotBlank()) {
-                    sources += NexusAnalysisSource(file.name.take(180), canonicalPath.take(700), bounded)
-                    outputChars += bounded.length
+                val perFileLimit = maxInputBytesForExtension(extension)
+                if (file.length() <= 0L || file.length() > perFileLimit ||
+                    inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES ||
+                    (extension in text && file.length() > MAX_TEXT_FILE_BYTES)
+                ) {
+                    tooLarge++
+                    continue
+                }
+
+                inputBytes += file.length()
+                val canonicalPath = file.canonicalPath
+                val contentSha256 = try {
+                    NexusEncryptedDocumentIndex.sha256(file)
+                } catch (_: Exception) {
+                    errors++
+                    continue
+                }
+                val cached = cachedByPath[canonicalPath]
+                if (cached != null && cached.metadata.sizeBytes == file.length() &&
+                    cached.metadata.modifiedAt == file.lastModified() &&
+                    cached.metadata.contentSha256 == contentSha256 && cached.text.isNotBlank()
+                ) {
+                    val remaining = MAX_TOTAL_EXTRACTED_CHARS - outputChars
+                    if (cached.text.length > remaining) {
+                        deferCurrentFile = true
+                        break
+                    }
+                    sources += NexusAnalysisSource(file.name.take(180), canonicalPath.take(700), cached.text)
+                    outputChars += cached.text.length
                     extracted++
                     reusedFromIndex++
+                    continue
                 }
-                onProgress(visited, extracted)
-                return@forEach
-            }
 
-            val content = try {
-                when {
-                    extension in text -> NexusFileSearch.readTextBounded(file)?.first
-                    extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") &&
-                        !audioTranscriptionPermissionBlocked &&
-                        shouldTranscribeAudioDuringScan(extension, file.length(), audioTranscriptions) -> {
-                        audioTranscriptions++
-                        try {
-                            NexusDocumentExtractor.extractFileForSearch(context, file, extension)
-                        } catch (transcriptionError: Exception) {
-                            if (transcriptionError is SecurityException) audioTranscriptionPermissionBlocked = true
-                            errors++
-                            NexusDocumentExtractor.extractAudioMetadataForSearch(file)
+                val content = try {
+                    when {
+                        extension in text -> NexusFileSearch.readTextBounded(file)?.first
+                        extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") &&
+                            !audioTranscriptionPermissionBlocked &&
+                            shouldTranscribeAudioDuringScan(extension, file.length(), audioTranscriptions) -> {
+                            audioTranscriptions++
+                            try {
+                                NexusDocumentExtractor.extractFileForSearch(context, file, extension)
+                            } catch (transcriptionError: Exception) {
+                                if (transcriptionError is SecurityException) audioTranscriptionPermissionBlocked = true
+                                errors++
+                                NexusDocumentExtractor.extractAudioMetadataForSearch(file)
+                            }
                         }
+                        extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") ->
+                            NexusDocumentExtractor.extractAudioMetadataForSearch(file)
+                        else -> NexusDocumentExtractor.extractFileForSearch(context, file, extension)
                     }
-                    extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") ->
-                        NexusDocumentExtractor.extractAudioMetadataForSearch(file)
-                    else -> NexusDocumentExtractor.extractFileForSearch(context, file, extension)
+                } catch (_: Exception) {
+                    errors++
+                    null
                 }
-            } catch (_: Exception) {
-                errors++
-                null
-            }
-            if (!content.isNullOrBlank()) {
-                val remaining = MAX_TOTAL_EXTRACTED_CHARS - outputChars
-                val bounded = content.take(remaining)
-                if (bounded.isNotBlank()) {
+
+                if (!content.isNullOrBlank()) {
+                    val remaining = MAX_TOTAL_EXTRACTED_CHARS - outputChars
+                    if (content.length > remaining) {
+                        // Do not cache a partial document as if it were complete. Leave
+                        // the cursor on this file so the next page retries it with a
+                        // fresh extraction budget.
+                        deferCurrentFile = true
+                        break
+                    }
                     sources += NexusAnalysisSource(
                         name = file.name.take(180),
                         path = canonicalPath.take(700),
-                        text = bounded
+                        text = content
                     )
-                    changedDocuments += NexusEncryptedDocumentIndex.createDocument(file, bounded, contentSha256)
-                    outputChars += bounded.length
+                    changedDocuments += NexusEncryptedDocumentIndex.createDocument(file, content, contentSha256)
+                    outputChars += content.length
                     extracted++
-                    if (bounded.length < content.length) truncated = true
+                    if (content.length >= NexusDocumentExtractor.MAX_OUTPUT_CHARS) contentTruncated = true
                 }
+            } finally {
+                onProgress(visited, extracted)
             }
-            onProgress(visited, extracted)
         }
-        if (visited >= MAX_VISITED_ENTRIES || extracted >= MAX_FILES_EXTRACTED ||
-            outputChars >= MAX_TOTAL_EXTRACTED_CHARS || inputBytes >= MAX_TOTAL_INPUT_BYTES
-        ) truncated = true
 
+        val hasMore = deferCurrentFile || entries.hasNext()
+        val nextOffset = startOffset + visited - if (deferCurrentFile) 1L else 0L
         val indexDelta = NexusEncryptedDocumentIndex.merge(
             context,
             changedDocuments,
-            pruneMissingFiles = !truncated
+            pruneMissingFiles = !hasMore
         )
 
         return NexusStorageScanResult(
@@ -325,9 +338,12 @@ internal object NexusStorageKnowledgeScanner {
             filesSkippedAsUnsupported = unsupported,
             filesSkippedAsTooLarge = tooLarge,
             extractionErrors = errors,
-            truncated = truncated,
+            truncated = hasMore || contentTruncated,
             totalExtractedCharacters = outputChars,
-            unsupportedFileTypes = unsupportedTypes.toMap()
+            unsupportedFileTypes = unsupportedTypes.toMap(),
+            nextOffset = nextOffset,
+            hasMore = hasMore,
+            contentTruncated = contentTruncated
         )
     }
 }
