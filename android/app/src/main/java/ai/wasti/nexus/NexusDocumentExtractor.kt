@@ -392,6 +392,7 @@ internal object NexusDocumentExtractor {
         val output = StringBuilder()
         var expanded = 0
         var entries = 0
+        var outputTruncated = false
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -415,8 +416,17 @@ internal object NexusDocumentExtractor {
                     if (wanted) {
                         val xmlText = extractOfficeXmlText(data.toByteArray())
                         if (xmlText.isNotBlank()) {
+                            val remaining = MAX_OUTPUT_CHARS - output.length
+                            if (xmlText.length + 1 > remaining) {
+                                output.append(xmlText.take((remaining - 1).coerceAtLeast(0)))
+                                outputTruncated = true
+                                break
+                            }
                             output.append(xmlText).append('\n')
-                            require(output.length <= MAX_OUTPUT_CHARS) { "Extracted document text exceeds the 200,000 character limit." }
+                            if (xmlText.length >= MAX_OUTPUT_CHARS) {
+                                outputTruncated = true
+                                break
+                            }
                         }
                     }
                 }
@@ -425,7 +435,8 @@ internal object NexusDocumentExtractor {
         }
         val result = output.toString().trim()
         require(result.isNotBlank()) { "No readable text was found in this $extension document." }
-        return result
+        val note = if (outputTruncated) "\n[Office text extraction reached the $MAX_OUTPUT_CHARS character per-document ceiling.]" else ""
+        return (result + note).take(MAX_OUTPUT_CHARS)
     }
 
     internal fun extractRtfText(bytes: ByteArray): String {
