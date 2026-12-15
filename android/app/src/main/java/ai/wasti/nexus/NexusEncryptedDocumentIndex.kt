@@ -135,7 +135,12 @@ internal object NexusEncryptedDocumentIndex {
         val directory = shardDirectory(context)
         require(directory.exists() || directory.mkdirs()) { "Could not create the encrypted knowledge index directory." }
 
-        val buckets = (manifest.orEmpty().keys + legacyBuckets.keys + updatesByBucket.keys).toSortedSet()
+        // During ordinary pages, touch only buckets containing new or changed
+        // documents. Reconcile every shard once, on the final page, to prune
+        // removed/changed paths without rescanning the whole index per page.
+        val bucketKeys = if (pruneMissingFiles || manifest == null) manifest.orEmpty().keys else emptySet()
+        val buckets = (bucketKeys + legacyBuckets.keys + updatesByBucket.keys).toSortedSet()
+        if (buckets.isEmpty()) return NexusIndexDelta(emptyList(), emptyList(), emptyList())
         buckets.forEach { bucket ->
             val oldDocuments = when {
                 manifest != null -> manifest[bucket]?.let { readShard(validatedShardFile(directory, bucket, it)) }.orEmpty()
