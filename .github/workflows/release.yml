@@ -39,11 +39,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          gh api --paginate --jq '.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber) and .head_sha != env.GITHUB_SHA and (.status == "queued" or .status == "in_progress")) | .id' "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?branch=main&per_page=100" |
-            while IFS= read -r run_id; do
-              [ -n "$run_id" ] || continue
-              gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id/cancel" || true
-            done
+          if ! run_ids="$(gh api --paginate --jq '.workflow_runs[] | select(.id != (env.GITHUB_RUN_ID | tonumber) and .head_sha != env.GITHUB_SHA and (.status == "queued" or .status == "in_progress")) | .id' "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?branch=main&per_page=100" 2>/dev/null)"; then
+            echo "Could not enumerate older release runs; continuing the signed build."
+            exit 0
+          fi
+          while IFS= read -r run_id; do
+            [ -n "$run_id" ] || continue
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id/cancel" || echo "Could not cancel superseded run $run_id."
+          done <<< "$run_ids"
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
