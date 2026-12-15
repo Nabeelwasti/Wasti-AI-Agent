@@ -188,7 +188,17 @@ internal object NexusEncryptedDocumentIndex {
         val terms = NexusFileSearch.queryTerms(prompt)
         if (terms.isEmpty()) return emptyList()
         val reader = openReader(context)
+        val resultLimit = NexusFileSearch.requestedResultLimit(prompt).coerceIn(1, 200)
+        val candidateLimit = (resultLimit * 8).coerceAtMost(2_000)
+        val latestFirst = NexusFileSearch.wantsLatest(prompt)
         val candidates = mutableListOf<Pair<Int, NexusFileHit>>()
+        fun orderedCandidates(): List<Pair<Int, NexusFileHit>> =
+            if (latestFirst) {
+                candidates.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
+            } else {
+                candidates.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.first }.thenByDescending { it.second.modifiedAt })
+            }
+
         while (true) {
             val documents = reader.nextPage(32)
             if (documents.isEmpty()) break
@@ -211,13 +221,13 @@ internal object NexusEncryptedDocumentIndex {
                     )
                 }
             }
+            if (candidates.size > candidateLimit * 2) {
+                val retained = orderedCandidates().take(candidateLimit)
+                candidates.clear()
+                candidates.addAll(retained)
+            }
         }
-        val ordered = if (NexusFileSearch.wantsLatest(prompt)) {
-            candidates.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.second.modifiedAt }.thenByDescending { it.first })
-        } else {
-            candidates.sortedWith(compareByDescending<Pair<Int, NexusFileHit>> { it.first }.thenByDescending { it.second.modifiedAt })
-        }
-        return ordered.take(NexusFileSearch.requestedResultLimit(prompt)).map { it.second }
+        return orderedCandidates().take(resultLimit).map { it.second }
     }
 
     fun createDocument(file: File, text: String, contentSha256: String? = null): NexusIndexDocument {
