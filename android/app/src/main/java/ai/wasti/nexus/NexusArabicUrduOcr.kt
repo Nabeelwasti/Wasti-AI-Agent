@@ -2,10 +2,7 @@ package ai.wasti.nexus
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import android.os.SystemClock
 import com.googlecode.tesseract.android.TessBaseAPI
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,18 +22,18 @@ internal object NexusArabicUrduOcr {
         NexusOcrModelDescriptor("urd", 1_398_718L, "715a159d4abea25294c82971be28be215b3d1c4a", "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/urd.traineddata")
     )
     private const val MAX_MODEL_BYTES = 2_000_000L
+    private const val FAILURE_RETRY_WINDOW_MS = 10 * 60 * 1000L
     private val lock = Any()
+    private var lastFailureAt = 0L
+    private var lastFailure = ""
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).followRedirects(true).build()
 
     fun recognize(context: Context, bitmap: Bitmap): NexusArabicUrduOcrResult = synchronized(lock) {
         val root = File(context.filesDir, "nexus-tesseract")
         val tessdata = File(root, "tessdata")
-        val missing = modelDescriptors.filterNot { isVerified(File(tessdata, "${it.languageCode}.traineddata"), it) }
-        if (missing.isNotEmpty()) return NexusArabicUrduOcrResult(
-            "",
-            "Arabic/Urdu OCR models are not installed. Open NEXUS Settings and choose Download Arabic/Urdu OCR models once while online; OCR then works offline."
-        )
+        val failure = ensureModels(tessdata)
+        if (failure != null) return NexusArabicUrduOcrResult("", "Arabic/Urdu OCR unavailable: $failure")
         val api = runCatching { TessBaseAPI() }.getOrElse {
             return NexusArabicUrduOcrResult("", "Arabic/Urdu OCR engine could not initialize: ${it.message.orEmpty().take(180)}")
         }
@@ -53,33 +50,21 @@ internal object NexusArabicUrduOcr {
         } finally { api.recycle() }
     }
 
-    suspend fun downloadModels(context: Context): String = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val capabilities = manager?.getNetworkCapabilities(manager.activeNetwork)
-            if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true) {
-                return@synchronized "Connect to a validated internet connection to download the 2.8 MB OCR models. Your files are not uploaded."
-            }
-            val root = File(context.filesDir, "nexus-tesseract")
-            val failure = ensureModels(File(root, "tessdata"))
-            if (failure == null) "Arabic and Urdu OCR models downloaded and verified. They are now available offline."
-            else "Arabic/Urdu OCR model download failed: $failure"
-        }
-    }
-
     private fun ensureModels(tessdata: File): String? {
+        val now = SystemClock.elapsedRealtime()
+        if (lastFailure.isNotBlank() && now - lastFailureAt < FAILURE_RETRY_WINDOW_MS) return lastFailure
         return try {
             require(tessdata.exists() || tessdata.mkdirs()) { "Private OCR model storage could not be created." }
             modelDescriptors.forEach { model ->
                 val target = File(tessdata, "${model.languageCode}.traineddata")
-                if (!isVerified(target, model)) {
-                    target.delete()
-                    downloadAndVerify(target, model)
-                }
+                if (!isVerified(target, model)) { target.delete(); downloadAndVerify(target, model) }
             }
+            lastFailure = ""
             null
         } catch (error: Exception) {
-            error.message.orEmpty().ifBlank { "The model download or integrity check failed." }.take(220)
+            lastFailureAt = now
+            lastFailure = error.message.orEmpty().ifBlank { "The model download or integrity check failed." }.take(220)
+            lastFailure
         }
     }
 

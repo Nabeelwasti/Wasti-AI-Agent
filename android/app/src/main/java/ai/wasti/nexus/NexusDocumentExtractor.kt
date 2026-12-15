@@ -132,7 +132,6 @@ internal object NexusDocumentExtractor {
         }
         val arabicUrdu = NexusArabicUrduOcr.recognize(context, bitmap)
         if (arabicUrdu.text.isNotBlank()) sections += "[OCR: Arabic/Urdu]\\n${arabicUrdu.text}"
-        sections += "[OCR status: ${arabicUrdu.status}]"
         return sections.joinToString("\\n\\n")
     }
 
@@ -208,6 +207,7 @@ internal object NexusDocumentExtractor {
                 append("Duration: ").append(formatVideoTimestamp(durationMs)).append("\n")
                 append("Visual sampling: ").append(timestamps.size).append(" keyframes maximum, approximately every 5 seconds, bounded to 12 frames.\n\n")
                 if (evidence.isNotEmpty()) append(evidence.joinToString("\n\n"))
+                append("\n\n[OCR coverage: ML Kit Latin, Chinese, Devanagari, Japanese and Korean; optional Arabic/Urdu models can be downloaded in Settings and then run offline.]")
                 if (!audioTranscript.isNullOrBlank()) {
                     append("\n\n[Video soundtrack speech transcript]\n")
                     append(audioTranscript)
@@ -308,6 +308,8 @@ internal object NexusDocumentExtractor {
                     .map { "${it.text} (${"%.2f".format(java.util.Locale.ROOT, it.confidence)})" }
                 if (labels.isNotEmpty()) sections += "On-device visual labels:\n" + labels.joinToString(", ")
             } finally { labeler.close() }
+            require(sections.isNotEmpty()) { "No text or visual labels could be recognized in this image." }
+            sections += "[OCR coverage: ML Kit Latin, Chinese, Devanagari, Japanese and Korean; optional Arabic/Urdu models can be downloaded in Settings and then run offline.]"
             return sections.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
         } finally { bitmap.recycle() }
     }
@@ -433,7 +435,7 @@ internal object NexusDocumentExtractor {
         val note = buildString {
             if (outputTruncated) append("\n\n[Text extraction reached the $MAX_OUTPUT_CHARS character safety ceiling before all pages were processed.]")
             if (ocrPages >= MAX_PDF_OCR_PAGES) append("\n\n[Scanned-page OCR is limited to $MAX_PDF_OCR_PAGES pages per import; selectable text is still extracted from every processed page.]")
-            append("\n\n[Offline OCR scripts: Latin, Chinese, Devanagari, Japanese and Korean. Arabic and Urdu script OCR is not provided by the bundled ML Kit recognizers and may be missed.]")
+            append("\n\n[Offline OCR coverage: ML Kit supports Latin, Chinese, Devanagari, Japanese and Korean. Arabic/Urdu OCR uses optional Tesseract models that must be explicitly downloaded in Settings; once installed, those models run offline.]")
         }
         return (result + note).take(MAX_OUTPUT_CHARS)
     }
@@ -707,6 +709,7 @@ internal object NexusDocumentExtractor {
                 if (labels.isNotEmpty()) sections += "On-device visual labels (not a full caption):\n" + labels.joinToString(", ")
             } finally { labeler.close() }
             require(sections.isNotEmpty()) { "No text or visual labels could be recognized in this image." }
+            sections += "[OCR coverage: ML Kit Latin, Chinese, Devanagari, Japanese and Korean; optional Arabic/Urdu models can be downloaded in Settings and then run offline.]"
             return sections.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
         } finally { bitmap.recycle() }
     }

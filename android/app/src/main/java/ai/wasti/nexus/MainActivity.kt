@@ -2726,42 +2726,6 @@ private fun NexusScreen(
                 }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (NexusSystemAccess.hasAllFilesAccess()) "Persistent shared storage, file search & analysis · enabled" else "Enable shared storage for model files, search & analysis")
                 }
-                OutlinedButton(onClick = {
-                    answer = "Downloading and verifying the official Arabic and Urdu OCR models…"
-                    scope.launch {
-                        answer = NexusArabicUrduOcr.downloadModels(context)
-                    }
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Download Arabic/Urdu offline OCR models · 2.8 MB")
-                }
-                Text(
-                    "This is an explicit one-time download. Only the OCR model files are downloaded; your images and documents stay on this phone. After verification, Arabic/Urdu OCR runs offline.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedButton(onClick = {
-                    if (!NexusSystemAccess.hasAllFilesAccess()) {
-                        answer = "Enable All files access first. Android will ask you to grant it in system settings."
-                        NexusSystemAccess.openAllFilesAccess(context)
-                    } else {
-                        runCatching { NexusStorageIndexWork.enqueue(context) }
-                            .onSuccess { answer = "Background indexing was queued. NEXUS will process small resumable pages and show progress in an ongoing Android notification. You can keep using the app." }
-                            .onFailure { answer = "Could not queue background indexing: ${it.message.orEmpty()}" }
-                    }
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Start resumable background storage indexing")
-                }
-                OutlinedButton(onClick = {
-                    NexusStorageIndexWork.cancel(context)
-                    answer = "Background storage-index cancellation requested. The current bounded page will finish its encrypted checkpoint, then stop before scheduling another page."
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Cancel background storage indexing")
-                }
-                Text(
-                    "Background indexing stores extracted text only in the encrypted on-device index. It processes bounded pages, can resume after process interruption, and does not upload files. Android may defer or stop long-running work under battery and job quotas; open the app and retry if Android pauses it.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = allowFileContextOnline,
