@@ -275,11 +275,17 @@ internal object NexusStorageKnowledgeScanner {
 
                 val perFileLimit = maxInputBytesForExtension(extension)
                 if (file.length() <= 0L || file.length() > perFileLimit ||
-                    inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES ||
                     (extension in text && file.length() > MAX_TEXT_FILE_BYTES)
                 ) {
                     tooLarge++
                     continue
+                }
+                if (inputBytes + file.length() > MAX_TOTAL_INPUT_BYTES) {
+                    // This file may fit on a fresh page. Keep it as the next
+                    // cursor item instead of misclassifying it as too large.
+                    deferCurrentFile = true
+                    fileForDeferredPage = file
+                    break
                 }
 
                 inputBytes += file.length()
