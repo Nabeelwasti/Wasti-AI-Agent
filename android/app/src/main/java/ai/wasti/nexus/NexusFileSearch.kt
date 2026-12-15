@@ -28,7 +28,7 @@ internal object NexusFileSearch {
     private const val MAX_VISITED = 40_000
     private const val MAX_TEXT_FILES = 4_000
     private const val MAX_TOTAL_TEXT_BYTES = 128L * 1024 * 1024
-    private const val MAX_FILE_BYTES = 1024 * 1024L
+    private const val MAX_FILE_BYTES = 4 * 1024 * 1024L
     private const val MAX_CANDIDATES = 1_000
     private const val MAX_TOTAL_EXCERPT_CHARS = 24_000
     private const val MAX_RICH_FILES = 64
