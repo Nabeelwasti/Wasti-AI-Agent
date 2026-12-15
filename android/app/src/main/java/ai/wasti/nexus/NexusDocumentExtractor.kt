@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.text.Html
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
@@ -485,6 +484,26 @@ internal object NexusDocumentExtractor {
         return result.take(MAX_OUTPUT_CHARS)
     }
 
+    internal fun htmlToPlainText(html: String): String {
+        val withoutExecutableContent = html
+            .replace(Regex("(?is)<script\\b[^>]*>.*?</script>"), " ")
+            .replace(Regex("(?is)<style\\b[^>]*>.*?</style>"), " ")
+        val plain = withoutExecutableContent.replace(Regex("(?s)<[^>]*>"), " ")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\\\"")
+            .replace("&apos;", "'")
+        return Regex("&#(x[0-9a-fA-F]+|[0-9]+);").replace(plain) { match ->
+            runCatching {
+                val value = match.groupValues[1]
+                val codePoint = if (value.startsWith("x", true)) value.substring(1).toInt(16) else value.toInt()
+                String(Character.toChars(codePoint))
+            }.getOrDefault(match.value)
+        }.replace(Regex("[\\t\\r\\n ]+"), " ").trim()
+    }
+
     internal fun extractEpub(bytes: ByteArray): String {
         val output = StringBuilder()
         var expandedBytes = 0
@@ -509,7 +528,7 @@ internal object NexusDocumentExtractor {
                 }
                 if (data != null) {
                     val html = String(data.toByteArray(), Charsets.UTF_8)
-                    val text = Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                    val text = htmlToPlainText(html).trim()
                     if (text.isNotBlank()) {
                         val remaining = MAX_OUTPUT_CHARS - output.length
                         if (text.length > remaining) {
