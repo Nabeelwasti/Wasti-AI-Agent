@@ -283,7 +283,7 @@ internal object NexusEncryptedDocumentIndex {
         require(bytes.size <= MAX_SHARD_BYTES) {
             "One encrypted knowledge-index shard exceeds 16 MB. The index was not changed; retry after storage cleanup."
         }
-        val fileName = "\${bucket}-\${sha256(bytes)}.enc"
+        val fileName = "${bucket}-${sha256(bytes)}.enc"
         val target = AtomicFile(File(directory, fileName))
         if (!target.baseFile.exists()) {
             val stream = target.startWrite()
