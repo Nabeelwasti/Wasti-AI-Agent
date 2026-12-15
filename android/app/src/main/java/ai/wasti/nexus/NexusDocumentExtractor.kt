@@ -493,7 +493,7 @@ internal object NexusDocumentExtractor {
             .replace("&amp;", "&")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
-            .replace("&quot;", "\\\"")
+            .replace("&quot;", "\"")
             .replace("&apos;", "'")
         return Regex("&#(x[0-9a-fA-F]+|[0-9]+);").replace(plain) { match ->
             runCatching {
