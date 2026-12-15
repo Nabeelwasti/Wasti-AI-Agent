@@ -19,6 +19,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.nio.ByteBuffer
@@ -143,7 +145,7 @@ internal object NexusAudioTranscriber {
         return current as? Activity
     }
 
-    private fun decodeToPcmPipe(context: Context, uri: Uri, pipe: ParcelFileDescriptor) {
+    private suspend fun decodeToPcmPipe(context: Context, uri: Uri, pipe: ParcelFileDescriptor) {
         val extractor = MediaExtractor()
         var decoder: MediaCodec? = null
         ParcelFileDescriptor.AutoCloseOutputStream(pipe).use { output ->
@@ -173,7 +175,11 @@ internal object NexusAudioTranscriber {
                 var outputEnded = false
                 var outputFormat = codec.outputFormat
                 var decodedBytes = 0L
+                val coroutineContext = currentCoroutineContext()
                 while (!outputEnded) {
+                    // MediaCodec dequeue calls are bounded to 10 ms; check cancellation between
+                    // calls so timeout/user cancellation cannot leave a long decode loop running.
+                    coroutineContext.ensureActive()
                     if (!inputEnded) {
                         val inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                         if (inputIndex >= 0) {

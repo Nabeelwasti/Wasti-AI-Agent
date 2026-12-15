@@ -1,20 +1,21 @@
 # Current mainline snapshot — 2026-12-16
 
-**Release source commit:** `6184afb29c0d0d029d475e2cfc800d3655fad162`  
-**Current release candidate:** WASTI NEXUS 0.5.47 (versionCode 52)  
-**Last verified signed release:** 0.5.46 (versionCode 51)  
+**Last verified source commit:** `b5954a8b44706a9f24ea61230480934d1a044a7c`  
+**Current release candidate:** WASTI NEXUS 0.5.48 (versionCode 53)  
+**Last verified signed release:** 0.5.47 (versionCode 52)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
 ## Latest verified release
 
-The 0.5.46 evidence below is the last completed signed release. Candidate 0.5.47 is undergoing CI/release validation on the current mainline; do not treat it as released until its workflow and artifact are verified.
+WASTI NEXUS 0.5.47 is the latest verified signed release. Candidate 0.5.48 adds cooperative cancellation checks to bounded audio decoding and is pending exact-commit CI, CodeQL and signed-release validation.
 
-- Signed Android release workflow: [run 49648323198](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323198) — **success**.
-- Main CI: [run 49648323119](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323119) — **success**.
-- CodeQL security analysis: [run 49648323120](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323120) — **success** for Java/Kotlin, JavaScript/TypeScript and Python.
+- Signed Android release workflow: [run 49657377168](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49657377168) — **success**.
+- Main CI: [run 49657377167](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49657377167) — **success**.
+- CodeQL security analysis: [run 49657377349](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49657377349) — **success** for Java/Kotlin, JavaScript/TypeScript and Python; zero open alerts (0 critical, 0 high).
 - The release workflow verified the APK signature, install metadata, zip alignment and ABI declarations. Its hosted Android emulator test upgraded the previous signed APK in place, launched the new package, observed the process alive for 15 seconds, and reported no fatal exception or package ANR.
-- Signed APK artifact: [wasti-nexus-signed-release-apk, artifact 16932214827](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323198). Artifact expires 2027-01-14.
-- APK SHA-256: `c83c81946af0cfce6819c8b5aa1cd747d6b9cbfc4920af31fcf9b46c6decf485`.
+- Signed APK artifact: [wasti-nexus-signed-release-apk, artifact 16938112925](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49657377168). Artifact expires 2027-01-14.
+- Package: `ai.wasti.nexus`; Android API 33 minimum, API 36 target; ABIs: arm64-v8a, armeabi-v7a, x86 and x86_64.
+- APK SHA-256: `e2dfad85ace6fe05c618b405eea56994ff5db0543837ceeef17a92d0fd464b3f`.
 
 ## Current implemented Android capabilities
 
