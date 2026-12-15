@@ -2471,7 +2471,7 @@ private fun NexusScreen(
                                                 if (stageNumber == 1) directStageReport = stageResult else directStageReport = null
                                                 storageAnalysisStageReports += buildString {
                                                     appendLine(NexusAnalysisPlan.streamingStageCoverageSummary(stageNumber, chunks))
-                                                    append(stageResult.take(3_000))
+                                                    append(stageResult.take(1_500))
                                                 }
 
                                                 // Keep only a small rolling set of reports in memory. Large collections
@@ -2492,7 +2492,7 @@ private fun NexusScreen(
                                                         require(summary.isNotBlank()) {
                                                             "Hierarchical synthesis round $storageAnalysisSynthesisRound failed at batch ${batchIndex + 1}."
                                                         }
-                                                        reducedReports += summary.take(3_000)
+                                                        reducedReports += summary.take(1_500)
                                                     }
                                                     storageAnalysisStageReports.clear()
                                                     storageAnalysisStageReports.addAll(reducedReports)
@@ -2506,9 +2506,9 @@ private fun NexusScreen(
                                                 if (documents.isEmpty()) break
                                                 documents.forEach { document ->
                                                     val source = NexusAnalysisSource(document.name, document.path, document.text)
-                                                    NexusAnalysisPlan.chunkEvidence(listOf(source), maxChars = 1_200).forEach { chunk ->
+                                                    NexusAnalysisPlan.chunkEvidence(listOf(source), maxChars = 700).forEach { chunk ->
                                                         pendingChunks += chunk
-                                                        if (pendingChunks.size == 8) {
+                                                        if (pendingChunks.size == 4) {
                                                             analyzeStreamingStage(pendingChunks.toList())
                                                             pendingChunks.clear()
                                                         }
@@ -2540,7 +2540,7 @@ private fun NexusScreen(
                                                         require(summary.isNotBlank()) {
                                                             "Final hierarchical synthesis round $storageAnalysisSynthesisRound failed at batch ${batchIndex + 1}."
                                                         }
-                                                        reducedReports += summary.take(3_000)
+                                                        reducedReports += summary.take(1_500)
                                                     }
                                                     storageAnalysisStageReports.clear()
                                                     storageAnalysisStageReports.addAll(reducedReports)
