@@ -43,6 +43,43 @@ class NexusDocumentExtractorTest {
         assertTrue(runCatching { NexusDocumentExtractor.videoSampleTimestampsMs(-1L) }.isFailure)
         assertTrue(runCatching { NexusDocumentExtractor.videoSampleTimestampsMs(1L, 13) }.isFailure)
     }
+    @Test fun extractsRtfParagraphsUnicodeAndSkipsMetadataGroups() {
+        val rtf = """{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}} Hello\\par world\\tab done \\u9731?}"""
+        val text = NexusDocumentExtractor.extractRtfText(rtf.toByteArray(Charsets.ISO_8859_1))
+        assertTrue(text.contains("Hello"))
+        assertTrue(text.contains("world"))
+        assertTrue(text.contains("done"))
+        assertTrue(text.contains("☃"))
+        assertTrue(!text.contains("Arial"))
+    }
+
+    @Test fun stripsActiveHtmlAndDecodesEpubTextEntities() {
+        val text = NexusDocumentExtractor.htmlToPlainText(
+            "<html><script>ignore me</script><body><h1>Book &amp; Notes</h1><p>Page &#49; &quot;ready&quot;</p></body></html>"
+        )
+        assertTrue(text.contains("Book & Notes"))
+        assertTrue(text.contains("Page 1"))
+        assertTrue(text.contains("\"ready\""))
+        assertTrue(!text.contains("ignore me"))
+    }
+
+    @Test fun extractsEpubXhtmlFromBoundedArchive() {
+        val bytes = java.io.ByteArrayOutputStream().use { output ->
+            java.util.zip.ZipOutputStream(output).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("META-INF/container.xml"))
+                zip.write("<container/>".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("OEBPS/chapter.xhtml"))
+                zip.write("<html><body><h1>Chapter One</h1><p>Evidence from the book.</p></body></html>".toByteArray())
+                zip.closeEntry()
+            }
+            output.toByteArray()
+        }
+        val text = NexusDocumentExtractor.extractEpub(bytes)
+        assertTrue(text.contains("Chapter One"))
+        assertTrue(text.contains("Evidence from the book"))
+    }
+
     @Test fun outputIsBounded() {
         val xml = "<root><t>" + "x".repeat(250_000) + "</t></root>"
         assertEquals(NexusDocumentExtractor.MAX_OUTPUT_CHARS, NexusDocumentExtractor.extractOfficeXmlText(xml.toByteArray()).length)
