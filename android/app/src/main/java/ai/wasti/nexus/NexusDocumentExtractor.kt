@@ -2,6 +2,7 @@ package ai.wasti.nexus
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -112,7 +113,7 @@ internal object NexusDocumentExtractor {
 
 
     /** Script-specific clients are created and closed one at a time to limit peak RAM. */
-    internal fun offlineOcrScriptLabels(): List<String> = listOf("Latin", "Chinese", "Devanagari", "Japanese", "Korean")
+    internal fun offlineOcrScriptLabels(): List<String> = listOf("Latin", "Chinese", "Devanagari", "Japanese", "Korean", "Arabic", "Urdu")
     private fun offlineOcrRecognizerFactories(): List<Pair<String, () -> TextRecognizer>> = listOf(
         "Latin" to { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) },
         "Chinese" to { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) },
@@ -120,27 +121,34 @@ internal object NexusDocumentExtractor {
         "Japanese" to { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) },
         "Korean" to { TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()) }
     )
-    private suspend fun recognizeAllOfflineScripts(image: InputImage): String {
+    private suspend fun recognizeAllOfflineScripts(context: Context, image: InputImage, bitmap: Bitmap): String {
         val sections = linkedSetOf<String>()
         offlineOcrRecognizerFactories().forEach { (script, createRecognizer) ->
             val recognizer = runCatching { createRecognizer() }.getOrNull() ?: return@forEach
             try {
                 val text = runCatching { recognizer.process(image).await().text.trim() }.getOrDefault("")
-                if (text.isNotBlank()) sections += "[OCR: $script]\n$text"
+                if (text.isNotBlank()) sections += "[OCR: $script]\\n$text"
             } finally { recognizer.close() }
         }
-        return sections.joinToString("\n\n")
+        val arabicUrdu = NexusArabicUrduOcr.recognize(context, bitmap)
+        if (arabicUrdu.text.isNotBlank()) sections += "[OCR: Arabic/Urdu]\\n${arabicUrdu.text}"
+        sections += "[OCR status: ${arabicUrdu.status}]"
+        return sections.joinToString("\\n\\n")
     }
-    private fun recognizeAllOfflineScriptsBlocking(image: InputImage): String {
+
+    private fun recognizeAllOfflineScriptsBlocking(context: Context, image: InputImage, bitmap: Bitmap): String {
         val sections = linkedSetOf<String>()
         offlineOcrRecognizerFactories().forEach { (script, createRecognizer) ->
             val recognizer = runCatching { createRecognizer() }.getOrNull() ?: return@forEach
             try {
                 val text = runCatching { Tasks.await(recognizer.process(image)).text.trim() }.getOrDefault("")
-                if (text.isNotBlank()) sections += "[OCR: $script]\n$text"
+                if (text.isNotBlank()) sections += "[OCR: $script]\\n$text"
             } finally { recognizer.close() }
         }
-        return sections.joinToString("\n\n")
+        val arabicUrdu = NexusArabicUrduOcr.recognize(context, bitmap)
+        if (arabicUrdu.text.isNotBlank()) sections += "[OCR: Arabic/Urdu]\\n${arabicUrdu.text}"
+        sections += "[OCR status: ${arabicUrdu.status}]"
+        return sections.joinToString("\\n\\n")
     }
 
     /**
@@ -170,7 +178,7 @@ internal object NexusDocumentExtractor {
                     val frame = downscaleVideoFrame(original)
                     try {
                         val input = InputImage.fromBitmap(frame, 0)
-                        val recognized = runCatching { recognizeAllOfflineScripts(input) }.getOrDefault("")
+                        val recognized = runCatching { recognizeAllOfflineScripts(context, input, frame) }.getOrDefault("")
                         val labels = runCatching { labeler.process(input).await().sortedByDescending { it.confidence }.take(5) }
                             .getOrDefault(emptyList())
                             .map { it.text + " (" + String.format(java.util.Locale.ROOT, "%.2f", it.confidence) + ")" }
@@ -200,7 +208,6 @@ internal object NexusDocumentExtractor {
                 append("Duration: ").append(formatVideoTimestamp(durationMs)).append("\n")
                 append("Visual sampling: ").append(timestamps.size).append(" keyframes maximum, approximately every 5 seconds, bounded to 12 frames.\n\n")
                 if (evidence.isNotEmpty()) append(evidence.joinToString("\n\n"))
-                append("\n\n[OCR coverage: Latin, Chinese, Devanagari, Japanese and Korean. Arabic/Urdu OCR is not bundled and may be missed.]")
                 if (!audioTranscript.isNullOrBlank()) {
                     append("\n\n[Video soundtrack speech transcript]\n")
                     append(audioTranscript)
@@ -290,19 +297,33 @@ internal object NexusDocumentExtractor {
 
     private fun analyzeImageBlocking(context: Context, uri: Uri): String {
         val image = InputImage.fromFilePath(context, uri)
-        val sections = mutableListOf<String>()
-        val text = recognizeAllOfflineScriptsBlocking(image)
-        if (text.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$text"
-        val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+        val bitmap = decodeBitmapForOcr(context, uri)
         try {
-            val labels = Tasks.await(labeler.process(image)).sortedByDescending { it.confidence }.take(12)
-                .map { "${it.text} (${"%.2f".format(java.util.Locale.ROOT, it.confidence)})" }
-            if (labels.isNotEmpty()) sections += "On-device visual labels:\n" + labels.joinToString(", ")
-        } finally {
-            labeler.close()
-        }
-        sections += "[OCR coverage: Latin, Chinese, Devanagari, Japanese and Korean. Arabic/Urdu OCR is not bundled and may be missed.]"
-        return sections.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
+            val sections = mutableListOf<String>()
+            val text = recognizeAllOfflineScriptsBlocking(context, image, bitmap)
+            if (text.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$text"
+            val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+            try {
+                val labels = Tasks.await(labeler.process(image)).sortedByDescending { it.confidence }.take(12)
+                    .map { "${it.text} (${"%.2f".format(java.util.Locale.ROOT, it.confidence)})" }
+                if (labels.isNotEmpty()) sections += "On-device visual labels:\n" + labels.joinToString(", ")
+            } finally { labeler.close() }
+            return sections.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
+        } finally { bitmap.recycle() }
+    }
+
+    private fun decodeBitmapForOcr(context: Context, uri: Uri): Bitmap {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            ?: throw IllegalStateException("Android could not open the image for OCR.")
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The image dimensions are invalid." }
+        val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
+        var sample = 1
+        while (pixels / (sample.toLong() * sample) > 4_000_000L) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtMost(64) }
+        return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IllegalArgumentException("The image could not be decoded within the OCR memory budget.")
     }
 
     private fun readBounded(context: Context, uri: Uri): ByteArray {
@@ -389,7 +410,7 @@ internal object NexusDocumentExtractor {
                         val bitmap = renderer.renderImage(pageIndex, scale, ImageType.RGB)
                         ocrPages++
                         try {
-                            val recognized = recognizeAllOfflineScriptsBlocking(InputImage.fromBitmap(bitmap, 0))
+                            val recognized = recognizeAllOfflineScriptsBlocking(context, InputImage.fromBitmap(bitmap, 0), bitmap)
                             if (recognized.isNotBlank()) recognized else selectable
                         } finally {
                             bitmap.recycle()
@@ -673,21 +694,20 @@ internal object NexusDocumentExtractor {
 
     private suspend fun analyzeImage(context: Context, uri: Uri): String {
         val image = InputImage.fromFilePath(context, uri)
-        val sections = mutableListOf<String>()
-        val recognized = recognizeAllOfflineScripts(image)
-        if (recognized.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$recognized"
-        val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+        val bitmap = decodeBitmapForOcr(context, uri)
         try {
-            val labels = labeler.process(image).await()
-                .sortedByDescending { it.confidence }
-                .take(12)
-                .map { "${it.text} (${"%.2f".format(java.util.Locale.ROOT, it.confidence)})" }
-            if (labels.isNotEmpty()) sections += "On-device visual labels (not a full caption):\n" + labels.joinToString(", ")
-        } finally {
-            labeler.close()
-        }
-        require(sections.isNotEmpty()) { "No text or visual labels could be recognized in this image." }
-        sections += "[OCR coverage: Latin, Chinese, Devanagari, Japanese and Korean. Arabic/Urdu OCR is not bundled and may be missed.]"
-        return sections.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
+            val sections = mutableListOf<String>()
+            val recognized = recognizeAllOfflineScripts(context, image, bitmap)
+            if (recognized.isNotBlank()) sections += "Text detected on-device (multi-script OCR):\n$recognized"
+            val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+            try {
+                val labels = labeler.process(image).await()
+                    .sortedByDescending { it.confidence }.take(12)
+                    .map { "${it.text} (${"%.2f".format(java.util.Locale.ROOT, it.confidence)})" }
+                if (labels.isNotEmpty()) sections += "On-device visual labels (not a full caption):\n" + labels.joinToString(", ")
+            } finally { labeler.close() }
+            require(sections.isNotEmpty()) { "No text or visual labels could be recognized in this image." }
+            return sections.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
+        } finally { bitmap.recycle() }
     }
 }

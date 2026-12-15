@@ -7,9 +7,17 @@ import org.junit.Test
 class NexusDocumentExtractorTest {
     @Test fun offlineOcrAdvertisesOnlyBundledScriptModels() {
         assertEquals(
-            listOf("Latin", "Chinese", "Devanagari", "Japanese", "Korean"),
+            listOf("Latin", "Chinese", "Devanagari", "Japanese", "Korean", "Arabic", "Urdu"),
             NexusDocumentExtractor.offlineOcrScriptLabels()
         )
+    }
+
+    @Test fun arabicAndUrduModelsUsePinnedOfficialTessdataFastBlobs() {
+        val models = NexusArabicUrduOcr.modelDescriptors
+        assertEquals(setOf("ara", "urd"), models.map { it.languageCode }.toSet())
+        assertTrue(models.all { it.expectedBytes in 1_000_000L..2_000_000L })
+        assertTrue(models.all { it.gitBlobSha.matches(Regex("[a-f0-9]{40}")) })
+        assertTrue(models.all { it.downloadUrl.startsWith("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/") })
     }
 
     @Test fun extractsWordAndSpreadsheetTextWithoutExternalEntities() {

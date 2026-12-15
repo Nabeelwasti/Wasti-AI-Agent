@@ -73,6 +73,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Bundled on-device OCR for additional scripts; Arabic/Urdu require a separate OCR engine.
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
