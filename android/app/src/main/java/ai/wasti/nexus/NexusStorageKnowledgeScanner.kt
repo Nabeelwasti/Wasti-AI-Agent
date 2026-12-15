@@ -36,7 +36,7 @@ internal object NexusStorageKnowledgeScanner {
     const val MAX_TOTAL_EXTRACTED_CHARS = 300_000
     const val MAX_AUDIO_TRANSCRIPTIONS_PER_PAGE = 5
     const val MAX_AUTO_AUDIO_TRANSCRIPTION_BYTES = 100L * 1024 * 1024
-    private const val MAX_TEXT_FILE_BYTES = 128 * 1024L
+    private const val MAX_TEXT_FILE_BYTES = 4 * 1024 * 1024L
     private val mediaExtensions = setOf("mp4", "mkv", "mov", "webm", "3gp", "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr")
     private val ignoredBinaryExtensions = setOf("gguf", "litertlm", "tflite", "onnx", "safetensors", "apk", "apks", "xapk", "dex", "so", "jar")
 
@@ -299,7 +299,7 @@ internal object NexusStorageKnowledgeScanner {
 
                 val content = try {
                     when {
-                        extension in text -> NexusFileSearch.readTextBounded(file)?.first
+                        extension in text -> NexusFileSearch.readTextBounded(file)?.first?.take(NexusDocumentExtractor.MAX_OUTPUT_CHARS)
                         extension in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr") &&
                             !audioTranscriptionPermissionBlocked &&
                             shouldTranscribeAudioDuringScan(extension, file.length(), audioTranscriptions) -> {
