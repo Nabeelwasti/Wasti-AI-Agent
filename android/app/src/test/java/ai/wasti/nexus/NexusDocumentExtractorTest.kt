@@ -44,7 +44,7 @@ class NexusDocumentExtractorTest {
         assertTrue(runCatching { NexusDocumentExtractor.videoSampleTimestampsMs(1L, 13) }.isFailure)
     }
     @Test fun extractsRtfParagraphsUnicodeAndSkipsMetadataGroups() {
-        val rtf = """{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}} Hello\\par world\\tab done \\u9731?}"""
+        val rtf = """{\rtf1\ansi{\fonttbl{\f0 Arial;}} Hello\par world\tab done \u9731?}"""
         val text = NexusDocumentExtractor.extractRtfText(rtf.toByteArray(Charsets.ISO_8859_1))
         assertTrue(text.contains("Hello"))
         assertTrue(text.contains("world"))
