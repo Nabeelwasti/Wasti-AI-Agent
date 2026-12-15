@@ -26,6 +26,14 @@ ADB_TEST_MODE=offline sh "$CLASSIFIER" "$TMP_DIR/infra.txt" "$FAKE_ADB" >/dev/nu
 grep -q '^NOT VERIFIED:' "$TMP_DIR/infra.txt"
 grep -q 'Original result: FAIL:' "$TMP_DIR/infra.txt"
 
+printf '%s\n' "FAIL: validating current version is newer than previous release (exit status 1)." > "$TMP_DIR/version-fail.txt"
+set +e
+ADB_TEST_MODE=offline sh "$CLASSIFIER" "$TMP_DIR/version-fail.txt" "$FAKE_ADB" >/dev/null 2>&1
+STATUS=$?
+set -e
+[ "$STATUS" -eq 1 ]
+grep -q '^FAIL:' "$TMP_DIR/version-fail.txt"
+
 printf '%s\n' "FAIL: app cold start crashed (exit status 1)." > "$TMP_DIR/app-fail.txt"
 set +e
 ADB_TEST_MODE=device sh "$CLASSIFIER" "$TMP_DIR/app-fail.txt" "$FAKE_ADB" >/dev/null 2>&1
