@@ -86,6 +86,13 @@ class NexusStorageKnowledgeScannerTest {
             root.deleteRecursively()
         }
     }
+    @Test fun pageCursorAdvancesAndRetriesADeferredFileExactly() {
+        assertEquals(8L, NexusStorageKnowledgeScanner.nextPageOffset(0L, 8, false))
+        assertEquals(7L, NexusStorageKnowledgeScanner.nextPageOffset(0L, 8, true))
+        assertEquals(1_007L, NexusStorageKnowledgeScanner.nextPageOffset(1_000L, 8, true))
+        assertTrue(runCatching { NexusStorageKnowledgeScanner.nextPageOffset(-1L, 1, false) }.isFailure)
+    }
+
     @Test fun usesLargerBoundForMediaThanDocuments() {
         assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("mp4"))
         assertEquals(512L * 1024 * 1024, NexusStorageKnowledgeScanner.maxInputBytesForExtension("mp3"))
