@@ -1,10 +1,13 @@
 # Current mainline snapshot — 2026-12-16
 
 **Release source commit:** `6184afb29c0d0d029d475e2cfc800d3655fad162`  
-**Android release:** WASTI NEXUS 0.5.46 (versionCode 51)  
+**Current release candidate:** WASTI NEXUS 0.5.47 (versionCode 52)  
+**Last verified signed release:** 0.5.46 (versionCode 51)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
 ## Latest verified release
+
+The 0.5.46 evidence below is the last completed signed release. Candidate 0.5.47 is undergoing CI/release validation on the current mainline; do not treat it as released until its workflow and artifact are verified.
 
 - Signed Android release workflow: [run 49648323198](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323198) — **success**.
 - Main CI: [run 49648323119](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49648323119) — **success**.
