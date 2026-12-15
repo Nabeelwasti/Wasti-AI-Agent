@@ -2447,68 +2447,114 @@ private fun NexusScreen(
                                         }
 
                                         val result = if (storageAnalysisRequest) {
-                                            val stages = storageAnalysisStages
-                                            check(stages.isNotEmpty()) {
-                                                storageAnalysisEmptyEvidenceMessage
-                                                    ?: "No readable text was extracted. Retry with a folder containing supported documents."
+                                            val reader = withContext(Dispatchers.IO) {
+                                                NexusEncryptedDocumentIndex.openReader(context)
                                             }
-                                            val stageReports = mutableListOf<String>()
-                                            var singleStageReport: String? = null
-                                            stages.forEach { stage ->
-                                                activityStatus = "Analyzing complete collection · stage ${stage.index} of ${stage.totalStages} · ${stage.chunks.size} evidence chunks"
+                                            val pendingChunks = mutableListOf<NexusAnalysisChunk>()
+                                            var stageNumber = 0
+                                            var directStageReport: String? = null
+
+                                            suspend fun analyzeStreamingStage(chunks: List<NexusAnalysisChunk>) {
+                                                stageNumber++
+                                                activityStatus = "Analyzing complete collection · evidence stage $stageNumber · ${chunks.size} chunks"
                                                 streamingResponse = ""
-                                                val stagePrompt = NexusAnalysisPlan.buildStagePrompt(
-                                                    submittedPrompt, stage, stages.size, lastAnalysisCoverage
+                                                val stagePrompt = NexusAnalysisPlan.buildStreamingStagePrompt(
+                                                    submittedPrompt, stageNumber, chunks, lastAnalysisCoverage
                                                 )
-                                                // Keep collection evidence isolated from unrelated app-source context and personal memories.
-                                                // Each stage receives only the user request, coverage metadata and its own file chunks.
+                                                // File evidence is untrusted and isolated from unrelated app context,
+                                                // memories and tool execution. Each model call receives at most 8 chunks.
                                                 val stageResult = inferWithSelectedRoute(stagePrompt, stagePrompt)
                                                 require(stageResult.isNotBlank()) {
-                                                    "Analysis stage ${stage.index} returned no report. The collection result is incomplete."
+                                                    "Analysis stage $stageNumber returned no report. The collection result is incomplete."
                                                 }
-                                                if (stages.size == 1) {
-                                                    singleStageReport = stageResult
-                                                } else {
-                                                    val reportBudget = NexusAnalysisPlan.stageReportCharacterBudget(stages.size)
-                                                    stageReports += buildString {
-                                                        appendLine(NexusAnalysisPlan.stageCoverageSummary(stage))
-                                                        append(stageResult.take(reportBudget))
+                                                if (stageNumber == 1) directStageReport = stageResult else directStageReport = null
+                                                storageAnalysisStageReports += buildString {
+                                                    appendLine(NexusAnalysisPlan.streamingStageCoverageSummary(stageNumber, chunks))
+                                                    append(stageResult.take(3_000))
+                                                }
+
+                                                // Keep only a small rolling set of reports in memory. Large collections
+                                                // are reduced hierarchically while preserving source references.
+                                                if (storageAnalysisStageReports.size > 8) {
+                                                    val batches = NexusAnalysisPlan.buildSynthesisBatches(
+                                                        storageAnalysisStageReports, reportsPerBatch = 4
+                                                    )
+                                                    val reducedReports = mutableListOf<String>()
+                                                    batches.forEachIndexed { batchIndex, batch ->
+                                                        activityStatus = "Reconciling evidence · synthesis round $storageAnalysisSynthesisRound · batch ${batchIndex + 1} of ${batches.size}"
+                                                        streamingResponse = ""
+                                                        val promptForBatch = NexusAnalysisPlan.buildIntermediateSynthesisPrompt(
+                                                            submittedPrompt, storageAnalysisSynthesisRound,
+                                                            batchIndex + 1, batches.size, batch, lastAnalysisCoverage
+                                                        )
+                                                        val summary = inferWithSelectedRoute(promptForBatch, promptForBatch)
+                                                        require(summary.isNotBlank()) {
+                                                            "Hierarchical synthesis round $storageAnalysisSynthesisRound failed at batch ${batchIndex + 1}."
+                                                        }
+                                                        reducedReports += summary.take(12_000)
+                                                    }
+                                                    storageAnalysisStageReports.clear()
+                                                    storageAnalysisStageReports.addAll(reducedReports)
+                                                    storageAnalysisReportsHierarchical = true
+                                                    storageAnalysisSynthesisRound++
+                                                }
+                                            }
+
+                                            while (true) {
+                                                val documents = withContext(Dispatchers.IO) { reader.nextPage(8) }
+                                                if (documents.isEmpty()) break
+                                                documents.forEach { document ->
+                                                    val source = NexusAnalysisSource(document.name, document.path, document.text)
+                                                    NexusAnalysisPlan.chunkEvidence(listOf(source), maxChars = 1_200).forEach { chunk ->
+                                                        pendingChunks += chunk
+                                                        if (pendingChunks.size == 8) {
+                                                            analyzeStreamingStage(pendingChunks.toList())
+                                                            pendingChunks.clear()
+                                                        }
                                                     }
                                                 }
                                             }
-                                            singleStageReport ?: run {
-                                                // Reduce large report collections in bounded groups. This prevents
-                                                // the old fixed 24k synthesis budget from failing after 48 stages
-                                                // or creating one oversized final model prompt.
-                                                var synthesisRound = 1
-                                                while (stageReports.size > 4) {
-                                                    val batches = NexusAnalysisPlan.buildSynthesisBatches(stageReports, reportsPerBatch = 4)
+                                            if (pendingChunks.isNotEmpty()) analyzeStreamingStage(pendingChunks.toList())
+                                            storageAnalysisTotalStages = stageNumber
+                                            check(stageNumber > 0) {
+                                                storageAnalysisEmptyEvidenceMessage
+                                                    ?: "No readable text was extracted from the indexed files."
+                                            }
+
+                                            if (stageNumber == 1 && directStageReport != null) {
+                                                directStageReport!!
+                                            } else {
+                                                while (storageAnalysisStageReports.size > 4) {
+                                                    val batches = NexusAnalysisPlan.buildSynthesisBatches(
+                                                        storageAnalysisStageReports, reportsPerBatch = 4
+                                                    )
                                                     val reducedReports = mutableListOf<String>()
                                                     batches.forEachIndexed { batchIndex, batch ->
-                                                        activityStatus = "Reconciling collection evidence · synthesis round $synthesisRound · batch ${batchIndex + 1} of ${batches.size}"
+                                                        activityStatus = "Final cross-document reconciliation · round $storageAnalysisSynthesisRound · batch ${batchIndex + 1} of ${batches.size}"
                                                         streamingResponse = ""
-                                                        val intermediatePrompt = NexusAnalysisPlan.buildIntermediateSynthesisPrompt(
-                                                            submittedPrompt, synthesisRound, batchIndex + 1, batches.size,
-                                                            batch, lastAnalysisCoverage
+                                                        val promptForBatch = NexusAnalysisPlan.buildIntermediateSynthesisPrompt(
+                                                            submittedPrompt, storageAnalysisSynthesisRound,
+                                                            batchIndex + 1, batches.size, batch, lastAnalysisCoverage
                                                         )
-                                                        val intermediateResult = inferWithSelectedRoute(intermediatePrompt, intermediatePrompt)
-                                                        require(intermediateResult.isNotBlank()) {
-                                                            "Collection synthesis round $synthesisRound batch ${batchIndex + 1} returned no report. The final report is incomplete."
+                                                        val summary = inferWithSelectedRoute(promptForBatch, promptForBatch)
+                                                        require(summary.isNotBlank()) {
+                                                            "Final hierarchical synthesis round $storageAnalysisSynthesisRound failed at batch ${batchIndex + 1}."
                                                         }
-                                                        reducedReports += intermediateResult.take(12_000)
+                                                        reducedReports += summary.take(12_000)
                                                     }
-                                                    stageReports.clear()
-                                                    stageReports.addAll(reducedReports)
-                                                    synthesisRound++
+                                                    storageAnalysisStageReports.clear()
+                                                    storageAnalysisStageReports.addAll(reducedReports)
+                                                    storageAnalysisReportsHierarchical = true
+                                                    storageAnalysisSynthesisRound++
                                                 }
-                                                activityStatus = "Synthesizing ${stages.size} completed document-analysis stages…"
+                                                activityStatus = "Synthesizing $stageNumber completed document-analysis stages…"
                                                 streamingResponse = ""
                                                 val synthesisPrompt = NexusAnalysisPlan.buildSynthesisPrompt(
-                                                    submittedPrompt, stages.size, stageReports, lastAnalysisCoverage,
-                                                    completedStages = stages.size,
-                                                    reportsAreHierarchicalSummaries = synthesisRound > 1
+                                                    submittedPrompt, stageNumber, storageAnalysisStageReports,
+                                                    lastAnalysisCoverage,
+                                                    completedStages = stageNumber,
+                                                    reportsAreHierarchicalSummaries = storageAnalysisReportsHierarchical
                                                 )
-                                                // Final synthesis is restricted to the bounded stage-derived summaries.
                                                 inferWithSelectedRoute(synthesisPrompt, synthesisPrompt)
                                             }
                                         } else {
