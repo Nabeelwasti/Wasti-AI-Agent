@@ -297,7 +297,10 @@ internal object NexusStorageKnowledgeScanner {
                     sources += NexusAnalysisSource(file.name.take(180), canonicalPath.take(700), cached.text)
                     outputChars += cached.text.length
                     extracted++
-                    if (cached.text.length >= NexusDocumentExtractor.MAX_OUTPUT_CHARS) contentTruncated = true
+                    if (cached.text.length >= NexusDocumentExtractor.MAX_OUTPUT_CHARS ||
+                        cached.text.contains("Scanned-page OCR is limited") ||
+                        cached.text.contains("Text extraction reached")
+                    ) contentTruncated = true
                     reusedFromIndex++
                     continue
                 }
@@ -344,7 +347,10 @@ internal object NexusStorageKnowledgeScanner {
                     changedDocuments += NexusEncryptedDocumentIndex.createDocument(file, content, contentSha256)
                     outputChars += content.length
                     extracted++
-                    if (content.length >= NexusDocumentExtractor.MAX_OUTPUT_CHARS) contentTruncated = true
+                    if (content.length >= NexusDocumentExtractor.MAX_OUTPUT_CHARS ||
+                        content.contains("Scanned-page OCR is limited") ||
+                        content.contains("Text extraction reached")
+                    ) contentTruncated = true
                 }
             } finally {
                 onProgress(visited, extracted)
