@@ -3,6 +3,7 @@ package ai.wasti.nexus
 import android.content.Context
 import java.io.File
 import java.util.Locale
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
@@ -82,7 +83,8 @@ internal object NexusStorageKnowledgeScanner {
 
     private fun storageRootFingerprint(roots: List<File>): String {
         val identity = roots.joinToString("|") { it.canonicalPath }
-        return NexusEncryptedDocumentIndex.sha256(identity.toByteArray(Charsets.UTF_8))
+        return MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
     }
 
     fun isSupportedExtension(extension: String): Boolean =
