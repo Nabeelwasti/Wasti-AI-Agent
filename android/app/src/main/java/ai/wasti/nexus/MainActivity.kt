@@ -2786,7 +2786,7 @@ private fun NexusScreen(
                     )
                     Column(Modifier.weight(1f)) {
                         Text("Enable AI-requested phone tools", style = MaterialTheme.typography.bodyMedium)
-                        Text("Optional, off by default. Tool calls use a compatible local Termux server or a selected online brain. Native Android chat is text-only and continues normally when no tool runtime is available. Every tool call needs your approval; results are shared only with the selected runtime.", style = MaterialTheme.typography.bodySmall)
+                        Text("Optional, off by default. With a compatible .litertlm model, NEXUS can request local tools through its approval-gated executor. GGUF uses a compatible local Termux tool server; online mode can use a selected remote brain. Every proposed phone action needs your approval. Local tool results stay in the local conversation; remote tool results are shared with the selected remote runtime.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
