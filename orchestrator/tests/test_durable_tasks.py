@@ -110,3 +110,34 @@ def test_non_retryable_provider_error_fails_without_requeue(tmp_path):
     failed = store.fail("tenant-a", "task-1", "worker-1", "http_400", retryable=False)
     assert failed.status == "failed"
     assert failed.error_code == "http_400"
+
+
+def test_payload_checkpoint_and_result_are_ciphertext_at_rest(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "tasks.sqlite3")
+    store = DurableTaskStore(path, TEST_KEY)
+    store.enqueue("tenant-a", "task-1", {"prompt": "PRIVATE PROMPT TEXT"})
+    claimed = store.claim_next("worker-1")
+    store.checkpoint("tenant-a", "task-1", "worker-1", {"stage": "PRIVATE CHECKPOINT"})
+    store.complete("tenant-a", "task-1", "worker-1", {"answer": "PRIVATE RESULT"})
+    with sqlite3.connect(path) as db:
+        row = db.execute(
+            "SELECT payload_json,checkpoint_json,result_json FROM nexus_tasks WHERE task_id='task-1'"
+        ).fetchone()
+    serialized = " ".join(str(value) for value in row)
+    assert "PRIVATE PROMPT TEXT" not in serialized
+    assert "PRIVATE CHECKPOINT" not in serialized
+    assert "PRIVATE RESULT" not in serialized
+    assert store.get("tenant-a", "task-1").result == {"answer": "PRIVATE RESULT"}
+
+
+def test_encrypted_task_data_cannot_be_opened_with_wrong_key(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "tasks.sqlite3")
+    store = DurableTaskStore(path, TEST_KEY)
+    store.enqueue("tenant-a", "task-1", {"prompt": "private"})
+    wrong = b"MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE="
+    with pytest.raises(ValueError, match="authenticated decryption"):
+        DurableTaskStore(path, wrong).get("tenant-a", "task-1")
