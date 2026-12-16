@@ -6,7 +6,7 @@ WASTI NEXUS is a personal AI workspace with native Android GGUF inference, an op
 
 The repository also includes a small ECC skill integration for compatible coding-agent runtimes. See [AGENTS.md](AGENTS.md) for the project agent workflow and [.agents/README.md](.agents/README.md) for the scope and attribution. These skills do not themselves provide model inference or automatically run subagents.
 
-> **Latest verified signed Android release: 0.5.48 (`versionCode 53`).** The exact-main CI, signed APK verification and hosted Android emulator upgrade/cold-start check passed on commit `38528a580448a169c5500de3b19aecbcca85b387`. Physical Redmi Note 14 Pro / HyperOS acceptance remains a separate release gate; see [STATUS.md](docs/STATUS.md).
+> **Latest verified signed Android release: 0.5.51 (`versionCode 56`).** Signed APK verification, zip alignment, ABI metadata, in-place upgrade and hosted Android emulator cold-start checks passed in [release run 49714167503](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49714167503). The latest code-bearing commit `cfcdbfa39895f05e40bfae734331436091aba575` also passed Android CI, orchestrator CI and all three CodeQL language scans; the generated CodeQL inventory reported zero open alerts. Physical Redmi Note 14 Pro / HyperOS acceptance, provider staging, data-recovery drills and other gates listed in [STATUS.md](docs/STATUS.md) remain outstanding.
 
 ## Runtime hierarchy — Android first, no PC dependency
 
