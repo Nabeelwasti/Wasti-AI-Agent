@@ -109,7 +109,12 @@ internal class NexusStorageIndexWorker(
             setForeground(createForegroundInfo(
                 "Indexed ${page.filesExtracted} files from ${page.entriesVisited} entries."
             ))
-            if (page.hasMore && !page.cancelled && !isStopped && !NexusStorageIndexWork.isCancellationRequested(applicationContext)) {
+            if (NexusStorageKnowledgeScanner.shouldScheduleNextPage(
+                    hasMore = page.hasMore,
+                    workerStopped = isStopped,
+                    cancellationRequested = NexusStorageIndexWork.isCancellationRequested(applicationContext)
+                )
+            ) {
                 val next = OneTimeWorkRequestBuilder<NexusStorageIndexWorker>()
                     .setInputData(Data.Builder().putLong(KEY_START_OFFSET, page.nextOffset).build())
                     .setConstraints(NexusStorageIndexWork.constraints())
