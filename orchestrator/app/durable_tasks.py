@@ -288,6 +288,35 @@ class DurableTaskStore:
             db.commit()
             return self._decode(result_row)
 
+    def backup_to(self, destination_path: str) -> str:
+        destination = Path(destination_path).expanduser()
+        if destination.resolve() == Path(self.path).resolve():
+            raise ValueError("backup destination must differ from the live task database")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        target = sqlite3.connect(str(destination), timeout=15)
+        try:
+            with closing(self._connect()) as source:
+                source.backup(target)
+                target.commit()
+        finally:
+            target.close()
+        os.chmod(destination, 0o600)
+        return str(destination)
+
+    def purge_terminal(self, retention_seconds: int = 30 * 24 * 3600, now: float | None = None) -> int:
+        if not 24 * 3600 <= retention_seconds <= 365 * 24 * 3600:
+            raise ValueError("terminal task retention must be between one and 365 days")
+        current = time.time() if now is None else now
+        cutoff = current - retention_seconds
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            removed = db.execute(
+                "DELETE FROM nexus_tasks WHERE status IN ('succeeded','failed','cancelled') AND updated_at<?",
+                (cutoff,),
+            ).rowcount
+            db.commit()
+            return removed
+
     def recover_expired(self, now: float | None = None) -> int:
         current = time.time() if now is None else now
         with closing(self._connect()) as db:
