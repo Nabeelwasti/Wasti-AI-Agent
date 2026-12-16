@@ -65,6 +65,10 @@ class NexusDurableTaskCreate(BaseModel):
     max_attempts: int = Field(default=3, ge=1, le=8)
 
 
+class NexusTenantTaskPurge(BaseModel):
+    confirm_tenant_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
 class MemorySnapshotInput(BaseModel):
     snapshot_id: uuid.UUID
     created_at: datetime
@@ -659,6 +663,21 @@ async def chat_completions(req: ChatRequest):
 async def get_task_queue_metrics():
     """Master-key-only operational metrics; never returns task payloads or tenant identifiers."""
     return {"object": "nexus.task_queue_metrics", **await asyncio.to_thread(task_store().metrics)}
+
+
+
+@app.post("/v1/ops/tenants/{tenant_id}/tasks/purge", dependencies=[Depends(authenticate)])
+async def purge_tenant_task_data(tenant_id: str, req: NexusTenantTaskPurge):
+    """Explicitly delete terminal task records for one tenant after active work is drained."""
+    if not tenant_id or len(tenant_id) > 128 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", tenant_id):
+        raise HTTPException(status_code=422, detail="Invalid tenant identifier")
+    if not hmac.compare_digest(tenant_id, req.confirm_tenant_id):
+        raise HTTPException(status_code=400, detail="Confirmation tenant ID does not match the target")
+    try:
+        removed = await asyncio.to_thread(task_store().delete_tenant_tasks, tenant_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"object": "nexus.tenant_task_deletion", "tenant_id": tenant_id, "deleted_task_records": removed}
 
 
 @app.post("/v1/tasks", status_code=202, dependencies=[Depends(authenticate_task)])
