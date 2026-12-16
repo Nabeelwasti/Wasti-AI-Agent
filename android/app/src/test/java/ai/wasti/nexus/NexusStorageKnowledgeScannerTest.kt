@@ -219,4 +219,31 @@ class NexusStorageKnowledgeScannerTest {
         )
     }
 
+
+    @Test fun restartRequestCanResumeAWorkerAfterCancellationWasCleared() {
+        assertTrue(
+            NexusStorageKnowledgeScanner.shouldScheduleNextPage(
+                hasMore = true, workerStopped = false, cancellationRequested = false
+            )
+        )
+    }
+
+    @Test fun workerDoesNotQueueAnotherPageWhenCancellationIsStillRequested() {
+        assertFalse(
+            NexusStorageKnowledgeScanner.shouldScheduleNextPage(
+                hasMore = true, workerStopped = false, cancellationRequested = true
+            )
+        )
+        assertFalse(
+            NexusStorageKnowledgeScanner.shouldScheduleNextPage(
+                hasMore = true, workerStopped = true, cancellationRequested = false
+            )
+        )
+        assertFalse(
+            NexusStorageKnowledgeScanner.shouldScheduleNextPage(
+                hasMore = false, workerStopped = false, cancellationRequested = false
+            )
+        )
+    }
+
 }
