@@ -24,7 +24,8 @@ internal data class NexusStorageScanResult(
     val nextOffset: Long = 0L,
     val hasMore: Boolean = false,
     val contentTruncated: Boolean = false,
-    val filesSkippedAsInaccessible: Int = 0
+    val filesSkippedAsInaccessible: Int = 0,
+    val cancelled: Boolean = false
 )
 
 internal data class NexusStorageScanBudget(
@@ -128,6 +129,21 @@ internal object NexusStorageKnowledgeScanner {
 
     internal fun shouldIgnoreBinaryFile(file: File): Boolean =
         file.extension.lowercase(Locale.ROOT) in ignoredBinaryExtensions
+
+    internal fun shouldContinuePage(
+        hasNext: Boolean,
+        visited: Int,
+        extracted: Int,
+        outputChars: Int,
+        inputBytes: Long,
+        budget: NexusStorageScanBudget,
+        cancellationRequested: Boolean
+    ): Boolean =
+        hasNext && !cancellationRequested &&
+            visited < budget.maxVisitedEntries &&
+            extracted < budget.maxFilesExtracted &&
+            outputChars < budget.maxTotalExtractedChars &&
+            inputBytes < budget.maxTotalInputBytes
 
     internal fun nextPageOffset(startOffset: Long, entriesVisited: Int, deferCurrentFile: Boolean): Long {
         require(startOffset >= 0L && entriesVisited >= 0)
@@ -279,7 +295,8 @@ internal object NexusStorageKnowledgeScanner {
         context: Context,
         startOffset: Long = 0L,
         budget: NexusStorageScanBudget = DEFAULT_BUDGET,
-        onProgress: (visited: Int, extracted: Int) -> Unit = { _, _ -> }
+        onProgress: (visited: Int, extracted: Int) -> Unit = { _, _ -> },
+        shouldCancel: () -> Boolean = { false }
     ): NexusStorageScanResult {
         require(startOffset >= 0L) { "The storage scan cursor cannot be negative." }
         require(budget.maxVisitedEntries > 0 && budget.maxFilesExtracted > 0)
@@ -326,11 +343,15 @@ internal object NexusStorageKnowledgeScanner {
         val entries = session.iterator
 
         while (
-            (session.pendingFile != null || entries.hasNext()) &&
-            visited < budget.maxVisitedEntries &&
-            extracted < budget.maxFilesExtracted &&
-            outputChars < budget.maxTotalExtractedChars &&
-            inputBytes < budget.maxTotalInputBytes
+            shouldContinuePage(
+                hasNext = session.pendingFile != null || entries.hasNext(),
+                visited = visited,
+                extracted = extracted,
+                outputChars = outputChars,
+                inputBytes = inputBytes,
+                budget = budget,
+                cancellationRequested = shouldCancel()
+            )
         ) {
             val file = session.pendingFile?.also { session.pendingFile = null } ?: entries.next()
             visited++
@@ -464,6 +485,7 @@ internal object NexusStorageKnowledgeScanner {
 
         if (deferCurrentFile) session.pendingFile = fileForDeferredPage
         val hasMore = session.pendingFile != null || entries.hasNext()
+        val cancelled = shouldCancel() && hasMore
         val nextOffset = nextPageOffset(effectiveStartOffset, visited, deferCurrentFile)
         session.nextOffset = nextOffset
         if (!hasMore) activeSession = null
@@ -511,7 +533,8 @@ internal object NexusStorageKnowledgeScanner {
             nextOffset = nextOffset,
             hasMore = hasMore,
             contentTruncated = contentTruncated,
-            filesSkippedAsInaccessible = inaccessible
+            filesSkippedAsInaccessible = inaccessible,
+            cancelled = cancelled
         )
     }
 }
