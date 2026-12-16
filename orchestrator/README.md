@@ -97,6 +97,7 @@ For work that must survive an Android client disconnect or an orchestrator proce
 ```bash
 export NEXUS_TASK_DB_PATH=/data/wasti-nexus-tasks.sqlite3
 export NEXUS_TASK_ENCRYPTION_KEY=replace-with-a-generated-fernet-key
+export NEXUS_TASK_RETENTION_DAYS=30
 # Optional: map each customer to a distinct long random bearer key.
 export NEXUS_TENANT_KEYS_JSON='{"customer-a":"<32+-character-secret>","customer-b":"<32+-character-secret>"}'
 ```
@@ -107,7 +108,7 @@ The durable API is separate from the request-scoped `/v1/tasks/batch` endpoint:
 - `GET /v1/tasks/{task_id}` — read only the authenticated tenant's task.
 - `DELETE /v1/tasks/{task_id}` — cancel queued work or request cooperative cancellation of running work.
 
-The task journal stores bounded request payloads, attempt count, state, checkpoints, result, error code and worker lease. SQLite WAL with FULL synchronous commits is used. A background worker claims tasks under a lease, renews the lease while inference runs, checkpoints execution stages, retries bounded failures, and recovers expired leases after process restart. Duplicate task IDs with changed payloads are rejected. Tenant IDs are derived from server-side bearer-key configuration; task lookups and cancellation always include that tenant scope.
+The task journal stores bounded request payloads, attempt count, state, checkpoints, result, error code and worker lease. SQLite files are created with owner-only permissions. A SQLite online-backup API copies the encrypted database safely, and terminal records are purged after the configured retention window (default 30 days, 1–365 days). SQLite WAL with FULL synchronous commits is used. A background worker claims tasks under a lease, renews the lease while inference runs, checkpoints execution stages, retries bounded failures, and recovers expired leases after process restart. Duplicate task IDs with changed payloads are rejected. Tenant IDs are derived from server-side bearer-key configuration; task lookups and cancellation always include that tenant scope.
 
 **Deployment requirements and limitations:**
 
