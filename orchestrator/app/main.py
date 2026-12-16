@@ -654,6 +654,13 @@ async def chat_completions(req: ChatRequest):
         },
     }
 
+
+@app.get("/v1/ops/task-queue", dependencies=[Depends(authenticate)])
+async def get_task_queue_metrics():
+    """Master-key-only operational metrics; never returns task payloads or tenant identifiers."""
+    return {"object": "nexus.task_queue_metrics", **await asyncio.to_thread(task_store().metrics)}
+
+
 @app.post("/v1/tasks", status_code=202, dependencies=[Depends(authenticate_task)])
 async def create_durable_task(req: NexusDurableTaskCreate, authorization: str | None = Header(default=None)):
     tenant_id = tenant_id_from_authorization(authorization)
