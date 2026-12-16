@@ -47,6 +47,7 @@ class DurableTaskStore:
         db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=15000")
+        db.execute("PRAGMA synchronous=FULL")
         db.execute("PRAGMA foreign_keys=ON")
         return db
 
@@ -198,7 +199,7 @@ class DurableTaskStore:
             return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
                                            (tenant_id, task_id)).fetchone())
 
-    def fail(self, tenant_id: str, task_id: str, worker_id: str, error_code: str, retry_delay_seconds: int = 10) -> DurableTask:
+    def fail(self, tenant_id: str, task_id: str, worker_id: str, error_code: str, retry_delay_seconds: int = 10, retryable: bool = True) -> DurableTask:
         if not error_code or len(error_code) > 80:
             raise ValueError("a bounded error code is required")
         now = time.time()
@@ -209,7 +210,7 @@ class DurableTaskStore:
                 raise ValueError("task lease is missing, expired or owned by another worker")
             if row["cancel_requested"]:
                 status = "cancelled"
-            elif row["attempt"] < row["max_attempts"]:
+            elif retryable and row["attempt"] < row["max_attempts"]:
                 status = "queued"
             else:
                 status = "failed"
