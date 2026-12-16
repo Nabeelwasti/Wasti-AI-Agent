@@ -185,6 +185,7 @@ def task_status_payload(task):
 
 
 async def _execute_durable_task(store: DurableTaskStore, task, worker_id: str):
+    await asyncio.to_thread(store.checkpoint, task.tenant_id, task.task_id, worker_id, {"stage": "inference_started", "attempt": task.attempt})
     work = asyncio.create_task(chat_completions(ChatRequest.model_validate(task.payload)))
     try:
         while not work.done():
@@ -197,6 +198,7 @@ async def _execute_durable_task(store: DurableTaskStore, task, worker_id: str):
             if not done:
                 await asyncio.to_thread(store.heartbeat, task.tenant_id, task.task_id, worker_id, 120)
         result = await work
+        await asyncio.to_thread(store.checkpoint, task.tenant_id, task.task_id, worker_id, {"stage": "inference_completed", "attempt": task.attempt})
         return await asyncio.to_thread(store.complete, task.tenant_id, task.task_id, worker_id, result)
     except asyncio.CancelledError:
         work.cancel()
