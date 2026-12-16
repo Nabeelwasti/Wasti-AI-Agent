@@ -174,10 +174,11 @@ def authenticate_task(authorization: str | None = Header(default=None)) -> None:
 
 def task_store() -> DurableTaskStore:
     path = os.getenv("NEXUS_TASK_DB_PATH", "").strip()
-    if not path:
-        raise HTTPException(status_code=503, detail="Durable task storage is not configured")
+    key = os.getenv("NEXUS_TASK_ENCRYPTION_KEY", "").strip()
+    if not path or not key:
+        raise HTTPException(status_code=503, detail="Durable task storage or its encryption key is not configured")
     try:
-        return DurableTaskStore(path)
+        return DurableTaskStore(path, key)
     except (OSError, ValueError) as exc:
         logger.error("Durable task store unavailable (error_type=%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Durable task storage is unavailable") from exc
