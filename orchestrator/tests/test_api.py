@@ -428,6 +428,8 @@ def test_tenant_task_purge_is_master_only_confirmed_and_requires_drained_queue(t
     }))
     store = DurableTaskStore(database, key)
     store.enqueue("customer-a", "terminal-task", {"prompt": "private"})
+    store.claim_next("cleanup-worker", tenant_id="customer-a")
+    store.complete("customer-a", "terminal-task", "cleanup-worker", {"status": "completed"})
     master = {"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]}
     customer = {"Authorization": "Bearer customer-a-secret-" + "a" * 40}
 
