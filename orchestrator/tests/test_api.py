@@ -339,3 +339,18 @@ def test_customer_task_key_cannot_access_personal_memory_or_global_agent_routes(
     with TestClient(app) as isolated_client:
         assert isolated_client.get("/v1/models", headers=headers).status_code == 401
         assert isolated_client.get("/v1/memory/snapshots", headers=headers).status_code == 401
+
+
+def test_durable_task_api_fails_closed_without_encryption_key(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    monkeypatch.setenv("NEXUS_TASK_DB_PATH", str(tmp_path / "durable.sqlite3"))
+    monkeypatch.delenv("NEXUS_TASK_ENCRYPTION_KEY", raising=False)
+    headers = {"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]}
+    with TestClient(app) as isolated_client:
+        response = isolated_client.post("/v1/tasks", headers=headers, json={
+            "task_id": "no-encryption-key",
+            "request": {"model": "nexus-auto", "messages": [{"role": "user", "content": "private"}]},
+        })
+    assert response.status_code == 503
