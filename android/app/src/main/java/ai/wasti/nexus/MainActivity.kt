@@ -2062,7 +2062,7 @@ private fun NexusScreen(
                                                         searchProgressHandler.post {
                                                             activityStatus = "Searching storage · $visited entries · $textScanned text files · $richScanned documents/images inspected · $matches matches"
                                                         }
-                                                    }
+                                                    })
                                                 }
                                                 if (deepFileAnalysis) NexusFileSearch.expandForAnalysis(context, submittedPrompt, candidates)
                                                 else candidates
@@ -2093,7 +2093,7 @@ private fun NexusScreen(
                                             while (true) {
                                                 val previousOffset = scanOffset
                                                 val page = withContext(Dispatchers.IO) {
-                                                    NexusStorageKnowledgeScanner.scan(context, startOffset = scanOffset) { visited, extracted ->
+                                                    NexusStorageKnowledgeScanner.scan(context, startOffset = scanOffset, onProgress = { visited, extracted ->
                                                         if (visited % 20 == 0 || (extracted > 0 && extracted % 10 == 0)) {
                                                             progressHandler.post {
                                                                 activityStatus = "Inspecting storage page ${scanPages + 1} · $visited entries · $extracted files extracted"
