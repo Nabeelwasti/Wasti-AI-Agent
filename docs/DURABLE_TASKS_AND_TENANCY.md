@@ -1,0 +1,48 @@
+# Durable tasks and tenant isolation
+
+## What is implemented
+
+The Python orchestrator includes a SQLite-backed task journal in `orchestrator/app/durable_tasks.py` and authenticated task endpoints in `orchestrator/app/main.py`.
+
+- Idempotent enqueue scoped by tenant and task ID.
+- Persistent task state, bounded JSON payload, checkpoints, result and error code.
+- Atomic worker claiming with a time-limited lease.
+- Lease heartbeat during inference.
+- Checkpoint updates restricted to the current unexpired lease owner.
+- Bounded retries and expired-lease recovery.
+- Queued cancellation and cooperative cancellation of running tasks.
+- Tenant-scoped read and cancellation operations.
+- Fail-closed behavior when persistent storage is not configured.
+
+## API
+
+- `POST /v1/tasks`: enqueue a task; returns 202.
+- `GET /v1/tasks/{task_id}`: retrieve task state for the authenticated tenant.
+- `DELETE /v1/tasks/{task_id}`: cancel or request cancellation.
+
+Task payloads are limited to 128 KiB; checkpoints to 64 KiB; results to 512 KiB; retry count to eight. Provider request limits still apply.
+
+## Required deployment configuration
+
+- `NEXUS_TASK_DB_PATH`: absolute path on a persistent local block volume.
+- `NEXUS_TENANT_KEYS_JSON`: optional server-side mapping of tenant IDs to long random bearer keys.
+- `NEXUS_API_KEY`: existing personal bearer key, mapped to the personal tenant.
+
+The API intentionally returns 503 when the durable database path is absent. Do not mount the database on NFS/object storage. The current SQLite implementation is for a single orchestrator replica. A multi-replica production deployment requires PostgreSQL or another shared transactional queue, migration tests and worker coordination.
+
+## Recovery semantics
+
+A worker claims a task and receives a lease. It periodically renews that lease while the provider call is active. On process termination, the lease eventually expires; the next worker pass requeues it if retry attempts remain, otherwise marks it failed. This provides at-least-once execution, not exactly-once provider execution. Remote side effects must use provider idempotency keys or remain behind explicit user approval.
+
+## Security boundary
+
+Tenant identity is derived from a server-side bearer-key mapping, not from model-supplied fields. The task primary key includes tenant ID. Retrieval, cancellation, claiming and checkpointing are tenant/lease scoped. Keys must never be placed in the Android APK or Git. The current GitHub memory snapshot API remains personal-only and is not covered by task tenant isolation.
+
+## Operational acceptance gates still required
+
+- Provision a persistent volume and configure `NEXUS_TASK_DB_PATH` in the actual orchestrator deployment.
+- Perform process-kill and host-restart recovery drills against that volume.
+- Verify backup/restore of the task database and define retention/cleanup.
+- Configure per-customer secrets in the production secret manager and rotate them.
+- Add production metrics/alerts for queue age, retries, lease expiry, dead-letter failures and tenant-level consumption.
+- Migrate to a shared database before enabling more than one orchestrator replica.
