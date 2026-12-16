@@ -20,6 +20,7 @@ The Python orchestrator includes a SQLite-backed task journal in `orchestrator/a
 - `GET /v1/tasks/{task_id}`: retrieve task state for the authenticated tenant.
 - `DELETE /v1/tasks/{task_id}`: cancel or request cancellation.
 - `GET /v1/ops/task-queue`: aggregate queue health; requires the personal/master `NEXUS_API_KEY`, never a customer task key. It returns counts by state, oldest queued age, expired running leases, SQLite+WAL disk bytes and observation time. It never returns tenant IDs, task IDs, prompts, checkpoints or results.
+- `POST /v1/ops/tenants/{tenant_id}/tasks/purge`: explicitly deletes one tenant's terminal task records. Requires the master key and a JSON `confirm_tenant_id` that exactly matches the path. It refuses deletion while any queued or running work remains; cancel/drain that work first. This endpoint deletes durable-task records only, not personal memory snapshots, Android chat history, Google Drive files, provider logs or backups.
 
 Task payloads are limited to 128 KiB; checkpoints to 64 KiB; results to 512 KiB; retry count to eight. Provider request limits still apply.
 
