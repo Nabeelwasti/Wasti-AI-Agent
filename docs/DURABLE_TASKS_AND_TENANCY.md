@@ -2,7 +2,7 @@
 
 ## What is implemented
 
-The Python orchestrator includes a SQLite-backed task journal in `orchestrator/app/durable_tasks.py` and authenticated task endpoints in `orchestrator/app/main.py`.
+The Python orchestrator includes a SQLite-backed task journal in `orchestrator/app/durable_tasks.py` and authenticated task endpoints in `orchestrator/app/main.py`. The Android chat screen is not yet wired to submit/poll these endpoints automatically; until that client integration is implemented, this is a usable server API and recovery foundation, not end-to-end Android task recovery.
 
 - Idempotent enqueue scoped by tenant and task ID.
 - Persistent task state, bounded JSON payload, checkpoints, result and error code.
