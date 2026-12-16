@@ -43,7 +43,7 @@ class NexusAgentToolRuntimeTest {
             localOnly = true
         )
 
-        assertTrue(draft.description.contains("will not read call history"))
+        assertTrue(draft.description.contains("will not read your call history"))
     }
 
     @Test
