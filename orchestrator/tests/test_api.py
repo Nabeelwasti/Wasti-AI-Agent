@@ -372,3 +372,39 @@ def test_duplicate_customer_bearer_keys_fail_closed(monkeypatch):
             "request": {"model": "nexus-auto", "messages": [{"role": "user", "content": "hello"}]},
         })
     assert response.status_code == 503
+
+
+def test_task_queue_metrics_require_master_key_and_hide_customer_identifiers(tmp_path, monkeypatch):
+    import app.main as main
+    from app.durable_tasks import DurableTaskStore
+    from fastapi.testclient import TestClient
+
+    async def idle_worker():
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(main, "_durable_task_worker", idle_worker)
+    monkeypatch.setenv("NEXUS_TASK_DB_PATH", str(tmp_path / "durable.sqlite3"))
+    monkeypatch.setenv("NEXUS_TASK_ENCRYPTION_KEY", "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=")
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({
+        "customer-a": "customer-a-secret-" + "a" * 40,
+    }))
+    store = DurableTaskStore(
+        str(tmp_path / "durable.sqlite3"),
+        "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+    )
+    store.enqueue("customer-a", "task-secret-id", {"prompt": "private customer text"})
+    master = {"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]}
+    customer = {"Authorization": "Bearer customer-a-secret-" + "a" * 40}
+
+    with TestClient(app) as isolated_client:
+        assert isolated_client.get("/v1/ops/task-queue").status_code == 401
+        assert isolated_client.get("/v1/ops/task-queue", headers=customer).status_code == 401
+        response = isolated_client.get("/v1/ops/task-queue", headers=master)
+
+    assert response.status_code == 200
+    metrics = response.json()
+    assert metrics["status_counts"]["queued"] == 1
+    assert metrics["total_tasks"] == 1
+    assert "customer-a" not in response.text
+    assert "task-secret-id" not in response.text
+    assert "private customer text" not in response.text
