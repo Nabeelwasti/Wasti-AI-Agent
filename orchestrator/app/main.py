@@ -223,10 +223,15 @@ async def _execute_durable_task(store: DurableTaskStore, task, worker_id: str):
 
 async def _durable_task_worker():
     worker_id = f"nexus-worker-{uuid.uuid4()}"
+    last_maintenance = 0.0
+    retention_days = max(1, min(int(os.getenv("NEXUS_TASK_RETENTION_DAYS", "30")), 365))
     while True:
         try:
             store = task_store()
             await asyncio.to_thread(store.recover_expired)
+            if time.time() - last_maintenance >= 3600:
+                await asyncio.to_thread(store.purge_terminal, retention_days * 24 * 3600)
+                last_maintenance = time.time()
             task = await asyncio.to_thread(store.claim_next, worker_id, None, 120)
             if task is None:
                 await asyncio.sleep(1)
