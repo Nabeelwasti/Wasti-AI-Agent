@@ -19,7 +19,7 @@ No upstream source code, model weights, voice packs or application assets are co
 - One native model loaded at a time; models remain files on storage and still require runtime RAM/KV-cache memory.
 - Encrypted local chat, user-managed personal notes, encrypted document knowledge index and user-triggered incremental document indexing.
 - Bounded multi-stage document analysis with path/chunk evidence; extraction limits and unsupported formats are disclosed.
-- Fixed Android tool allowlist with explicit per-call approval and encrypted audit. The native Arm binding remains text-generation-only; tool-capable local tasks need the compatible Termux runtime.
+- Fixed Android tool allowlist with explicit per-call approval and encrypted audit. Native LiteRT-LM structured tool requests use the same approval-gated executor; the native Arm/GGUF binding remains text-generation-only, so GGUF tool tasks need a compatible Termux runtime.
 - Optional Cloudflare gateway and Python orchestrator. Hybrid provider fan-out and `POST /v1/tasks/batch` support bounded parallel remote tasks; this is not simultaneous native multi-model inference on the phone.
 - Model and licence registry separates candidate, blocked, approved, installable and device-validated states. Registry presence does not mean a model is downloaded or runnable.
 
@@ -123,7 +123,8 @@ Keep Android storage, inference memory and remote compute distinct. Never descri
 - Acceptance: real offline STT/TTS tests on the target phone; no unsupported-language or battery claims.
 
 ### Phase D — structured local tools and MCP
-- [ ] First expose constrained JSON/tool-call output through a verified llama.cpp server configuration in Termux.
+- [x] Expose constrained structured tool requests through the LiteRT-LM adapter, returning every proposed call to NEXUS for explicit approval, encrypted audit and bounded local execution.
+- [x] Retain the compatible loopback Termux llama.cpp route for GGUF-based local tool requests; native Arm/GGUF function calling remains unavailable.
 - [ ] Add a formal MCP client as a separate layer; begin with trusted loopback servers and explicit allowlists.
 - [ ] Add server identity, transport restrictions, schema validation, per-tool consent, timeouts, cancellation, audit and postcondition verification.
 - Acceptance: malicious/oversized schemas, prompt-injection attempts, server disconnects and denied permissions cannot trigger unapproved actions.
