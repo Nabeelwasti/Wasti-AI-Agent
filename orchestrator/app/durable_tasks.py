@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import time
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -50,7 +51,7 @@ class DurableTaskStore:
         return db
 
     def _initialize(self) -> None:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.execute("""
@@ -104,7 +105,7 @@ class DurableTaskStore:
         if len(encoded.encode("utf-8")) > 128 * 1024:
             raise ValueError("task payload exceeds 128 KiB")
         now = time.time()
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)).fetchone()
             if row:
@@ -122,7 +123,7 @@ class DurableTaskStore:
             return self._decode(row)
 
     def get(self, tenant_id: str, task_id: str) -> DurableTask | None:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             return self._decode(db.execute(
                 "SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)
             ).fetchone())
@@ -131,7 +132,7 @@ class DurableTaskStore:
         if not worker_id or not 10 <= lease_seconds <= 3600:
             raise ValueError("worker_id and a lease between 10 and 3600 seconds are required")
         now = time.time()
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             query = "SELECT * FROM nexus_tasks WHERE status='queued' AND cancel_requested=0 AND available_at<=?"
             args: list[Any] = [now]
@@ -152,12 +153,26 @@ class DurableTaskStore:
             db.commit()
             return self._decode(claimed)
 
+    def heartbeat(self, tenant_id: str, task_id: str, worker_id: str, lease_seconds: int = 120) -> DurableTask:
+        if not 10 <= lease_seconds <= 3600:
+            raise ValueError("lease_seconds must be between 10 and 3600")
+        now = time.time()
+        with closing(self._connect()) as db:
+            changed = db.execute("""
+                UPDATE nexus_tasks SET lease_until=?,updated_at=?
+                WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?
+            """, (now + lease_seconds, now, tenant_id, task_id, worker_id, now)).rowcount
+            if changed != 1:
+                raise ValueError("task lease is missing, expired or owned by another worker")
+            return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
+                                           (tenant_id, task_id)).fetchone())
+
     def checkpoint(self, tenant_id: str, task_id: str, worker_id: str, checkpoint: dict[str, Any]) -> DurableTask:
         encoded = json.dumps(checkpoint, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
         if len(encoded.encode("utf-8")) > 64 * 1024:
             raise ValueError("checkpoint exceeds 64 KiB")
         now = time.time()
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             changed = db.execute("""
                 UPDATE nexus_tasks SET checkpoint_json=?,updated_at=?
                 WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?
@@ -172,7 +187,7 @@ class DurableTaskStore:
         if len(encoded.encode("utf-8")) > 512 * 1024:
             raise ValueError("task result exceeds 512 KiB")
         now = time.time()
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute("SELECT cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
                              (tenant_id, task_id, worker_id, now)).fetchone()
             if row is None:
@@ -187,7 +202,7 @@ class DurableTaskStore:
         if not error_code or len(error_code) > 80:
             raise ValueError("a bounded error code is required")
         now = time.time()
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute("SELECT attempt,max_attempts,cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
                              (tenant_id, task_id, worker_id, now)).fetchone()
             if row is None:
@@ -206,7 +221,7 @@ class DurableTaskStore:
 
     def cancel(self, tenant_id: str, task_id: str) -> DurableTask | None:
         now = time.time()
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute("SELECT status FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)).fetchone()
             if row is None:
                 return None
@@ -221,11 +236,11 @@ class DurableTaskStore:
 
     def recover_expired(self, now: float | None = None) -> int:
         current = time.time() if now is None else now
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
-            rows = db.execute("SELECT tenant_id,task_id,attempt,max_attempts FROM nexus_tasks WHERE status='running' AND lease_until<=?", (current,)).fetchall()
+            rows = db.execute("SELECT tenant_id,task_id,attempt,max_attempts,cancel_requested FROM nexus_tasks WHERE status='running' AND lease_until<=?", (current,)).fetchall()
             for row in rows:
-                status = "queued" if row["attempt"] < row["max_attempts"] else "failed"
+                status = "cancelled" if row["cancel_requested"] else ("queued" if row["attempt"] < row["max_attempts"] else "failed")
                 db.execute("""
                     UPDATE nexus_tasks SET status=?,error_code='worker_lease_expired',
                     lease_owner=NULL,lease_until=NULL,available_at=?,updated_at=?
