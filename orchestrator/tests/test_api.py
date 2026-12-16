@@ -253,3 +253,65 @@ def test_batch_rejects_duplicate_task_ids():
     )
     assert response.status_code == 422
     assert "unique" in response.json()["detail"]
+
+
+def test_durable_task_api_persists_and_scopes_tasks_by_tenant(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    monkeypatch.setenv("NEXUS_TASK_DB_PATH", str(tmp_path / "durable.sqlite3"))
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({
+        "tenant-a": "tenant-a-secret-" + "a" * 40,
+        "tenant-b": "tenant-b-secret-" + "b" * 40,
+    }))
+    headers_a = {"Authorization": "Bearer " + os.environ.get("NEXUS_API_KEY", "nexus-test-secret-" + "x" * 40)}
+    headers_a = {"Authorization": "Bearer tenant-a-secret-" + "a" * 40}
+    headers_b = {"Authorization": "Bearer tenant-b-secret-" + "b" * 40}
+    payload = {
+        "task_id": "durable-check-1",
+        "request": {"model": "nexus-auto", "messages": [{"role": "user", "content": "hello"}]},
+        "max_attempts": 2,
+    }
+    with TestClient(app) as isolated_client:
+        created = isolated_client.post("/v1/tasks", headers=headers_a, json=payload)
+        assert created.status_code == 202
+        assert created.json()["status"] == "queued"
+        assert isolated_client.get("/v1/tasks/durable-check-1", headers=headers_a).status_code == 200
+        assert isolated_client.get("/v1/tasks/durable-check-1", headers=headers_b).status_code == 404
+        cancelled = isolated_client.delete("/v1/tasks/durable-check-1", headers=headers_a)
+        assert cancelled.status_code == 200
+        assert cancelled.json()["status"] == "cancelled"
+
+
+def test_durable_task_api_fails_closed_without_persistent_database(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    monkeypatch.delenv("NEXUS_TASK_DB_PATH", raising=False)
+    headers = {"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]}
+    with TestClient(app) as isolated_client:
+        response = isolated_client.post("/v1/tasks", headers=headers, json={
+            "task_id": "no-db",
+            "request": {"model": "nexus-auto", "messages": [{"role": "user", "content": "hello"}]},
+        })
+    assert response.status_code == 503
+
+
+def test_durable_task_api_rejects_idempotency_key_payload_conflict(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    monkeypatch.setenv("NEXUS_TASK_DB_PATH", str(tmp_path / "durable.sqlite3"))
+    headers = {"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]}
+    first = {
+        "task_id": "stable-id",
+        "request": {"model": "nexus-auto", "messages": [{"role": "user", "content": "hello"}]},
+    }
+    changed = {
+        "task_id": "stable-id",
+        "request": {"model": "nexus-auto", "messages": [{"role": "user", "content": "different"}]},
+    }
+    with TestClient(app) as isolated_client:
+        assert isolated_client.post("/v1/tasks", headers=headers, json=first).status_code == 202
+        assert isolated_client.post("/v1/tasks", headers=headers, json=changed).status_code == 409
+
