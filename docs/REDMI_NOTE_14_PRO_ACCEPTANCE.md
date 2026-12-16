@@ -98,6 +98,10 @@ Use a small test folder containing several supported text documents and a larger
 - [ ] Confirm no private recovery passphrase, API key, document body or raw personal note appears in logs or error messages.
 - [ ] Confirm permissions can be denied and the app degrades gracefully without claiming access.
 - [ ] Confirm the app remains usable after returning from Android Settings.
+- [ ] Tap the response Speak control with an installed offline voice and verify speech plays with Wi-Fi and mobile data disabled.
+- [ ] Confirm a network-only TTS voice is never selected; when no offline voice exists, verify the app gives clear setup instructions and does not synthesize online.
+- [ ] Stop speech mid-response and confirm playback stops and the chat remains responsive.
+- [ ] Test a long response spanning multiple speech chunks and confirm no text is dropped or repeated.
 
 ## 8. Record the result
 
@@ -119,4 +123,4 @@ Record the HyperOS build, Android version, app version, model name/size, free st
 
 LiteRT-LM structured tool requests are connected to the NEXUS allowlisted executor, but automatic runtime execution is disabled: each proposed action must return to NEXUS for explicit user approval, bounded execution and encrypted local audit. This is not native GGUF tool calling or MCP interoperability. GPU/NPU backend selection and a dedicated background inference service are not enabled by default. The app deliberately does not set android:largeHeap as a substitute for native/GPU memory management.
 
-Current features that still need physical acceptance include Android on-device SpeechRecognizer audio-file transcription (requires compatible audio-source streaming and an offline language pack), bounded video keyframe OCR/coarse labels and optional soundtrack transcription, LiteRT-LM approval-gated structured tools, model download/resume, and encrypted recovery. The following capabilities remain unimplemented or unconfigured: a dedicated pinned offline STT runtime and neural TTS; full semantic video understanding/audio-video alignment; native GGUF function calling; MCP transport/discovery/trust isolation; configurable native GGUF context/KV-cache controls; certified GPU/NPU backend selection; and a live hosted inference provider. Do not mark these as passed based on ordinary chat or emulator launch tests.
+Current features that still need physical acceptance include Android on-device SpeechRecognizer audio-file transcription (requires compatible audio-source streaming and an offline language pack), bounded video keyframe OCR/coarse labels and optional soundtrack transcription, LiteRT-LM approval-gated structured tools, model download/resume, and encrypted recovery. The following capabilities remain unimplemented or unconfigured: a dedicated pinned offline STT model and bundled neural TTS model (the new playback adapter uses an installed Android voice explicitly marked offline, not a NEXUS-bundled neural model); full semantic video understanding/audio-video alignment; native GGUF function calling; MCP transport/discovery/trust isolation; configurable native GGUF context/KV-cache controls; certified GPU/NPU backend selection; and a live hosted inference provider. Do not mark these as passed based on ordinary chat or emulator launch tests.
