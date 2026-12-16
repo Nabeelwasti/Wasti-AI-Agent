@@ -324,3 +324,16 @@ def test_durable_task_api_rejects_idempotency_key_payload_conflict(tmp_path, mon
         assert isolated_client.post("/v1/tasks", headers=headers, json=first).status_code == 202
         assert isolated_client.post("/v1/tasks", headers=headers, json=changed).status_code == 409
 
+
+
+def test_customer_task_key_cannot_access_personal_memory_or_global_agent_routes(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({
+        "customer-a": "customer-a-secret-" + "a" * 40,
+    }))
+    headers = {"Authorization": "Bearer customer-a-secret-" + "a" * 40}
+    with TestClient(app) as isolated_client:
+        assert isolated_client.get("/v1/models", headers=headers).status_code == 401
+        assert isolated_client.get("/v1/memory/snapshots", headers=headers).status_code == 401
