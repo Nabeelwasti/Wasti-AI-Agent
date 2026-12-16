@@ -48,18 +48,18 @@ The file size is a storage requirement, not the model's complete runtime memory 
 - Image OCR and coarse local labels. This is not full offline visual reasoning.
 - User-triggered shared-storage search and encrypted document knowledge indexing. Index refresh is incremental on the next explicit scan; it is not a continuous filesystem watcher.
 - Multi-stage document analysis with source/path/chunk evidence, bounded by extraction and scanner limits.
-- Fixed allowlisted Android actions/tools with per-call confirmation, permission checks and encrypted local audit. No arbitrary shell/root access, silent permission grants, direct SMS sending or direct calling.
-- Optional online single-model tool loop and bounded Hybrid/batch orchestration through configured providers.
+- Fixed allowlisted Android actions/tools with per-call confirmation, permission checks and encrypted local audit. LiteRT-LM structured tool requests return to NEXUS for explicit approval; automatic runtime execution is disabled. The native GGUF/Arm bridge remains text-generation-only. No arbitrary shell/root access, silent permission grants, direct SMS sending or direct calling.
+- Optional online single-model tool loop and bounded Hybrid/batch orchestration through configured providers. Native LiteRT-LM tools, remote tool loops and the Termux tool-capable route are distinct execution paths.
 
 ## Not yet certified / not implemented
 
 - Native Android GGUF function calling and configurable native KV-cache/context controls.
 - A formal MCP client/server ecosystem.
-- Offline audio-file transcription, full-duplex voice assistant, wake-word/VAD pipeline and offline TTS voice coverage.
+- A bundled, pinned offline STT model/runtime with guaranteed language coverage, full-duplex voice assistant, wake-word/VAD pipeline and verified offline neural TTS. Audio-file transcription is available only when Android's on-device SpeechRecognizer accepts audio-source streaming and a compatible offline language pack is installed.
 - Full semantic video understanding or audio/video alignment. Existing bounded video keyframe analysis is not equivalent to that.
 - Offline semantic vision/VLM, image generation and on-device model training.
 - Continuous background document watching and full-index cross-device restore.
-- Physical Redmi Note 14 Pro / HyperOS acceptance, sustained thermal/battery profiling and reinstall/recovery drills.
+- Physical Redmi Note 14 Pro / HyperOS acceptance, sustained thermal/battery profiling and reinstall/recovery drills. Hosted-emulator success does not close these device-specific gates.
 - Live authenticated hosted-provider text/vision round-trip and customer-grade multi-tenant operational certification.
 
 See [the Android storage and inference guide](../docs/ANDROID_STORAGE_AND_INFERENCE.md), [capability and permission matrix](../docs/ANDROID_CAPABILITY_MATRIX.md), [latest verified status](../docs/STATUS.md), [roadmap](../docs/ROADMAP.md), and [open-source ecosystem integration plan](../docs/OPEN_SOURCE_ECOSYSTEM_INTEGRATION.md).
