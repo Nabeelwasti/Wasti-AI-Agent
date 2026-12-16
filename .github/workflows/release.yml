@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 concurrency:
@@ -200,7 +200,8 @@ jobs:
           "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
           grep -F "android:extractNativeLibs" "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
           grep -F "0xffffffff" "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
-          sha256sum "$APK" | tee "$APK.sha256"
+          (cd "$(dirname "$APK)" && sha256sum "$(basename "$APK")") > "$APK.sha256"
+          (cd "$(dirname "$APK)" && sha256sum -c "$(basename "$APK").sha256")
           {
             echo "Package: ai.wasti.nexus"
             echo "Version: $CURRENT_VERSION_NAME (versionCode $CURRENT_VERSION_CODE)"
@@ -223,6 +224,64 @@ jobs:
             mv "$VERIFICATION.tmp" "$VERIFICATION"
           fi
 
+      - name: Build and verify a phone-friendly distribution ZIP
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          OUT=android/app/build/outputs/apk/release
+          APK="$OUT/app-release.apk"
+          test -s "$APK"
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts)"
+          PACKAGE="$RUNNER_TEMP/WASTI-NEXUS-$VERSION"
+          mkdir -p "$PACKAGE"
+          cp "$APK" "$PACKAGE/WASTI-NEXUS-$VERSION.apk"
+          cp "$OUT/release-verification.txt" "$PACKAGE/RELEASE-VERIFICATION.txt"
+          cp "$OUT/emulator-upgrade-test.txt" "$PACKAGE/EMULATOR-TEST.txt"
+          (cd "$PACKAGE" && sha256sum "WASTI-NEXUS-$VERSION.apk" > SHA256SUMS)
+          cat > "$PACKAGE/INSTALL.txt" <<EOF
+          WASTI NEXUS $VERSION — signed Android APK
+
+          IMPORTANT: Install the .apk file directly. Do not try to extract the APK.
+          If you downloaded this ZIP, extract this ZIP once, then tap the APK.
+          Android may ask you to allow installation from your file manager/browser.
+          Only install this package if its SHA-256 matches SHA256SUMS.
+          Minimum Android version: 13 (API 33).
+          EOF
+          (cd "$PACKAGE" && sha256sum -c SHA256SUMS)
+          DIST="$OUT/WASTI-NEXUS-$VERSION-distribution.zip"
+          (cd "$RUNNER_TEMP" && zip -0 -X "$DIST" "WASTI-NEXUS-$VERSION")
+          unzip -t "$DIST"
+          unzip -l "$DIST"
+          echo "Distribution ZIP: $DIST" >> "$GITHUB_STEP_SUMMARY"
+          echo "Distribution SHA-256: $(sha256sum "$DIST" | cut -d ' ' -f 1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish direct APK and distribution ZIP downloads
+        if: success() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          OUT=android/app/build/outputs/apk/release
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts)"
+          TAG="v$VERSION"
+          APK="$OUT/app-release.apk"
+          DIST="$OUT/WASTI-NEXUS-$VERSION-distribution.zip"
+          NOTES="$RUNNER_TEMP/wasti-release-notes.md"
+          {
+            echo "WASTI NEXUS $VERSION"
+            echo
+            echo "Signed Android APK and phone-friendly distribution ZIP."
+            echo "Install the APK directly; do not extract the APK itself."
+            echo
+            cat "$OUT/release-verification.txt"
+            echo
+            cat "$OUT/emulator-upgrade-test.txt"
+          } > "$NOTES"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$APK.sha256" "$DIST" --clobber
+            gh release edit "$TAG" --title "WASTI NEXUS $VERSION" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "$APK" "$APK.sha256" "$DIST" --title "WASTI NEXUS $VERSION" --notes-file "$NOTES" --target "$GITHUB_SHA"
+          fi
       - name: Upload signed APK
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
@@ -233,6 +292,7 @@ jobs:
             android/app/build/outputs/apk/release/app-release.apk.sha256
             android/app/build/outputs/apk/release/release-verification.txt
             android/app/build/outputs/apk/release/emulator-upgrade-test.txt
+            android/app/build/outputs/apk/release/WASTI-NEXUS-*-distribution.zip
           if-no-files-found: warn
           retention-days: 30
 
