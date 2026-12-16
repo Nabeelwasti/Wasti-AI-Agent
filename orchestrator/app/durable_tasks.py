@@ -48,6 +48,7 @@ class DurableTaskStore:
         self.path = str(Path(database_path).expanduser())
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
+        os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
