@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -1414,6 +1415,7 @@ private fun NexusScreen(
     var exportedFiles by remember { mutableStateOf(emptyList<NexusExportedFile>()) }
     var exportInProgress by remember { mutableStateOf(false) }
     var reportExportMenuIndex by remember { mutableStateOf<Int?>(null) }
+    var speakingResponseIndex by remember { mutableStateOf<Int?>(null) }
     var lastAnalysisSourceFiles by remember { mutableStateOf(emptyList<String>()) }
     var lastAnalysisCoverage by remember { mutableStateOf("") }
     var historyNotice by remember { mutableStateOf(initialChatError) }
@@ -3678,6 +3680,32 @@ private fun NexusScreen(
                                 }
                             }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    if (speakingResponseIndex == conversationIndex) {
+                                        scope.launch {
+                                            NexusOfflineSpeechSynthesizer.stop()
+                                            activityStatus = "Offline speech stopped"
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            speakingResponseIndex = conversationIndex
+                                            activityStatus = "Preparing an installed offline voice…"
+                                            runCatching { NexusOfflineSpeechSynthesizer.speak(context, assistant) }
+                                                .onSuccess { activityStatus = "Offline speech finished" }
+                                                .onFailure { activityStatus = it.message ?: "Offline speech could not be played" }
+                                            speakingResponseIndex = null
+                                        }
+                                    }
+                                },
+                                enabled = speakingResponseIndex == null || speakingResponseIndex == conversationIndex,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    if (speakingResponseIndex == conversationIndex) Icons.Filled.Stop else Icons.Filled.VolumeUp,
+                                    contentDescription = if (speakingResponseIndex == conversationIndex) "Stop speech" else "Speak response offline"
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     clipboardManager.setText(AnnotatedString(assistant))
