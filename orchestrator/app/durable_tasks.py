@@ -289,6 +289,38 @@ class DurableTaskStore:
             db.commit()
             return self._decode(result_row)
 
+
+    def metrics(self, now: float | None = None) -> dict[str, Any]:
+        """Return aggregate queue health without exposing task IDs, tenants or payloads."""
+        current = time.time() if now is None else now
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "SELECT status,COUNT(*) AS count FROM nexus_tasks GROUP BY status"
+            ).fetchall()
+            counts = {str(row["status"]): int(row["count"]) for row in rows}
+            oldest = db.execute(
+                "SELECT MIN(created_at) AS oldest FROM nexus_tasks WHERE status='queued'"
+            ).fetchone()["oldest"]
+            expired = db.execute(
+                "SELECT COUNT(*) AS count FROM nexus_tasks WHERE status='running' AND lease_until<=?",
+                (current,),
+            ).fetchone()["count"]
+            total = sum(counts.values())
+        database = Path(self.path)
+        disk_bytes = database.stat().st_size if database.exists() else 0
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(self.path + suffix)
+            if sidecar.exists():
+                disk_bytes += sidecar.stat().st_size
+        return {
+            "status_counts": {key: counts.get(key, 0) for key in ("queued", "running", "succeeded", "failed", "cancelled")},
+            "total_tasks": total,
+            "oldest_queued_age_seconds": max(0.0, current - float(oldest)) if oldest is not None else None,
+            "expired_running_leases": int(expired),
+            "database_bytes_including_wal": disk_bytes,
+            "observed_at": current,
+        }
+
     def backup_to(self, destination_path: str) -> str:
         destination = Path(destination_path).expanduser()
         if destination.resolve() == Path(self.path).resolve():
