@@ -56,7 +56,7 @@ def test_expired_worker_lease_is_recovered_for_retry(tmp_path):
 def test_retry_exhaustion_marks_task_failed(tmp_path):
     store = DurableTaskStore(str(tmp_path / "tasks.sqlite3"))
     store.enqueue("tenant-a", "task-1", {"prompt": "hello"}, max_attempts=1)
-    store.claim_next("worker-1", lease_seconds=1)
+    store.claim_next("worker-1", lease_seconds=10)
     assert store.recover_expired(now=10**12) == 1
     task = store.get("tenant-a", "task-1")
     assert task.status == "failed"
