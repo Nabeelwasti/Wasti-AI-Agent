@@ -354,3 +354,21 @@ def test_durable_task_api_fails_closed_without_encryption_key(tmp_path, monkeypa
             "request": {"model": "nexus-auto", "messages": [{"role": "user", "content": "private"}]},
         })
     assert response.status_code == 503
+
+
+def test_duplicate_customer_bearer_keys_fail_closed(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    shared = "same-customer-secret-" + "z" * 40
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({
+        "customer-a": shared,
+        "customer-b": shared,
+    }))
+    headers = {"Authorization": "Bearer " + shared}
+    with TestClient(app) as isolated_client:
+        response = isolated_client.post("/v1/tasks", headers=headers, json={
+            "task_id": "ambiguous-tenant",
+            "request": {"model": "nexus-auto", "messages": [{"role": "user", "content": "hello"}]},
+        })
+    assert response.status_code == 503
