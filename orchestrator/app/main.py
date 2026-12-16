@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hmac
+import hashlib
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from pydantic import BaseModel, Field
 from .github_memory import GitHubMemoryError, GitHubMemoryStore
 from .circuit_breaker import ProviderCircuitBreaker
 from .task_router import rank_agents
+from .durable_tasks import DurableTaskStore
 
 logger = logging.getLogger("wasti_nexus.orchestrator")
 
@@ -55,6 +57,12 @@ class NexusBatchTask(BaseModel):
 
 class NexusBatchRequest(BaseModel):
     tasks: list[NexusBatchTask] = Field(min_length=1, max_length=8)
+
+
+class NexusDurableTaskCreate(BaseModel):
+    task_id: str = Field(default_factory=lambda: str(uuid.uuid4()), pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+    request: ChatRequest
+    max_attempts: int = Field(default=3, ge=1, le=8)
 
 
 class MemorySnapshotInput(BaseModel):
@@ -130,13 +138,112 @@ def model_allowed(config: dict[str, Any]) -> bool:
     return True
 
 
-def authenticate(authorization: str | None = Header(default=None)) -> None:
-    expected = os.getenv("NEXUS_API_KEY", "").strip()
-    if len(expected) < 32 or expected == "replace-with-a-long-random-secret":
-        raise HTTPException(status_code=503, detail="API is not configured: set a strong NEXUS_API_KEY")
+def tenant_id_from_authorization(authorization: str | None) -> str:
     supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
-    if not hmac.compare_digest(supplied, expected):
+    if not supplied:
         raise HTTPException(status_code=401, detail="Invalid or missing bearer token")
+    raw_tenants = os.getenv("NEXUS_TENANT_KEYS_JSON", "{}")
+    try:
+        tenants = json.loads(raw_tenants)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=503, detail="Tenant authentication is misconfigured") from exc
+    if not isinstance(tenants, dict):
+        raise HTTPException(status_code=503, detail="Tenant authentication is misconfigured")
+    for tenant_id, tenant_key in tenants.items():
+        if isinstance(tenant_id, str) and isinstance(tenant_key, str) and len(tenant_key) >= 32:
+            if hmac.compare_digest(supplied, tenant_key):
+                return tenant_id
+    expected = os.getenv("NEXUS_API_KEY", "").strip()
+    if len(expected) >= 32 and expected != "replace-with-a-long-random-secret" and hmac.compare_digest(supplied, expected):
+        return "personal"
+    raise HTTPException(status_code=401, detail="Invalid or missing bearer token")
+
+
+def authenticate(authorization: str | None = Header(default=None)) -> None:
+    tenant_id_from_authorization(authorization)
+
+
+def task_store() -> DurableTaskStore:
+    path = os.getenv("NEXUS_TASK_DB_PATH", "").strip()
+    if not path:
+        raise HTTPException(status_code=503, detail="Durable task storage is not configured")
+    try:
+        return DurableTaskStore(path)
+    except (OSError, ValueError) as exc:
+        logger.error("Durable task store unavailable (error_type=%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Durable task storage is unavailable") from exc
+
+
+def task_status_payload(task):
+    return {
+        "task_id": task.task_id, "status": task.status, "attempt": task.attempt,
+        "max_attempts": task.max_attempts, "checkpoint": task.checkpoint,
+        "result": task.result, "error_code": task.error_code,
+        "cancel_requested": task.cancel_requested,
+        "created_at": task.created_at, "updated_at": task.updated_at,
+    }
+
+
+async def _execute_durable_task(store: DurableTaskStore, task, worker_id: str):
+    work = asyncio.create_task(chat_completions(ChatRequest.model_validate(task.payload)))
+    try:
+        while not work.done():
+            done, _ = await asyncio.wait({work}, timeout=20)
+            current = await asyncio.to_thread(store.get, task.tenant_id, task.task_id)
+            if current is None or current.cancel_requested:
+                work.cancel()
+                await asyncio.gather(work, return_exceptions=True)
+                return await asyncio.to_thread(store.complete, task.tenant_id, task.task_id, worker_id, {})
+            if not done:
+                await asyncio.to_thread(store.heartbeat, task.tenant_id, task.task_id, worker_id, 120)
+        result = await work
+        return await asyncio.to_thread(store.complete, task.tenant_id, task.task_id, worker_id, result)
+    except asyncio.CancelledError:
+        work.cancel()
+        await asyncio.gather(work, return_exceptions=True)
+        raise
+    except HTTPException as exc:
+        return await asyncio.to_thread(store.fail, task.tenant_id, task.task_id, worker_id, f"http_{exc.status_code}", 15)
+    except Exception as exc:
+        logger.error("Durable task failed (task_id=%s,error_type=%s)", task.task_id, type(exc).__name__)
+        return await asyncio.to_thread(store.fail, task.tenant_id, task.task_id, worker_id, "execution_failed", 15)
+
+
+async def _durable_task_worker():
+    worker_id = f"nexus-worker-{uuid.uuid4()}"
+    while True:
+        try:
+            store = task_store()
+            await asyncio.to_thread(store.recover_expired)
+            task = await asyncio.to_thread(store.claim_next, worker_id, None, 120)
+            if task is None:
+                await asyncio.sleep(1)
+                continue
+            await _execute_durable_task(store, task, worker_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.error("Durable task worker loop failed (error_type=%s)", type(exc).__name__)
+            await asyncio.sleep(5)
+
+
+_durable_worker_handle: asyncio.Task | None = None
+
+
+@app.on_event("startup")
+async def start_durable_task_worker():
+    global _durable_worker_handle
+    if os.getenv("NEXUS_TASK_DB_PATH", "").strip():
+        _durable_worker_handle = asyncio.create_task(_durable_task_worker())
+
+
+@app.on_event("shutdown")
+async def stop_durable_task_worker():
+    global _durable_worker_handle
+    if _durable_worker_handle is not None:
+        _durable_worker_handle.cancel()
+        await asyncio.gather(_durable_worker_handle, return_exceptions=True)
+        _durable_worker_handle = None
 
 
 def endpoint_for(base_url: str) -> str:
@@ -516,6 +623,37 @@ async def chat_completions(req: ChatRequest):
             "latency_ms": int((time.perf_counter() - started) * 1000),
         },
     }
+
+@app.post("/v1/tasks", status_code=202, dependencies=[Depends(authenticate)])
+async def create_durable_task(req: NexusDurableTaskCreate, authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
+    store = task_store()
+    try:
+        task = await asyncio.to_thread(
+            store.enqueue, tenant_id, req.task_id, req.request.model_dump(mode="json"), req.max_attempts
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"object": "nexus.task", **task_status_payload(task)}
+
+
+@app.get("/v1/tasks/{task_id}", dependencies=[Depends(authenticate)])
+async def get_durable_task(task_id: str, authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
+    task = await asyncio.to_thread(task_store().get, tenant_id, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"object": "nexus.task", **task_status_payload(task)}
+
+
+@app.delete("/v1/tasks/{task_id}", dependencies=[Depends(authenticate)])
+async def cancel_durable_task(task_id: str, authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
+    task = await asyncio.to_thread(task_store().cancel, tenant_id, task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"object": "nexus.task", **task_status_payload(task)}
+
 
 @app.post("/v1/tasks/batch", dependencies=[Depends(authenticate)])
 async def run_task_batch(req: NexusBatchRequest):
