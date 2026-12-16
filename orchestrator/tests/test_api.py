@@ -408,3 +408,43 @@ def test_task_queue_metrics_require_master_key_and_hide_customer_identifiers(tmp
     assert "customer-a" not in response.text
     assert "task-secret-id" not in response.text
     assert "private customer text" not in response.text
+
+
+def test_tenant_task_purge_is_master_only_confirmed_and_requires_drained_queue(tmp_path, monkeypatch):
+    import app.main as main
+    from app.durable_tasks import DurableTaskStore
+    from fastapi.testclient import TestClient
+
+    async def idle_worker():
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(main, "_durable_task_worker", idle_worker)
+    database = str(tmp_path / "durable.sqlite3")
+    key = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+    monkeypatch.setenv("NEXUS_TASK_DB_PATH", database)
+    monkeypatch.setenv("NEXUS_TASK_ENCRYPTION_KEY", key)
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({
+        "customer-a": "customer-a-secret-" + "a" * 40,
+    }))
+    store = DurableTaskStore(database, key)
+    store.enqueue("customer-a", "terminal-task", {"prompt": "private"})
+    master = {"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]}
+    customer = {"Authorization": "Bearer customer-a-secret-" + "a" * 40}
+
+    with TestClient(app) as isolated_client:
+        assert isolated_client.post(
+            "/v1/ops/tenants/customer-a/tasks/purge",
+            headers=customer, json={"confirm_tenant_id": "customer-a"},
+        ).status_code == 401
+        assert isolated_client.post(
+            "/v1/ops/tenants/customer-a/tasks/purge",
+            headers=master, json={"confirm_tenant_id": "customer-b"},
+        ).status_code == 400
+        response = isolated_client.post(
+            "/v1/ops/tenants/customer-a/tasks/purge",
+            headers=master, json={"confirm_tenant_id": "customer-a"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["deleted_task_records"] == 1
+    assert store.get("customer-a", "terminal-task") is None
