@@ -16,6 +16,7 @@ A catalogue of twelve models should mean **twelve models available on storage**,
 - The UI exposes a twelve-entry catalogue; catalogue files are individually downloadable/archivable. The native engine loads one model at a time.
 - Current native integration exposes text generation. Native GGUF function calling, parallel native agents and a full native tool executor are not implemented.
 - The app has a RAM preflight estimate and runtime load/unload lifecycle. The estimate is conservative and is not a measured guarantee.
+- Optional LiteRT-LM is implemented as a separate .litertlm runtime. Its structured tool requests return through the NEXUS allowlist, explicit per-call approval, encrypted audit and bounded executor; automatic tool execution is disabled. This does not add native GGUF function calling or MCP support.
 - The wrapper integration currently does not expose a verified user-selectable context/KV-cache setting. Do not invent or display a context control until the underlying library exposes and tests it.
 
 ## 3. Research findings from maintained projects
@@ -84,8 +85,8 @@ MLC's Android docs demonstrate pre-converted model packages and explicitly tune 
 2. **Storage correctness:** audit every model import/download/archive/delete path; prove checksum, resume, atomic finalization and uninstall persistence.
 3. **Runtime lifecycle:** add tests for stop/unload/switch/reload and low-memory failure handling.
 4. **Device benchmark:** run all twelve candidates individually on the target handset; record successful load and stable generation, not just download success.
-5. **Runtime comparison:** prototype LiteRT-LM or a direct llama.cpp JNI backend in an isolated branch. Compare memory, tokens/sec, stability, ABI size, supported GGUF/converted formats and maintenance burden.
-6. **Agent capabilities:** implement native constrained tool calling only after the chosen runtime exposes structured tool-call output; retain explicit per-action approvals and postcondition checks.
+5. **Runtime comparison:** benchmark the implemented LiteRT-LM adapter against the GGUF/Arm runtime on the target handset. Compare memory, tokens/sec, stability, ABI size, supported model formats and maintenance burden. A direct llama.cpp JNI replacement remains a separate experiment.
+6. **Agent capabilities:** LiteRT-LM structured tool requests are implemented behind per-action approval and encrypted audit. Native GGUF function calling and formal MCP interoperability remain future work; add them only after the selected runtime exposes structured output and trust boundaries are tested.
 7. **Release certification:** CI, CodeQL triage, signed APK verification, in-place upgrade test, and physical-phone smoke test.
 
 ## 6. Acceptance criteria
