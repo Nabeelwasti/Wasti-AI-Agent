@@ -96,6 +96,7 @@ For work that must survive an Android client disconnect or an orchestrator proce
 
 ```bash
 export NEXUS_TASK_DB_PATH=/data/wasti-nexus-tasks.sqlite3
+export NEXUS_TASK_ENCRYPTION_KEY=replace-with-a-generated-fernet-key
 # Optional: map each customer to a distinct long random bearer key.
 export NEXUS_TENANT_KEYS_JSON='{"customer-a":"<32+-character-secret>","customer-b":"<32+-character-secret>"}'
 ```
@@ -113,7 +114,7 @@ The task journal stores bounded request payloads, attempt count, state, checkpoi
 - The durable endpoints return 503 unless `NEXUS_TASK_DB_PATH` is configured. This prevents a false durability promise when storage is ephemeral.
 - Use a persistent, local block-backed volume. Do not place SQLite WAL databases on NFS or object storage.
 - Run a single orchestrator replica for this SQLite queue. Multi-replica scheduling requires a shared transactional queue such as PostgreSQL and a separately qualified migration.
-- Keep tenant keys in a secret manager. Do not expose the mapping in Android, public configuration or logs. The legacy `NEXUS_API_KEY` remains the personal tenant key.
+- Keep tenant keys and `NEXUS_TASK_ENCRYPTION_KEY` in a secret manager. Back up the encryption key separately from the database; losing it makes stored task payloads/results unrecoverable. Do not expose keys in Android, public configuration or logs. The legacy `NEXUS_API_KEY` remains the personal tenant key.
 - Cancellation of an active provider request is cooperative. Provider-side work already accepted by a remote service may not be reversible.
 - This queue persists execution state; it does not make inference itself deterministic. An expired lease may cause a request to be retried after a crash. Use provider idempotency support where available before enabling side-effecting tools.
 - Personal GitHub memory snapshots remain a separate personal-only vault; this task queue does not claim to make memory storage multi-tenant.
