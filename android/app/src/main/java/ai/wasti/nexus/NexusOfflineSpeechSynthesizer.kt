@@ -22,6 +22,11 @@ internal object NexusOfflineSpeechSynthesizer {
     private const val MAX_CHUNK_CHARS = 3500
     private const val INITIALIZATION_TIMEOUT_MS = 15_000L
     private const val CHUNK_TIMEOUT_MS = 3 * 60 * 1000L
+    @Volatile private var activeEngine: TextToSpeech? = null
+
+    suspend fun stop() {
+        withContext(Dispatchers.Main.immediate) { runCatching { activeEngine?.stop() } }
+    }
 
     internal fun selectOfflineVoice(voices: Set<Voice>, requestedLocale: Locale): Voice? =
         voices.asSequence()
@@ -73,6 +78,7 @@ internal object NexusOfflineSpeechSynthesizer {
         }
 
         try {
+            activeEngine = engine
             val initialization = withTimeout(INITIALIZATION_TIMEOUT_MS) { ready.await() }
             check(initialization == TextToSpeech.SUCCESS) {
                 "Android could not initialize its text-to-speech engine."
@@ -128,6 +134,7 @@ internal object NexusOfflineSpeechSynthesizer {
             }
         } finally {
             withContext(Dispatchers.Main.immediate) {
+                if (activeEngine === engine) activeEngine = null
                 runCatching { engine.stop() }
                 runCatching { engine.shutdown() }
             }
