@@ -205,7 +205,7 @@ async def _execute_durable_task(store: DurableTaskStore, task, worker_id: str):
         await asyncio.gather(work, return_exceptions=True)
         raise
     except HTTPException as exc:
-        return await asyncio.to_thread(store.fail, task.tenant_id, task.task_id, worker_id, f"http_{exc.status_code}", 15)
+        return await asyncio.to_thread(store.fail, task.tenant_id, task.task_id, worker_id, f"http_{exc.status_code}", 15, exc.status_code == 429 or exc.status_code >= 500)
     except Exception as exc:
         logger.error("Durable task failed (task_id=%s,error_type=%s)", task.task_id, type(exc).__name__)
         return await asyncio.to_thread(store.fail, task.tenant_id, task.task_id, worker_id, "execution_failed", 15)
