@@ -26,10 +26,15 @@ Task payloads are limited to 128 KiB; checkpoints to 64 KiB; results to 512 KiB;
 
 - `NEXUS_TASK_DB_PATH`: absolute path on a persistent local block volume.
 - `NEXUS_TASK_ENCRYPTION_KEY`: a dedicated Fernet key generated with `Fernet.generate_key()` and held in a secret manager, separate from API bearer keys.
+- `NEXUS_TASK_RETENTION_DAYS`: terminal-task retention, 1–365 days; defaults to 30 days.
 - `NEXUS_TENANT_KEYS_JSON`: optional server-side mapping of tenant IDs to long random bearer keys.
 - `NEXUS_API_KEY`: existing personal bearer key, mapped to the personal tenant.
 
 The API intentionally returns 503 when the durable database path or encryption key is absent. Task payloads, checkpoints and results are Fernet-encrypted before being written to SQLite; tenant IDs and task metadata remain visible. Back up the encryption key separately from the database, and do not rotate it without a tested decrypt/re-encrypt migration. Do not mount the database on NFS/object storage. The current SQLite implementation is for a single orchestrator replica. A multi-replica production deployment requires PostgreSQL or another shared transactional queue, migration tests and worker coordination.
+
+## Backup and retention
+
+The task store exposes `backup_to(destination_path)`, which uses SQLite's online backup API so committed WAL data is included in the copy. The destination is created with owner-only file permissions and contains ciphertext for payloads, checkpoints and results. A recovery drill must restore the copy using the same `NEXUS_TASK_ENCRYPTION_KEY` and verify known task IDs/results. Back up the encryption key separately. Losing it makes the encrypted task data unrecoverable. The worker purges only terminal tasks older than the configured retention window; queued and running tasks are never removed by retention cleanup.
 
 ## Recovery semantics
 
