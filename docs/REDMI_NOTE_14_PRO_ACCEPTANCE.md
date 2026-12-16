@@ -20,6 +20,10 @@
 
 - [ ] Send a short normal chat prompt and verify the send button responds once.
 - [ ] Send a longer prompt and verify streaming, stop/cancel and retry behavior.
+- [ ] Enable AI-requested phone tools, load a verified tool-capable `.litertlm` model, and request the harmless `nexus_open_call_history` handoff.
+- [ ] Confirm the approval dialog names the exact action; decline it and verify the dialer does not open and the encrypted audit records denial.
+- [ ] Repeat and approve; verify only the system dialer opens, no call is placed, NEXUS does not read call history, and the audit records the bounded action result.
+- [ ] Disable AI-requested tools and repeat; verify no phone action executes. Confirm GGUF uses the configured Termux tool route or remains text-only when no compatible tool runtime is available.
 - [ ] Load a compatible local model and complete a chat with Wi-Fi and mobile data disabled.
 - [ ] Force-stop and reopen the app; verify the local model can be loaded again.
 - [ ] Enable Auto mode with the configured Termux loopback server and confirm the app probes it before use.
