@@ -264,6 +264,7 @@ def test_durable_task_api_persists_and_scopes_tasks_by_tenant(tmp_path, monkeypa
         await asyncio.Event().wait()
     monkeypatch.setattr(main, "_durable_task_worker", idle_worker)
     monkeypatch.setenv("NEXUS_TASK_DB_PATH", str(tmp_path / "durable.sqlite3"))
+    monkeypatch.setenv("NEXUS_TASK_ENCRYPTION_KEY", "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=")
     monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({
         "tenant-a": "tenant-a-secret-" + "a" * 40,
         "tenant-b": "tenant-b-secret-" + "b" * 40,
