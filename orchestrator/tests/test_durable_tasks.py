@@ -141,3 +141,27 @@ def test_encrypted_task_data_cannot_be_opened_with_wrong_key(tmp_path):
     wrong = b"MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE="
     with pytest.raises(ValueError, match="authenticated decryption"):
         DurableTaskStore(path, wrong).get("tenant-a", "task-1")
+
+
+def test_encrypted_database_backup_restores_with_recovery_key(tmp_path):
+    live_path = str(tmp_path / "live.sqlite3")
+    backup_path = str(tmp_path / "backup" / "tasks.sqlite3")
+    store = DurableTaskStore(live_path, TEST_KEY)
+    store.enqueue("tenant-a", "task-1", {"prompt": "backup secret"})
+    store.claim_next("worker-1")
+    store.complete("tenant-a", "task-1", "worker-1", {"answer": "recovered"})
+    created = store.backup_to(backup_path)
+    restored = DurableTaskStore(created, TEST_KEY)
+    assert restored.get("tenant-a", "task-1").result == {"answer": "recovered"}
+
+
+def test_terminal_retention_never_deletes_queued_or_running_tasks(tmp_path):
+    store = DurableTaskStore(str(tmp_path / "tasks.sqlite3"), TEST_KEY)
+    store.enqueue("tenant-a", "queued", {"prompt": "keep"})
+    store.enqueue("tenant-a", "done", {"prompt": "delete"})
+    store.claim_next("worker-1")
+    store.complete("tenant-a", "done", "worker-1", {"answer": "done"})
+    task = store.get("tenant-a", "done")
+    assert store.purge_terminal(retention_seconds=24 * 3600, now=task.updated_at + 24 * 3600 + 1) == 1
+    assert store.get("tenant-a", "done") is None
+    assert store.get("tenant-a", "queued").status == "queued"
