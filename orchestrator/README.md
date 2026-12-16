@@ -88,3 +88,32 @@ export NEXUS_MEMORY_PREFIX="memory/personal/encrypted"
 The repository is public: only ciphertext is stored there. Never put plaintext personal/customer information, `NEXUS_GITHUB_TOKEN` or encryption keys in Git, Android source, browser code, a public SDK or a customer app. The current endpoint is a single personal vault authenticated by the NEXUS API key; it is not a customer multi-tenant memory service. The adapter verifies that the configured GitHub repository remains public and refuses writes if visibility changes.
 
 Batch records into one AES-256-GCM encrypted snapshot before upload. The server validates the 12-byte nonce and authentication-tag-sized ciphertext, stores the encrypted envelope and returns the Git commit SHA. The Android app must retain its own encrypted local copy for offline use. See [../docs/API.md](../docs/API.md).
+
+
+## Durable tasks and tenant-scoped execution
+
+For work that must survive an Android client disconnect or an orchestrator process restart, configure a persistent database path and run one orchestrator replica against that volume:
+
+```bash
+export NEXUS_TASK_DB_PATH=/data/wasti-nexus-tasks.sqlite3
+# Optional: map each customer to a distinct long random bearer key.
+export NEXUS_TENANT_KEYS_JSON='{"customer-a":"<32+-character-secret>","customer-b":"<32+-character-secret>"}'
+```
+
+The durable API is separate from the request-scoped `/v1/tasks/batch` endpoint:
+
+- `POST /v1/tasks` — enqueue an idempotent task (202 Accepted).
+- `GET /v1/tasks/{task_id}` — read only the authenticated tenant's task.
+- `DELETE /v1/tasks/{task_id}` — cancel queued work or request cooperative cancellation of running work.
+
+The task journal stores bounded request payloads, attempt count, state, checkpoints, result, error code and worker lease. SQLite WAL with FULL synchronous commits is used. A background worker claims tasks under a lease, renews the lease while inference runs, checkpoints execution stages, retries bounded failures, and recovers expired leases after process restart. Duplicate task IDs with changed payloads are rejected. Tenant IDs are derived from server-side bearer-key configuration; task lookups and cancellation always include that tenant scope.
+
+**Deployment requirements and limitations:**
+
+- The durable endpoints return 503 unless `NEXUS_TASK_DB_PATH` is configured. This prevents a false durability promise when storage is ephemeral.
+- Use a persistent, local block-backed volume. Do not place SQLite WAL databases on NFS or object storage.
+- Run a single orchestrator replica for this SQLite queue. Multi-replica scheduling requires a shared transactional queue such as PostgreSQL and a separately qualified migration.
+- Keep tenant keys in a secret manager. Do not expose the mapping in Android, public configuration or logs. The legacy `NEXUS_API_KEY` remains the personal tenant key.
+- Cancellation of an active provider request is cooperative. Provider-side work already accepted by a remote service may not be reversible.
+- This queue persists execution state; it does not make inference itself deterministic. An expired lease may cause a request to be retried after a crash. Use provider idempotency support where available before enabling side-effecting tools.
+- Personal GitHub memory snapshots remain a separate personal-only vault; this task queue does not claim to make memory storage multi-tenant.
