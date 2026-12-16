@@ -210,24 +210,40 @@ class DurableTaskStore:
         encoded = self._encrypt_json(result)
         now = time.time()
         with closing(self._connect()) as db:
-            row = db.execute("SELECT cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
-                             (tenant_id, task_id, worker_id, now)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
+                (tenant_id, task_id, worker_id, now),
+            ).fetchone()
             if row is None:
+                db.rollback()
                 raise ValueError("task lease is missing, expired or owned by another worker")
             status = "cancelled" if row["cancel_requested"] else "succeeded"
-            db.execute("UPDATE nexus_tasks SET status=?,result_json=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE tenant_id=? AND task_id=?",
-                       (status, encoded if status == "succeeded" else None, now, tenant_id, task_id))
-            return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
-                                           (tenant_id, task_id)).fetchone())
+            db.execute(
+                "UPDATE nexus_tasks SET status=?,result_json=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE tenant_id=? AND task_id=?",
+                (status, encoded if status == "succeeded" else None, now, tenant_id, task_id),
+            )
+            result_row = db.execute(
+                "SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)
+            ).fetchone()
+            db.commit()
+            return self._decode(result_row)
 
-    def fail(self, tenant_id: str, task_id: str, worker_id: str, error_code: str, retry_delay_seconds: int = 10, retryable: bool = True) -> DurableTask:
+    def fail(
+        self, tenant_id: str, task_id: str, worker_id: str, error_code: str,
+        retry_delay_seconds: int = 10, retryable: bool = True
+    ) -> DurableTask:
         if not error_code or len(error_code) > 80:
             raise ValueError("a bounded error code is required")
         now = time.time()
         with closing(self._connect()) as db:
-            row = db.execute("SELECT attempt,max_attempts,cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
-                             (tenant_id, task_id, worker_id, now)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT attempt,max_attempts,cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
+                (tenant_id, task_id, worker_id, now),
+            ).fetchone()
             if row is None:
+                db.rollback()
                 raise ValueError("task lease is missing, expired or owned by another worker")
             if row["cancel_requested"]:
                 status = "cancelled"
@@ -236,25 +252,41 @@ class DurableTaskStore:
             else:
                 status = "failed"
             delay = max(1, min(retry_delay_seconds, 3600)) if status == "queued" else 0
-            db.execute("UPDATE nexus_tasks SET status=?,error_code=?,available_at=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE tenant_id=? AND task_id=?",
-                       (status, error_code, now + delay, now, tenant_id, task_id))
-            return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
-                                           (tenant_id, task_id)).fetchone())
+            db.execute(
+                "UPDATE nexus_tasks SET status=?,error_code=?,available_at=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE tenant_id=? AND task_id=?",
+                (status, error_code, now + delay, now, tenant_id, task_id),
+            )
+            result_row = db.execute(
+                "SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)
+            ).fetchone()
+            db.commit()
+            return self._decode(result_row)
 
     def cancel(self, tenant_id: str, task_id: str) -> DurableTask | None:
         now = time.time()
         with closing(self._connect()) as db:
-            row = db.execute("SELECT status FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT status FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)
+            ).fetchone()
             if row is None:
+                db.commit()
                 return None
             if row["status"] == "queued":
-                db.execute("UPDATE nexus_tasks SET status='cancelled',updated_at=? WHERE tenant_id=? AND task_id=?",
-                           (now, tenant_id, task_id))
+                db.execute(
+                    "UPDATE nexus_tasks SET status='cancelled',updated_at=? WHERE tenant_id=? AND task_id=?",
+                    (now, tenant_id, task_id),
+                )
             elif row["status"] == "running":
-                db.execute("UPDATE nexus_tasks SET cancel_requested=1,updated_at=? WHERE tenant_id=? AND task_id=?",
-                           (now, tenant_id, task_id))
-            return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
-                                           (tenant_id, task_id)).fetchone())
+                db.execute(
+                    "UPDATE nexus_tasks SET cancel_requested=1,updated_at=? WHERE tenant_id=? AND task_id=?",
+                    (now, tenant_id, task_id),
+                )
+            result_row = db.execute(
+                "SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)
+            ).fetchone()
+            db.commit()
+            return self._decode(result_row)
 
     def recover_expired(self, now: float | None = None) -> int:
         current = time.time() if now is None else now
