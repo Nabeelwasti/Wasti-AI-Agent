@@ -312,6 +312,7 @@ def test_durable_task_api_rejects_idempotency_key_payload_conflict(tmp_path, mon
         await asyncio.Event().wait()
     monkeypatch.setattr(main, "_durable_task_worker", idle_worker)
     monkeypatch.setenv("NEXUS_TASK_DB_PATH", str(tmp_path / "durable.sqlite3"))
+    monkeypatch.setenv("NEXUS_TASK_ENCRYPTION_KEY", "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=")
     headers = {"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]}
     first = {
         "task_id": "stable-id",
