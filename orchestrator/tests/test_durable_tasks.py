@@ -157,8 +157,8 @@ def test_encrypted_database_backup_restores_with_recovery_key(tmp_path):
 
 def test_terminal_retention_never_deletes_queued_or_running_tasks(tmp_path):
     store = DurableTaskStore(str(tmp_path / "tasks.sqlite3"), TEST_KEY)
-    store.enqueue("tenant-a", "queued", {"prompt": "keep"})
     store.enqueue("tenant-a", "done", {"prompt": "delete"})
+    store.enqueue("tenant-a", "queued", {"prompt": "keep"})
     store.claim_next("worker-1")
     store.complete("tenant-a", "done", "worker-1", {"answer": "done"})
     task = store.get("tenant-a", "done")
