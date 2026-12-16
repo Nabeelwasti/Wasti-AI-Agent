@@ -257,14 +257,17 @@ def test_batch_rejects_duplicate_task_ids():
 
 def test_durable_task_api_persists_and_scopes_tasks_by_tenant(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
+    import app.main as main
     from app.main import app
 
+    async def idle_worker():
+        await asyncio.Event().wait()
+    monkeypatch.setattr(main, "_durable_task_worker", idle_worker)
     monkeypatch.setenv("NEXUS_TASK_DB_PATH", str(tmp_path / "durable.sqlite3"))
     monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({
         "tenant-a": "tenant-a-secret-" + "a" * 40,
         "tenant-b": "tenant-b-secret-" + "b" * 40,
     }))
-    headers_a = {"Authorization": "Bearer " + os.environ.get("NEXUS_API_KEY", "nexus-test-secret-" + "x" * 40)}
     headers_a = {"Authorization": "Bearer tenant-a-secret-" + "a" * 40}
     headers_b = {"Authorization": "Bearer tenant-b-secret-" + "b" * 40}
     payload = {
@@ -298,9 +301,13 @@ def test_durable_task_api_fails_closed_without_persistent_database(tmp_path, mon
 
 
 def test_durable_task_api_rejects_idempotency_key_payload_conflict(tmp_path, monkeypatch):
+    import app.main as main
     from fastapi.testclient import TestClient
     from app.main import app
 
+    async def idle_worker():
+        await asyncio.Event().wait()
+    monkeypatch.setattr(main, "_durable_task_worker", idle_worker)
     monkeypatch.setenv("NEXUS_TASK_DB_PATH", str(tmp_path / "durable.sqlite3"))
     headers = {"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]}
     first = {
