@@ -32,13 +32,13 @@ def test_tenants_cannot_read_or_claim_each_others_tasks(tmp_path):
 
 def test_claim_checkpoint_and_complete_survive_store_recreation(tmp_path):
     path = str(tmp_path / "tasks.sqlite3")
-    store = DurableTaskStore(path)
+    store = DurableTaskStore(path, TEST_KEY)
     store.enqueue("tenant-a", "task-1", {"prompt": "hello"})
     claimed = store.claim_next("worker-1", lease_seconds=60)
     assert claimed.status == "running"
     store.checkpoint("tenant-a", "task-1", "worker-1", {"stage": "agent-1", "completed": ["agent-1"]})
-    DurableTaskStore(path).complete("tenant-a", "task-1", "worker-1", {"answer": "done"})
-    restored = DurableTaskStore(path).get("tenant-a", "task-1")
+    DurableTaskStore(path, TEST_KEY).complete("tenant-a", "task-1", "worker-1", {"answer": "done"})
+    restored = DurableTaskStore(path, TEST_KEY).get("tenant-a", "task-1")
     assert restored.status == "succeeded"
     assert restored.checkpoint == {"stage": "agent-1", "completed": ["agent-1"]}
     assert restored.result == {"answer": "done"}
