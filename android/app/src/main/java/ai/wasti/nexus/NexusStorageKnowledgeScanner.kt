@@ -130,6 +130,12 @@ internal object NexusStorageKnowledgeScanner {
     internal fun shouldIgnoreBinaryFile(file: File): Boolean =
         file.extension.lowercase(Locale.ROOT) in ignoredBinaryExtensions
 
+    internal fun shouldScheduleNextPage(
+        hasMore: Boolean,
+        workerStopped: Boolean,
+        cancellationRequested: Boolean
+    ): Boolean = hasMore && !workerStopped && !cancellationRequested
+
     internal fun shouldContinuePage(
         hasNext: Boolean,
         visited: Int,
