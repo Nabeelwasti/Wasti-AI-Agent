@@ -248,7 +248,7 @@ jobs:
           Minimum Android version: 13 (API 33).
           EOF
           (cd "$PACKAGE" && sha256sum -c SHA256SUMS)
-          DIST="$OUT/WASTI-NEXUS-$VERSION-distribution.zip"
+          DIST="$GITHUB_WORKSPACE/$OUT/WASTI-NEXUS-$VERSION-distribution.zip"
           (cd "$RUNNER_TEMP" && zip -0 -X "$DIST" "WASTI-NEXUS-$VERSION")
           unzip -t "$DIST"
           unzip -l "$DIST"
