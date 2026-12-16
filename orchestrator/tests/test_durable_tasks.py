@@ -89,3 +89,22 @@ def test_checkpoint_requires_current_worker_lease(tmp_path):
     store.claim_next("worker-1")
     with pytest.raises(ValueError, match="lease"):
         store.checkpoint("tenant-a", "task-1", "worker-2", {"stage": "bad"})
+
+
+def test_worker_heartbeat_renews_only_the_current_lease(tmp_path):
+    store = DurableTaskStore(str(tmp_path / "tasks.sqlite3"))
+    store.enqueue("tenant-a", "task-1", {"prompt": "long running"})
+    claimed = store.claim_next("worker-1", lease_seconds=10)
+    renewed = store.heartbeat("tenant-a", "task-1", "worker-1", lease_seconds=300)
+    assert renewed.lease_until > claimed.lease_until
+    with pytest.raises(ValueError, match="lease"):
+        store.heartbeat("tenant-a", "task-1", "worker-2", lease_seconds=300)
+
+
+def test_non_retryable_provider_error_fails_without_requeue(tmp_path):
+    store = DurableTaskStore(str(tmp_path / "tasks.sqlite3"))
+    store.enqueue("tenant-a", "task-1", {"prompt": "invalid"}, max_attempts=5)
+    store.claim_next("worker-1")
+    failed = store.fail("tenant-a", "task-1", "worker-1", "http_400", retryable=False)
+    assert failed.status == "failed"
+    assert failed.error_code == "http_400"
