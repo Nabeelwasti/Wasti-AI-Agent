@@ -1,0 +1,235 @@
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class DurableTask:
+    task_id: str
+    tenant_id: str
+    payload: dict[str, Any]
+    status: str
+    attempt: int
+    max_attempts: int
+    checkpoint: dict[str, Any] | None
+    result: dict[str, Any] | None
+    error_code: str | None
+    cancel_requested: bool
+    lease_owner: str | None
+    lease_until: float | None
+    created_at: float
+    updated_at: float
+
+
+class DurableTaskStore:
+    """SQLite-backed, tenant-scoped task journal.
+
+    Use a persistent volume for DB_PATH. WAL + FULL synchronous mode make
+    committed task state recoverable after process or host restart. Workers
+    must claim with a lease and checkpoint before reporting stage completion.
+    """
+
+    def __init__(self, database_path: str):
+        if not database_path or database_path == ":memory:":
+            raise ValueError("A persistent SQLite path is required for durable tasks")
+        self.path = str(Path(database_path).expanduser())
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout=15000")
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
+
+    def _initialize(self) -> None:
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS nexus_tasks (
+                    tenant_id TEXT NOT NULL,
+                    task_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed','cancelled')),
+                    attempt INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL,
+                    checkpoint_json TEXT,
+                    result_json TEXT,
+                    error_code TEXT,
+                    cancel_requested INTEGER NOT NULL DEFAULT 0,
+                    lease_owner TEXT,
+                    lease_until REAL,
+                    available_at REAL NOT NULL,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    PRIMARY KEY(tenant_id, task_id)
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS nexus_tasks_claim_idx ON nexus_tasks(status, available_at, created_at)")
+            db.execute("CREATE INDEX IF NOT EXISTS nexus_tasks_tenant_idx ON nexus_tasks(tenant_id, created_at DESC)")
+
+    @staticmethod
+    def _decode(row: sqlite3.Row | None) -> DurableTask | None:
+        if row is None:
+            return None
+        return DurableTask(
+            task_id=row["task_id"], tenant_id=row["tenant_id"],
+            payload=json.loads(row["payload_json"]), status=row["status"],
+            attempt=row["attempt"], max_attempts=row["max_attempts"],
+            checkpoint=json.loads(row["checkpoint_json"]) if row["checkpoint_json"] else None,
+            result=json.loads(row["result_json"]) if row["result_json"] else None,
+            error_code=row["error_code"], cancel_requested=bool(row["cancel_requested"]),
+            lease_owner=row["lease_owner"], lease_until=row["lease_until"],
+            created_at=row["created_at"], updated_at=row["updated_at"],
+        )
+
+    def enqueue(self, tenant_id: str, task_id: str, payload: dict[str, Any], max_attempts: int = 3) -> DurableTask:
+        if not tenant_id or len(tenant_id) > 128:
+            raise ValueError("tenant_id is required and must be <=128 characters")
+        if not task_id or len(task_id) > 128:
+            raise ValueError("task_id is required and must be <=128 characters")
+        if not isinstance(payload, dict):
+            raise ValueError("payload must be an object")
+        if not 1 <= max_attempts <= 8:
+            raise ValueError("max_attempts must be between 1 and 8")
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        if len(encoded.encode("utf-8")) > 128 * 1024:
+            raise ValueError("task payload exceeds 128 KiB")
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)).fetchone()
+            if row:
+                if row["payload_json"] != encoded:
+                    db.rollback()
+                    raise ValueError("task_id already exists with a different payload")
+                db.commit()
+                return self._decode(row)
+            db.execute("""
+                INSERT INTO nexus_tasks(tenant_id,task_id,payload_json,status,max_attempts,available_at,created_at,updated_at)
+                VALUES(?,?,?,'queued',?,?,?,?)
+            """, (tenant_id, task_id, encoded, max_attempts, now, now, now))
+            row = db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)).fetchone()
+            db.commit()
+            return self._decode(row)
+
+    def get(self, tenant_id: str, task_id: str) -> DurableTask | None:
+        with self._connect() as db:
+            return self._decode(db.execute(
+                "SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)
+            ).fetchone())
+
+    def claim_next(self, worker_id: str, tenant_id: str | None = None, lease_seconds: int = 120) -> DurableTask | None:
+        if not worker_id or not 10 <= lease_seconds <= 3600:
+            raise ValueError("worker_id and a lease between 10 and 3600 seconds are required")
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            query = "SELECT * FROM nexus_tasks WHERE status='queued' AND cancel_requested=0 AND available_at<=?"
+            args: list[Any] = [now]
+            if tenant_id is not None:
+                query += " AND tenant_id=?"
+                args.append(tenant_id)
+            query += " ORDER BY created_at ASC LIMIT 1"
+            row = db.execute(query, args).fetchone()
+            if row is None:
+                db.commit()
+                return None
+            db.execute("""
+                UPDATE nexus_tasks SET status='running',attempt=attempt+1,lease_owner=?,lease_until=?,updated_at=?
+                WHERE tenant_id=? AND task_id=? AND status='queued'
+            """, (worker_id, now + lease_seconds, now, row["tenant_id"], row["task_id"]))
+            claimed = db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
+                                 (row["tenant_id"], row["task_id"])).fetchone()
+            db.commit()
+            return self._decode(claimed)
+
+    def checkpoint(self, tenant_id: str, task_id: str, worker_id: str, checkpoint: dict[str, Any]) -> DurableTask:
+        encoded = json.dumps(checkpoint, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        if len(encoded.encode("utf-8")) > 64 * 1024:
+            raise ValueError("checkpoint exceeds 64 KiB")
+        now = time.time()
+        with self._connect() as db:
+            changed = db.execute("""
+                UPDATE nexus_tasks SET checkpoint_json=?,updated_at=?
+                WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?
+            """, (encoded, now, tenant_id, task_id, worker_id, now)).rowcount
+            if changed != 1:
+                raise ValueError("task lease is missing, expired or owned by another worker")
+            return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
+                                           (tenant_id, task_id)).fetchone())
+
+    def complete(self, tenant_id: str, task_id: str, worker_id: str, result: dict[str, Any]) -> DurableTask:
+        encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+        if len(encoded.encode("utf-8")) > 512 * 1024:
+            raise ValueError("task result exceeds 512 KiB")
+        now = time.time()
+        with self._connect() as db:
+            row = db.execute("SELECT cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
+                             (tenant_id, task_id, worker_id, now)).fetchone()
+            if row is None:
+                raise ValueError("task lease is missing, expired or owned by another worker")
+            status = "cancelled" if row["cancel_requested"] else "succeeded"
+            db.execute("UPDATE nexus_tasks SET status=?,result_json=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE tenant_id=? AND task_id=?",
+                       (status, encoded if status == "succeeded" else None, now, tenant_id, task_id))
+            return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
+                                           (tenant_id, task_id)).fetchone())
+
+    def fail(self, tenant_id: str, task_id: str, worker_id: str, error_code: str, retry_delay_seconds: int = 10) -> DurableTask:
+        if not error_code or len(error_code) > 80:
+            raise ValueError("a bounded error code is required")
+        now = time.time()
+        with self._connect() as db:
+            row = db.execute("SELECT attempt,max_attempts,cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
+                             (tenant_id, task_id, worker_id, now)).fetchone()
+            if row is None:
+                raise ValueError("task lease is missing, expired or owned by another worker")
+            if row["cancel_requested"]:
+                status = "cancelled"
+            elif row["attempt"] < row["max_attempts"]:
+                status = "queued"
+            else:
+                status = "failed"
+            delay = max(1, min(retry_delay_seconds, 3600)) if status == "queued" else 0
+            db.execute("UPDATE nexus_tasks SET status=?,error_code=?,available_at=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE tenant_id=? AND task_id=?",
+                       (status, error_code, now + delay, now, tenant_id, task_id))
+            return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
+                                           (tenant_id, task_id)).fetchone())
+
+    def cancel(self, tenant_id: str, task_id: str) -> DurableTask | None:
+        now = time.time()
+        with self._connect() as db:
+            row = db.execute("SELECT status FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)).fetchone()
+            if row is None:
+                return None
+            if row["status"] == "queued":
+                db.execute("UPDATE nexus_tasks SET status='cancelled',updated_at=? WHERE tenant_id=? AND task_id=?",
+                           (now, tenant_id, task_id))
+            elif row["status"] == "running":
+                db.execute("UPDATE nexus_tasks SET cancel_requested=1,updated_at=? WHERE tenant_id=? AND task_id=?",
+                           (now, tenant_id, task_id))
+            return self._decode(db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?",
+                                           (tenant_id, task_id)).fetchone())
+
+    def recover_expired(self, now: float | None = None) -> int:
+        current = time.time() if now is None else now
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("SELECT tenant_id,task_id,attempt,max_attempts FROM nexus_tasks WHERE status='running' AND lease_until<=?", (current,)).fetchall()
+            for row in rows:
+                status = "queued" if row["attempt"] < row["max_attempts"] else "failed"
+                db.execute("""
+                    UPDATE nexus_tasks SET status=?,error_code='worker_lease_expired',
+                    lease_owner=NULL,lease_until=NULL,available_at=?,updated_at=?
+                    WHERE tenant_id=? AND task_id=?
+                """, (status, current, current, row["tenant_id"], row["task_id"]))
+            db.commit()
+            return len(rows)
