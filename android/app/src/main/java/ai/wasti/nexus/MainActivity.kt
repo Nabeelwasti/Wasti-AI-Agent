@@ -2062,7 +2062,7 @@ private fun NexusScreen(
                                                         searchProgressHandler.post {
                                                             activityStatus = "Searching storage · $visited entries · $textScanned text files · $richScanned documents/images inspected · $matches matches"
                                                         }
-                                                    })
+                                                    }
                                                 }
                                                 if (deepFileAnalysis) NexusFileSearch.expandForAnalysis(context, submittedPrompt, candidates)
                                                 else candidates
