@@ -8,6 +8,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.Locale
@@ -133,7 +134,7 @@ internal object NexusOfflineSpeechSynthesizer {
                 withTimeout(CHUNK_TIMEOUT_MS) { finished.await() }
             }
         } finally {
-            withContext(Dispatchers.Main.immediate) {
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
                 if (activeEngine === engine) activeEngine = null
                 runCatching { engine.stop() }
                 runCatching { engine.shutdown() }
