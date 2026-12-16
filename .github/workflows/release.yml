@@ -200,8 +200,10 @@ jobs:
           "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
           grep -F "android:extractNativeLibs" "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
           grep -F "0xffffffff" "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
-          (cd "$(dirname "$APK)" && sha256sum "$(basename "$APK")") > "$APK.sha256"
-          (cd "$(dirname "$APK)" && sha256sum -c "$(basename "$APK").sha256")
+          APK_DIR="$(dirname "$APK")"
+          APK_NAME="$(basename "$APK")"
+          (cd "$APK_DIR" && sha256sum "$APK_NAME") > "$APK.sha256"
+          (cd "$APK_DIR" && sha256sum -c "$APK_NAME.sha256")
           {
             echo "Package: ai.wasti.nexus"
             echo "Version: $CURRENT_VERSION_NAME (versionCode $CURRENT_VERSION_CODE)"
@@ -225,7 +227,7 @@ jobs:
           fi
 
       - name: Build and verify a phone-friendly distribution ZIP
-        if: always() && github.event_name != 'pull_request'
+        if: success() && github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           OUT=android/app/build/outputs/apk/release
