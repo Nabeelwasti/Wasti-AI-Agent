@@ -160,6 +160,15 @@ def tenant_id_from_authorization(authorization: str | None) -> str:
 
 
 def authenticate(authorization: str | None = Header(default=None)) -> None:
+    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
+    expected = os.getenv("NEXUS_API_KEY", "").strip()
+    if len(expected) < 32 or expected == "replace-with-a-long-random-secret":
+        raise HTTPException(status_code=503, detail="API is not configured: set a strong NEXUS_API_KEY")
+    if not supplied or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Invalid or missing bearer token")
+
+
+def authenticate_task(authorization: str | None = Header(default=None)) -> None:
     tenant_id_from_authorization(authorization)
 
 
@@ -626,7 +635,7 @@ async def chat_completions(req: ChatRequest):
         },
     }
 
-@app.post("/v1/tasks", status_code=202, dependencies=[Depends(authenticate)])
+@app.post("/v1/tasks", status_code=202, dependencies=[Depends(authenticate_task)])
 async def create_durable_task(req: NexusDurableTaskCreate, authorization: str | None = Header(default=None)):
     tenant_id = tenant_id_from_authorization(authorization)
     store = task_store()
@@ -639,7 +648,7 @@ async def create_durable_task(req: NexusDurableTaskCreate, authorization: str | 
     return {"object": "nexus.task", **task_status_payload(task)}
 
 
-@app.get("/v1/tasks/{task_id}", dependencies=[Depends(authenticate)])
+@app.get("/v1/tasks/{task_id}", dependencies=[Depends(authenticate_task)])
 async def get_durable_task(task_id: str, authorization: str | None = Header(default=None)):
     tenant_id = tenant_id_from_authorization(authorization)
     task = await asyncio.to_thread(task_store().get, tenant_id, task_id)
@@ -648,7 +657,7 @@ async def get_durable_task(task_id: str, authorization: str | None = Header(defa
     return {"object": "nexus.task", **task_status_payload(task)}
 
 
-@app.delete("/v1/tasks/{task_id}", dependencies=[Depends(authenticate)])
+@app.delete("/v1/tasks/{task_id}", dependencies=[Depends(authenticate_task)])
 async def cancel_durable_task(task_id: str, authorization: str | None = Header(default=None)):
     tenant_id = tenant_id_from_authorization(authorization)
     task = await asyncio.to_thread(task_store().cancel, tenant_id, task_id)
