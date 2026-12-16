@@ -19,6 +19,7 @@ The Python orchestrator includes a SQLite-backed task journal in `orchestrator/a
 - `POST /v1/tasks`: enqueue a task; returns 202.
 - `GET /v1/tasks/{task_id}`: retrieve task state for the authenticated tenant.
 - `DELETE /v1/tasks/{task_id}`: cancel or request cancellation.
+- `GET /v1/ops/task-queue`: aggregate queue health; requires the personal/master `NEXUS_API_KEY`, never a customer task key. It returns counts by state, oldest queued age, expired running leases, SQLite+WAL disk bytes and observation time. It never returns tenant IDs, task IDs, prompts, checkpoints or results.
 
 Task payloads are limited to 128 KiB; checkpoints to 64 KiB; results to 512 KiB; retry count to eight. Provider request limits still apply.
 
@@ -43,6 +44,18 @@ A worker claims a task and receives a lease. It periodically renews that lease w
 ## Security boundary
 
 Tenant identity is derived from a server-side bearer-key mapping, not from model-supplied fields. The task primary key includes tenant ID. Retrieval, cancellation, claiming and checkpointing are tenant/lease scoped. Keys must never be placed in the Android APK or Git. The current GitHub memory snapshot API remains personal-only and is not covered by task tenant isolation.
+
+## Queue monitoring and alert runbook
+
+Poll `GET /v1/ops/task-queue` from a private monitoring system using the master key stored in its secret manager. Do not expose this endpoint publicly through a dashboard or put the key in a browser/mobile client. Suggested initial alerts (tune after observing real traffic):
+
+- Critical: `expired_running_leases > 0` for two consecutive polls, or any task remains queued for more than 15 minutes while the worker is healthy.
+- Warning: oldest queued age exceeds 5 minutes, failed tasks increase on consecutive polls, or database+WAL usage exceeds 70% of the persistent volume.
+- Critical: database+WAL usage exceeds 85%; stop accepting new work and expand/clean storage only after backup verification.
+- Recovery: verify the latest encrypted backup and separately stored encryption key before restoring. Restore to a new path, start a single worker, then verify known task IDs and statuses. Never overwrite the live database during an unverified drill.
+- Incident containment: revoke/rotate the affected tenant bearer key in the secret manager; preserve the encrypted DB and audit logs; do not copy prompts/results into incident tickets; identify impacted tenant scope from protected server-side records.
+
+The metrics endpoint is an observability primitive, not a complete alerting service. Alert delivery, paging ownership, service-level objectives and a staffed incident rota still require deployment configuration.
 
 ## Operational acceptance gates still required
 
