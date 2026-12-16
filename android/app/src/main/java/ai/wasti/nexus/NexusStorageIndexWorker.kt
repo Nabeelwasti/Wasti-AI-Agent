@@ -85,15 +85,19 @@ internal class NexusStorageIndexWorker(
                 NexusStorageKnowledgeScanner.scan(
                     applicationContext,
                     startOffset = requestedOffset,
-                    budget = NexusStorageKnowledgeScanner.BACKGROUND_BUDGET
-                ) { visited, extracted ->
-                    if (visited % 25 == 0) {
-                        setProgressAsync(Data.Builder()
-                            .putInt(KEY_VISITED, visited)
-                            .putInt(KEY_EXTRACTED, extracted)
-                            .build())
+                    budget = NexusStorageKnowledgeScanner.BACKGROUND_BUDGET,
+                    onProgress = { visited, extracted ->
+                        if (visited % 25 == 0) {
+                            setProgressAsync(Data.Builder()
+                                .putInt(KEY_VISITED, visited)
+                                .putInt(KEY_EXTRACTED, extracted)
+                                .build())
+                        }
+                    },
+                    shouldCancel = {
+                        isStopped || NexusStorageIndexWork.isCancellationRequested(applicationContext)
                     }
-                }
+                )
             }
             setProgress(Data.Builder()
                 .putLong(KEY_NEXT_OFFSET, page.nextOffset)
@@ -105,7 +109,7 @@ internal class NexusStorageIndexWorker(
             setForeground(createForegroundInfo(
                 "Indexed ${page.filesExtracted} files from ${page.entriesVisited} entries."
             ))
-            if (page.hasMore && !isStopped && !NexusStorageIndexWork.isCancellationRequested(applicationContext)) {
+            if (page.hasMore && !page.cancelled && !isStopped && !NexusStorageIndexWork.isCancellationRequested(applicationContext)) {
                 val next = OneTimeWorkRequestBuilder<NexusStorageIndexWorker>()
                     .setInputData(Data.Builder().putLong(KEY_START_OFFSET, page.nextOffset).build())
                     .setConstraints(NexusStorageIndexWork.constraints())
