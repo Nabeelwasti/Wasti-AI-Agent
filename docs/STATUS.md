@@ -1,46 +1,56 @@
 # Current mainline snapshot — 2026-12-16
 
-**Latest verified source commit:** `38528a580448a169c5500de3b19aecbcca85b387`  
-**Latest verified signed release:** WASTI NEXUS 0.5.48 (versionCode 53)  
+**Latest main HEAD before this status refresh:** `f972da9a556d55fb56c5fd7a5682f02b909a8307`  
+**Latest code-bearing commit with complete CI evidence:** `cfcdbfa39895f05e40bfae734331436091aba575`  
+**Latest verified signed Android release:** WASTI NEXUS 0.5.51 (versionCode 56)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Latest verified release
+## Latest verified signed release
 
-WASTI NEXUS 0.5.48 is the latest verified signed Android release. It includes cooperative cancellation checks in bounded audio decoding.
+- Signed release workflow: [run 49714167503](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49714167503) — **success**.
+- Artifact: `wasti-nexus-signed-release-apk`, artifact ID `16962153752`.
+- Package: `ai.wasti.nexus`; version `0.5.51` / versionCode `56`; minimum Android API 33; target API 36.
+- APK SHA-256: `35f1084dd8f936f713f8155c230f3e97eba359c35ef72bde06cdd41e7788dccf`.
+- APK signature verification, zip alignment, package metadata and supported ABI checks passed.
+- The hosted Android emulator upgraded the previous signed build in place, launched the new package, kept the process alive for 15 seconds, and detected no fatal exception or package ANR.
+- This is emulator evidence, not physical Redmi Note 14 Pro / HyperOS certification.
 
-- Signed Android release workflow: [run 49669057235](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49669057235) — **success**.
-- Main CI: [run 49669056988](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49669056988) — **success**, including Android debug build/JVM tests, Python/source validation, Worker syntax/tests and deployed gateway policy smoke test.
-- CodeQL security analysis: [run 49669057103](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49669057103) — **success** for Java/Kotlin, JavaScript/TypeScript and Python; exact-commit alert inventory: zero open alerts (zero critical/high).
-- The release workflow verified the APK signature, install metadata, zip alignment and ABI declarations. Its hosted Android emulator upgraded the previous signed APK in place, launched the new package, observed the process alive for 15 seconds, and reported no fatal exception or package ANR.
-- Signed APK artifact: [wasti-nexus-signed-release-apk, artifact 16941729729](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49669057235). Artifact expires 2027-01-15.
-- Package: `ai.wasti.nexus`; version `0.5.48` / versionCode `53`; Android API 33 minimum, API 36 target; ABIs: arm64-v8a, armeabi-v7a, x86 and x86_64.
-- APK SHA-256: `92ae5865468f621143c515b7ad1a12bfad86c1037c6702962bc9d2526dafe357`.
+## Latest automated verification
 
-## Current implemented Android capabilities
+All runs below target code-bearing commit `cfcdbfa39895f05e40bfae734331436091aba575`.
 
-- Native GGUF/Arm and optional LiteRT-LM runtimes with sequential heavyweight model lifecycle; the GGUF bridge remains text-generation-only for native Android tool calling.
-- Fixed allowlisted Android tools with per-call consent, bounded execution and encrypted local audit. LiteRT-LM structured tools are manual-approval only. Native GGUF tool calling and MCP transport are not implemented.
-- Encrypted chat history, local personal memory, encrypted document index and incremental index refresh on the next user-triggered scan.
-- Bounded multi-stage document analysis with source/path/chunk evidence and explicit partial-coverage reporting. It only analyzes content the scanner can access and successfully extract.
-- Resumable, user-started WorkManager storage indexing in bounded foreground pages, with battery/storage constraints, progress notification, cancellation between pages and encrypted checkpoints. It is not a continuous filesystem watcher.
-- PDF, RTF, EPUB, DOCX, XLSX, PPTX, ODT, ODS and ODP extraction; scanned-PDF OCR is bounded to 20 pages per import. Legacy binary DOC/XLS/PPT are not supported.
-- Offline OCR: bundled ML Kit Latin, Chinese, Devanagari, Japanese and Korean recognizers; optional Arabic/Urdu Tesseract models are explicitly downloaded, size/SHA-256 checked and then run locally. Model availability does not guarantee OCR quality for every scan, font or layout.
-- Audio attachments can be transcribed locally only when Android exposes an on-device SpeechRecognizer that accepts an audio-source stream and a compatible offline language pack is installed. File decoding and output are bounded. Shared-storage indexing transcribes only a limited number of eligible audio/video files per page; other media may receive metadata or sampled-frame evidence.
-- Explicit video attachments can produce up to 12 sampled keyframes and may transcribe their soundtrack when the on-device speech service supports it. This is not full semantic video understanding or continuous audio/video alignment.
-- Model downloads use pinned metadata/checksums for supported catalogue entries. Shared model storage is outside the app sandbox; the encrypted document index remains device-local.
+- Main CI: [run 49722820492](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49722820492) — **success**; Android debug build/JVM tests, Python/source validation, Worker syntax/tests and deployed self-hosted-only gateway policy smoke test passed.
+- Orchestrator CI: [run 49722820580](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49722820580) — **success**.
+- CodeQL: [run 49722820696](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49722820696) — **success** for Java/Kotlin, JavaScript/TypeScript and Python.
+- CodeQL open-alert inventory artifact: `16963394136`; generated inventory reports **0 open alerts** (0 critical, 0 high). This is the inventory produced by the workflow, not a claim that all possible security risks are absent.
 
-## Remaining release and product gates
+## Implemented capabilities and explicit boundaries
 
-1. **Physical device acceptance:** the hosted emulator passed the upgrade/cold-start test, but the Redmi Note 14 Pro / HyperOS has not been tested here. RAM, thermal/battery use, model compatibility, background restrictions, OCR accuracy, audio-service support, storage pressure and recovery need physical-device evidence.
-2. **Runtime performance:** LiteRT-LM GPU/NPU selection and comparative benchmarking are not certified. Only one heavyweight local runtime is intended to be resident at a time; disk storage is not virtual RAM.
-3. **Native agent interoperability:** native GGUF function calling, full MCP transport/discovery/trust isolation and durable cross-restart multi-agent scheduling remain open.
-4. **Voice/media:** a pinned standalone offline STT model and neural TTS pipeline are not bundled; the current audio path depends on Android's on-device recognition service. Full semantic video and offline VLM/image generation are not implemented.
-5. **Documents:** legacy binary Office formats and specialist formats remain unsupported. Scans are bounded by page, file, size, entry and extracted-character budgets; Android private app sandboxes and protected system directories are inaccessible.
-6. **Hosted gateway:** source-level adapters and policy checks exist, but an owner-configured inference provider and authenticated end-to-end requests through the deployed gateway are not certified. Workers AI remains disabled unless separately configured and reviewed for quotas/billing.
-7. **Recovery and operations:** live upload/restore-after-reinstall and second-device recovery drills, tenant isolation, operational monitoring/alerting and incident-response exercises remain open.
-8. **Model qualification:** exact model/device quality, speed, thermal and battery measurements are still required; the catalogue is not a promise that every model fits a 3 GB phone.
+- Native Android GGUF inference through the Arm AI Chat integration and an optional loopback Termux llama.cpp server; native GGUF structured tool calling is not implemented.
+- Optional LiteRT-LM runtime for imported `.litertlm` models. Structured tool requests pass through a fixed allowlist, explicit per-call approval, bounded execution and encrypted local audit. Automatic tool execution is disabled.
+- Android local chat history and personal memory use Android Keystore-backed encryption. The encrypted document index is device-local and refreshes on user-triggered scans.
+- Bounded, multi-stage document analysis returns source/path/chunk evidence and reports partial coverage. Unsupported, inaccessible or unextractable files are not silently treated as read.
+- WorkManager storage indexing runs in bounded, user-started foreground pages with constraints, progress, cancellation between pages and encrypted index checkpoints. It is not a general-purpose durable multi-agent task scheduler.
+- Supported documents include PDF, RTF, EPUB, DOCX, XLSX, PPTX, ODT, ODS and ODP. Legacy binary DOC/XLS/PPT are unsupported.
+- OCR includes ML Kit recognizers and optional checksum-verified Arabic/Urdu Tesseract models. Accuracy still depends on scan quality, layout and language.
+- Audio transcription depends on an Android on-device SpeechRecognizer and an installed offline language pack. Offline neural STT/TTS models are not bundled.
+- Video processing samples a bounded set of frames and may transcribe audio. Full semantic video understanding and continuous audio/video alignment are not implemented.
+- Server durable tasks support tenant-scoped API keys, encrypted SQLite task records, leases, retries, cancellation, metrics, backup and guarded deletion. Android chat is not yet integrated with this server journal.
 
-**Release decision:** 0.5.48 is a successfully built, signed and hosted-emulator-upgrade-verified release. It is not a blanket certification that every roadmap feature works on every device or that all remaining production gates are closed.
+## Remaining production gates — not certified closed
+
+1. **Physical device acceptance:** test the release on the actual Redmi Note 14 Pro / HyperOS. Capture model compatibility, RAM/PSS, thermal and battery behavior, background restrictions, OCR/audio behavior, storage pressure, install/upgrade, crash and recovery evidence.
+2. **GPU/NPU qualification:** implement and measure backend selection where supported; compare CPU/GPU/NPU with the actual chipset and runtime. Do not infer NPU availability from the phone marketing name.
+3. **Android durable task execution:** connect chat/agent jobs to a local encrypted journal and WorkManager, integrate server task APIs where configured, and prove idempotency, cancellation, process-death recovery, retry and checkpoint restore. Current storage-index WorkManager is not this scheduler.
+4. **Native interoperability:** implement and security-test native GGUF structured tool calling and MCP Streamable HTTP client discovery/calls, including strict schema validation, tool trust boundaries, per-call consent, audit and cancellation.
+5. **Offline speech/media:** integrate pinned, licensed neural STT/TTS model packs with bounded downloads, checksums, memory-aware sequential swaps and real-device acceptance. Improve video understanding with temporal visual reasoning and timestamp-aligned audio/video evidence.
+6. **Document compatibility:** decide whether legacy binary Office formats are commercially required; if so, add a supported parser and tests. Keep extraction budgets and partial-coverage disclosure.
+7. **Hosted provider qualification:** configure owner-approved provider credentials in a staging environment, verify authenticated inference and tool flows, enforce no-surprise-billing policy, rate limits, abuse controls, tenant isolation and provider failure handling. No provider secret is stored in this public repository.
+8. **Recovery and operations:** run real backup/restore-after-reinstall and second-device recovery drills; document key rotation, tenant data deletion scope, alert delivery, SLOs, incident response and retention policies. Existing task-database backup and tenant task purge do not delete all customer data across chat, memory, Drive, providers and backups.
+9. **Model qualification and commercial rights:** pin each downloadable weight to an immutable revision and checksum, verify licence/usage policy and commercial redistribution rights, and benchmark quality/speed/thermal/battery on target hardware. The catalogue is not proof every model is installed or runnable on a 3 GB device.
+10. **Release governance:** publish privacy policy, terms, support/security contact, accessibility review, software bill of materials, vulnerability response process, signed release provenance and a staged rollout/rollback procedure before public commercial sale.
+
+**Release decision:** 0.5.51 is a signed, CI-verified Android build with a passing hosted-emulator upgrade/cold-start check. It is not certified as a sale-ready corporate product while the gates above remain open.
 
 ---
 
