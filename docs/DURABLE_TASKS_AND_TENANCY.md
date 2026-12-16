@@ -25,10 +25,11 @@ Task payloads are limited to 128 KiB; checkpoints to 64 KiB; results to 512 KiB;
 ## Required deployment configuration
 
 - `NEXUS_TASK_DB_PATH`: absolute path on a persistent local block volume.
+- `NEXUS_TASK_ENCRYPTION_KEY`: a dedicated Fernet key generated with `Fernet.generate_key()` and held in a secret manager, separate from API bearer keys.
 - `NEXUS_TENANT_KEYS_JSON`: optional server-side mapping of tenant IDs to long random bearer keys.
 - `NEXUS_API_KEY`: existing personal bearer key, mapped to the personal tenant.
 
-The API intentionally returns 503 when the durable database path is absent. Do not mount the database on NFS/object storage. The current SQLite implementation is for a single orchestrator replica. A multi-replica production deployment requires PostgreSQL or another shared transactional queue, migration tests and worker coordination.
+The API intentionally returns 503 when the durable database path or encryption key is absent. Task payloads, checkpoints and results are Fernet-encrypted before being written to SQLite; tenant IDs and task metadata remain visible. Back up the encryption key separately from the database, and do not rotate it without a tested decrypt/re-encrypt migration. Do not mount the database on NFS/object storage. The current SQLite implementation is for a single orchestrator replica. A multi-replica production deployment requires PostgreSQL or another shared transactional queue, migration tests and worker coordination.
 
 ## Recovery semantics
 
