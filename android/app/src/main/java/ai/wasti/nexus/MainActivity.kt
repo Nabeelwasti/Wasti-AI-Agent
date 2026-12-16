@@ -3691,10 +3691,16 @@ private fun NexusScreen(
                                         scope.launch {
                                             speakingResponseIndex = conversationIndex
                                             activityStatus = "Preparing an installed offline voice…"
-                                            runCatching { NexusOfflineSpeechSynthesizer.speak(context, assistant) }
-                                                .onSuccess { activityStatus = "Offline speech finished" }
-                                                .onFailure { activityStatus = it.message ?: "Offline speech could not be played" }
-                                            speakingResponseIndex = null
+                                            try {
+                                                NexusOfflineSpeechSynthesizer.speak(context, assistant)
+                                                activityStatus = "Offline speech finished"
+                                            } catch (cancelled: CancellationException) {
+                                                activityStatus = "Offline speech stopped"
+                                            } catch (error: Exception) {
+                                                activityStatus = error.message ?: "Offline speech could not be played"
+                                            } finally {
+                                                speakingResponseIndex = null
+                                            }
                                         }
                                     }
                                 },
