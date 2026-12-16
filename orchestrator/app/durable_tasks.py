@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from cryptography.fernet import Fernet, InvalidToken
 import time
 from contextlib import closing
 from dataclasses import dataclass
@@ -36,9 +37,14 @@ class DurableTaskStore:
     must claim with a lease and checkpoint before reporting stage completion.
     """
 
-    def __init__(self, database_path: str):
+    def __init__(self, database_path: str, encryption_key: str | bytes):
         if not database_path or database_path == ":memory:":
             raise ValueError("A persistent SQLite path is required for durable tasks")
+        try:
+            key_bytes = encryption_key.encode("ascii") if isinstance(encryption_key, str) else encryption_key
+            self._cipher = Fernet(key_bytes)
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("A valid URL-safe 32-byte Fernet key is required") from exc
         self.path = str(Path(database_path).expanduser())
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
@@ -78,16 +84,30 @@ class DurableTaskStore:
             db.execute("CREATE INDEX IF NOT EXISTS nexus_tasks_claim_idx ON nexus_tasks(status, available_at, created_at)")
             db.execute("CREATE INDEX IF NOT EXISTS nexus_tasks_tenant_idx ON nexus_tasks(tenant_id, created_at DESC)")
 
-    @staticmethod
-    def _decode(row: sqlite3.Row | None) -> DurableTask | None:
+    def _encrypt_json(self, value: dict[str, Any]) -> str:
+        raw = json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        return self._cipher.encrypt(raw).decode("ascii")
+
+    def _decrypt_json(self, token: str | None) -> dict[str, Any] | None:
+        if token is None:
+            return None
+        try:
+            value = json.loads(self._cipher.decrypt(token.encode("ascii")).decode("utf-8"))
+        except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("durable task data failed authenticated decryption") from exc
+        if not isinstance(value, dict):
+            raise ValueError("durable task data has an invalid structure")
+        return value
+
+    def _decode(self, row: sqlite3.Row | None) -> DurableTask | None:
         if row is None:
             return None
         return DurableTask(
             task_id=row["task_id"], tenant_id=row["tenant_id"],
-            payload=json.loads(row["payload_json"]), status=row["status"],
+            payload=self._decrypt_json(row["payload_json"]) or {}, status=row["status"],
             attempt=row["attempt"], max_attempts=row["max_attempts"],
-            checkpoint=json.loads(row["checkpoint_json"]) if row["checkpoint_json"] else None,
-            result=json.loads(row["result_json"]) if row["result_json"] else None,
+            checkpoint=self._decrypt_json(row["checkpoint_json"]),
+            result=self._decrypt_json(row["result_json"]),
             error_code=row["error_code"], cancel_requested=bool(row["cancel_requested"]),
             lease_owner=row["lease_owner"], lease_until=row["lease_until"],
             created_at=row["created_at"], updated_at=row["updated_at"],
@@ -102,15 +122,16 @@ class DurableTaskStore:
             raise ValueError("payload must be an object")
         if not 1 <= max_attempts <= 8:
             raise ValueError("max_attempts must be between 1 and 8")
-        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-        if len(encoded.encode("utf-8")) > 128 * 1024:
+        raw_payload = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        if len(raw_payload.encode("utf-8")) > 128 * 1024:
             raise ValueError("task payload exceeds 128 KiB")
+        encoded = self._encrypt_json(payload)
         now = time.time()
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM nexus_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)).fetchone()
             if row:
-                if row["payload_json"] != encoded:
+                if self._decrypt_json(row["payload_json"]) != payload:
                     db.rollback()
                     raise ValueError("task_id already exists with a different payload")
                 db.commit()
@@ -169,7 +190,7 @@ class DurableTaskStore:
                                            (tenant_id, task_id)).fetchone())
 
     def checkpoint(self, tenant_id: str, task_id: str, worker_id: str, checkpoint: dict[str, Any]) -> DurableTask:
-        encoded = json.dumps(checkpoint, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        encoded = self._encrypt_json(checkpoint)
         if len(encoded.encode("utf-8")) > 64 * 1024:
             raise ValueError("checkpoint exceeds 64 KiB")
         now = time.time()
@@ -184,9 +205,9 @@ class DurableTaskStore:
                                            (tenant_id, task_id)).fetchone())
 
     def complete(self, tenant_id: str, task_id: str, worker_id: str, result: dict[str, Any]) -> DurableTask:
-        encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
-        if len(encoded.encode("utf-8")) > 512 * 1024:
+        if len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > 512 * 1024:
             raise ValueError("task result exceeds 512 KiB")
+        encoded = self._encrypt_json(result)
         now = time.time()
         with closing(self._connect()) as db:
             row = db.execute("SELECT cancel_requested FROM nexus_tasks WHERE tenant_id=? AND task_id=? AND status='running' AND lease_owner=? AND lease_until>?",
