@@ -45,7 +45,7 @@ def test_claim_checkpoint_and_complete_survive_store_recreation(tmp_path):
 def test_expired_worker_lease_is_recovered_for_retry(tmp_path):
     store = DurableTaskStore(str(tmp_path / "tasks.sqlite3"))
     store.enqueue("tenant-a", "task-1", {"prompt": "hello"}, max_attempts=2)
-    store.claim_next("worker-1", lease_seconds=1)
+    store.claim_next("worker-1", lease_seconds=10)
     recovered = store.recover_expired(now=10**12)
     assert recovered == 1
     task = store.get("tenant-a", "task-1")
