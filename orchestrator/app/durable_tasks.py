@@ -321,6 +321,24 @@ class DurableTaskStore:
             "observed_at": current,
         }
 
+
+    def delete_tenant_tasks(self, tenant_id: str) -> int:
+        """Delete one tenant's terminal task records after all active work is drained."""
+        if not tenant_id or len(tenant_id) > 128:
+            raise ValueError("tenant_id is required and must be <=128 characters")
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            active = db.execute(
+                "SELECT COUNT(*) AS count FROM nexus_tasks WHERE tenant_id=? AND status IN ('queued','running')",
+                (tenant_id,),
+            ).fetchone()["count"]
+            if active:
+                db.rollback()
+                raise ValueError("tenant still has queued or running tasks; cancel and drain them before deletion")
+            removed = db.execute("DELETE FROM nexus_tasks WHERE tenant_id=?", (tenant_id,)).rowcount
+            db.commit()
+            return int(removed)
+
     def backup_to(self, destination_path: str) -> str:
         destination = Path(destination_path).expanduser()
         if destination.resolve() == Path(self.path).resolve():
