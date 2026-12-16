@@ -149,10 +149,20 @@ def tenant_id_from_authorization(authorization: str | None) -> str:
         raise HTTPException(status_code=503, detail="Tenant authentication is misconfigured") from exc
     if not isinstance(tenants, dict):
         raise HTTPException(status_code=503, detail="Tenant authentication is misconfigured")
-    for tenant_id, tenant_key in tenants.items():
-        if isinstance(tenant_id, str) and isinstance(tenant_key, str) and len(tenant_key) >= 32:
-            if hmac.compare_digest(supplied, tenant_key):
-                return tenant_id
+    entries = list(tenants.items())
+    for tenant_id, tenant_key in entries:
+        valid_id = (
+            isinstance(tenant_id, str) and 1 <= len(tenant_id) <= 128
+            and tenant_id[0].isalnum()
+            and all(character.isalnum() or character in "._-" for character in tenant_id)
+        )
+        if not valid_id or not isinstance(tenant_key, str) or len(tenant_key) < 32:
+            raise HTTPException(status_code=503, detail="Tenant authentication is misconfigured")
+    if len({tenant_key for _, tenant_key in entries}) != len(entries):
+        raise HTTPException(status_code=503, detail="Tenant authentication contains duplicate credentials")
+    for tenant_id, tenant_key in entries:
+        if hmac.compare_digest(supplied, tenant_key):
+            return tenant_id
     expected = os.getenv("NEXUS_API_KEY", "").strip()
     if len(expected) >= 32 and expected != "replace-with-a-long-random-secret" and hmac.compare_digest(supplied, expected):
         return "personal"
