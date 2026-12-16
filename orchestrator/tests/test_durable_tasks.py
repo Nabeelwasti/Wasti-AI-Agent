@@ -165,3 +165,18 @@ def test_terminal_retention_never_deletes_queued_or_running_tasks(tmp_path):
     assert store.purge_terminal(retention_seconds=24 * 3600, now=task.updated_at + 24 * 3600 + 1) == 1
     assert store.get("tenant-a", "done") is None
     assert store.get("tenant-a", "queued").status == "queued"
+
+
+def test_metrics_are_aggregated_and_do_not_expose_tenant_or_payload(tmp_path):
+    store = DurableTaskStore(str(tmp_path / "tasks.sqlite3"), TEST_KEY)
+    store.enqueue("private-tenant", "queued-1", {"prompt": "secret prompt"})
+    store.enqueue("another-tenant", "queued-2", {"prompt": "another secret"})
+    metrics = store.metrics(now=10**12)
+    assert metrics["total_tasks"] == 2
+    assert metrics["status_counts"]["queued"] == 2
+    assert metrics["status_counts"]["running"] == 0
+    assert metrics["oldest_queued_age_seconds"] > 0
+    assert metrics["expired_running_leases"] == 0
+    assert metrics["database_bytes_including_wal"] > 0
+    assert "private-tenant" not in str(metrics)
+    assert "secret prompt" not in str(metrics)
