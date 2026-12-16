@@ -184,4 +184,39 @@ class NexusStorageKnowledgeScannerTest {
         assertFalse(NexusStorageKnowledgeScanner.shouldTranscribeAudioDuringScan("mp4", 20L * 1024 * 1024, 0))
     }
 
+
+    @Test fun cancellationStopsAtTheNextFileBoundaryWithoutIgnoringPendingWork() {
+        val budget = NexusStorageKnowledgeScanner.BACKGROUND_BUDGET
+        assertFalse(
+            NexusStorageKnowledgeScanner.shouldContinuePage(
+                hasNext = true, visited = 10, extracted = 1, outputChars = 100,
+                inputBytes = 1024, budget = budget, cancellationRequested = true
+            )
+        )
+        assertTrue(
+            NexusStorageKnowledgeScanner.shouldContinuePage(
+                hasNext = true, visited = 10, extracted = 1, outputChars = 100,
+                inputBytes = 1024, budget = budget, cancellationRequested = false
+            )
+        )
+    }
+
+    @Test fun cancellationDoesNotOverrideNormalScanBudgets() {
+        val budget = NexusStorageKnowledgeScanner.BACKGROUND_BUDGET
+        assertFalse(
+            NexusStorageKnowledgeScanner.shouldContinuePage(
+                hasNext = true, visited = budget.maxVisitedEntries, extracted = 0,
+                outputChars = 0, inputBytes = 0, budget = budget,
+                cancellationRequested = false
+            )
+        )
+        assertFalse(
+            NexusStorageKnowledgeScanner.shouldContinuePage(
+                hasNext = false, visited = 0, extracted = 0,
+                outputChars = 0, inputBytes = 0, budget = budget,
+                cancellationRequested = false
+            )
+        )
+    }
+
 }
