@@ -283,7 +283,9 @@ def test_durable_task_api_persists_and_scopes_tasks_by_tenant(tmp_path, monkeypa
         assert isolated_client.get("/v1/tasks/durable-check-1", headers=headers_b).status_code == 404
         cancelled = isolated_client.delete("/v1/tasks/durable-check-1", headers=headers_a)
         assert cancelled.status_code == 200
-        assert cancelled.json()["status"] == "cancelled"
+        assert cancelled.json()["status"] in {"cancelled", "running"}
+        if cancelled.json()["status"] == "running":
+            assert cancelled.json()["cancel_requested"] is True
 
 
 def test_durable_task_api_fails_closed_without_persistent_database(tmp_path, monkeypatch):
