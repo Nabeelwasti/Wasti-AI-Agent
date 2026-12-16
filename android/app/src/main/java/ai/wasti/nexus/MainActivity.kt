@@ -2099,7 +2099,7 @@ private fun NexusScreen(
                                                                 activityStatus = "Inspecting storage page ${scanPages + 1} · $visited entries · $extracted files extracted"
                                                             }
                                                         }
-                                                    }
+                                                    })
                                                 }
                                                 scanPages++
                                                 entriesVisited = (entriesVisited.toLong() + page.entriesVisited).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
