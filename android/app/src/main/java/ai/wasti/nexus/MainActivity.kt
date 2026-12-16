@@ -2743,7 +2743,7 @@ private fun NexusScreen(
                 }
                 OutlinedButton(onClick = {
                     NexusStorageIndexWork.cancel(context)
-                    answer = "Cancellation requested. The current bounded page will finish its encrypted checkpoint, then stop before another page."
+                    answer = "Cancellation requested. The current file operation will finish, the encrypted index checkpoint will be saved, and no next page will be queued."
                 }, modifier = Modifier.fillMaxWidth()) {
                     Text("Cancel background storage indexing")
                 }
