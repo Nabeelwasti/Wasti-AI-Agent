@@ -180,3 +180,18 @@ def test_metrics_are_aggregated_and_do_not_expose_tenant_or_payload(tmp_path):
     assert metrics["database_bytes_including_wal"] > 0
     assert "private-tenant" not in str(metrics)
     assert "secret prompt" not in str(metrics)
+
+
+def test_tenant_task_deletion_refuses_active_work_and_deletes_only_target(tmp_path):
+    store = DurableTaskStore(str(tmp_path / "tasks.sqlite3"), TEST_KEY)
+    store.enqueue("tenant-a", "active", {"prompt": "not drained"})
+    store.enqueue("tenant-b", "terminal", {"prompt": "other tenant"})
+    store.claim_next("worker", tenant_id="tenant-a")
+    with pytest.raises(ValueError, match="queued or running"):
+        store.delete_tenant_tasks("tenant-a")
+    # Cancel the running task and verify it becomes terminal before erasure.
+    store.cancel("tenant-a", "active")
+    store.complete("tenant-a", "active", "worker", {})
+    assert store.delete_tenant_tasks("tenant-a") == 1
+    assert store.get("tenant-a", "active") is None
+    assert store.get("tenant-b", "terminal").status == "queued"
