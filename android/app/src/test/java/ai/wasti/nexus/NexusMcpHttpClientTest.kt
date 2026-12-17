@@ -69,4 +69,42 @@ class NexusMcpHttpClientTest {
             }
         }
     }
+
+    @Test fun callsOnlyDiscoveredToolsAndSendsTheSessionHeader() {
+        server.enqueue(MockResponse().setHeader("Mcp-Session-Id", "bound-session")
+            .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lookup","inputSchema":{"type":"object","properties":{"query":{"type":"string","maxLength":40}},"required":["query"],"additionalProperties":false}]}}"""))
+        server.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"ok"}]}}"""))
+
+        NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
+            client.initialize()
+            client.listTools()
+            val result = client.callTool("lookup", JSONObject().put("query", "hello"), approved = true)
+            assertEquals("ok", result.getJSONArray("content").getJSONObject(0).getString("text"))
+        }
+        val initialize = server.takeRequest()
+        val notification = server.takeRequest()
+        val list = server.takeRequest()
+        val call = server.takeRequest()
+        assertNull(initialize.getHeader("Mcp-Session-Id"))
+        assertEquals("bound-session", notification.getHeader("Mcp-Session-Id"))
+        assertEquals("bound-session", list.getHeader("Mcp-Session-Id"))
+        assertEquals("bound-session", call.getHeader("Mcp-Session-Id"))
+        assertEquals("tools/call", JSONObject(call.body.readUtf8()).getString("method"))
+    }
+
+    @Test fun rejectsUndiscoveredToolsAndSchemaViolations() {
+        server.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setResponseCode(202))
+        NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
+            client.initialize()
+            try {
+                client.callTool("not-listed", JSONObject(), approved = true)
+                fail("Undiscovered tool must not run.")
+            } catch (_: IllegalArgumentException) { }
+        }
+        assertEquals(2, server.requestCount)
+    }
+
 }

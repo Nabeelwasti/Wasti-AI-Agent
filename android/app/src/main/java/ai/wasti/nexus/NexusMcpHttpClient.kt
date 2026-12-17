@@ -38,6 +38,7 @@ internal class NexusMcpHttpClient(
     private var protocolVersion: String? = null
     private var initialized = false
     private var closed = false
+    private var discoveredTools: Map<String, McpTool> = emptyMap()
 
     @Synchronized
     fun initialize(): JSONObject {
@@ -99,6 +100,7 @@ internal class NexusMcpHttpClient(
         require(tools.map { it.name }.distinct().size == tools.size) {
             "MCP server returned duplicate tool names."
         }
+        discoveredTools = tools.associateBy { it.name }
         return tools
     }
 
@@ -107,7 +109,9 @@ internal class NexusMcpHttpClient(
         checkReady()
         require(approved) { "MCP tool execution requires explicit user approval." }
         require(name.matches(Regex("^[A-Za-z0-9_.-]{1,128}$"))) { "Invalid MCP tool name." }
+        val discovered = discoveredTools[name] ?: throw IllegalArgumentException("MCP tool must be discovered before it can be called.")
         require(arguments.toString().length <= MAX_ARGUMENT_CHARS) { "MCP tool arguments are too large." }
+        validateArguments(discovered.inputSchema, arguments)
         val params = JSONObject()
             .put("name", name)
             .put("arguments", JSONObject(arguments.toString()))
@@ -191,6 +195,55 @@ internal class NexusMcpHttpClient(
             }
         }
         return match ?: throw IOException("MCP event stream did not contain the matching JSON-RPC response.")
+    }
+
+    private fun validateArguments(schema: JSONObject, arguments: JSONObject) {
+        require(schema.optString("type") == "object" && !schema.has("\$ref")) {
+            "MCP tool schema must be a bounded object schema without external references."
+        }
+        val properties = schema.optJSONObject("properties") ?: JSONObject()
+        val required = schema.optJSONArray("required") ?: JSONArray()
+        for (index in 0 until required.length()) {
+            val key = required.getString(index)
+            require(arguments.has(key) && !arguments.isNull(key)) { "Required MCP argument '$key' is missing." }
+        }
+        if (schema.has("additionalProperties") && !schema.optBoolean("additionalProperties", true)) {
+            val keys = arguments.keys().asSequence().toSet()
+            val allowed = properties.keys().asSequence().toSet()
+            require(allowed.containsAll(keys)) { "MCP arguments contain an unexpected property." }
+        }
+        val keys = arguments.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val property = properties.optJSONObject(key) ?: continue
+            val value = arguments.opt(key)
+            when (property.optString("type")) {
+                "string" -> {
+                    require(value is String) { "MCP argument '$key' must be a string." }
+                    require(value.length <= property.optInt("maxLength", MAX_ARGUMENT_CHARS)) {
+                        "MCP argument '$key' is too long."
+                    }
+                    require(value.length >= property.optInt("minLength", 0)) {
+                        "MCP argument '$key' is too short."
+                    }
+                }
+                "integer" -> require(value is Number && value.toDouble() % 1.0 == 0.0) {
+                    "MCP argument '$key' must be an integer."
+                }
+                "number" -> require(value is Number && value.toDouble().isFinite()) {
+                    "MCP argument '$key' must be a finite number."
+                }
+                "boolean" -> require(value is Boolean) { "MCP argument '$key' must be a boolean." }
+                "object" -> require(value is JSONObject) { "MCP argument '$key' must be an object." }
+                "array" -> {
+                    require(value is JSONArray) { "MCP argument '$key' must be an array." }
+                    require(value.length() <= property.optInt("maxItems", 128)) {
+                        "MCP argument '$key' has too many items."
+                    }
+                }
+                else -> throw IllegalArgumentException("MCP argument '$key' uses an unsupported schema type.")
+            }
+        }
     }
 
     private fun baseRequest(): Request.Builder {
