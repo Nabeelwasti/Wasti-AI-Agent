@@ -1510,6 +1510,10 @@ private fun NexusScreen(
         mutableStateOf(context.getSharedPreferences("nexus-personal-memory", android.content.Context.MODE_PRIVATE)
             .getBoolean("allow_online_memory", false))
     }
+    var durableTasksEnabled by remember {
+        mutableStateOf(context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
+            .getBoolean("durable_tasks_enabled", false))
+    }
     val clipboardManager = LocalClipboardManager.current
     val configuredRemoteModelCount = NexusRuntimePolicy.configuredRemoteBrainCount(remoteModels)
     val remoteHybridAvailable = NexusRuntimePolicy.supportsHybrid(remoteModels)
@@ -3425,6 +3429,29 @@ private fun NexusScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save connection") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Durable remote tasks", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Use the self-hosted WASTI orchestrator /v1/tasks queue. Do not enable this for Cloudflare or ordinary OpenAI-compatible gateways.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = durableTasksEnabled,
+                        onCheckedChange = { enabled ->
+                            durableTasksEnabled = enabled
+                            context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("durable_tasks_enabled", enabled).apply()
+                        },
+                        enabled = !busy
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = hybrid,
