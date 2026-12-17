@@ -82,7 +82,7 @@ class MemorySnapshotInput(BaseModel):
     content_type: str = Field(default="conversation-summary", pattern="^(conversation-summary|fact|preference|project-note|knowledge-reference)$")
     tags: list[str] = Field(default_factory=list, max_length=32)
 
-    def encrypted_record(self) -> dict[str, Any]:
+    def encrypted_record(self, tenant_scope: str = "personal") -> dict[str, Any]:
         if self.created_at.tzinfo is None or self.created_at.utcoffset() is None:
             raise ValueError("created_at must include a timezone")
         try:
@@ -105,7 +105,7 @@ class MemorySnapshotInput(BaseModel):
         return {
             "schema_version": "1.0",
             "record_id": str(self.snapshot_id).lower(),
-            "tenant_scope": "personal",
+            "tenant_scope": tenant_scope,
             "created_at": self.created_at.astimezone(timezone.utc).isoformat(),
             "content_type": self.content_type,
             "tags": self.tags,
@@ -406,20 +406,22 @@ async def list_models():
 
 
 
-@app.get("/v1/memory/snapshots", dependencies=[Depends(authenticate)])
-async def list_memory_snapshots(limit: int = 100):
+@app.get("/v1/memory/snapshots", dependencies=[Depends(authenticate_task)])
+async def list_memory_snapshots(limit: int = 100, authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
     try:
-        return {"data": await GitHubMemoryStore().list(limit)}
+        return {"data": await GitHubMemoryStore(tenant_id=tenant_id).list(limit)}
     except GitHubMemoryError as exc:
         logger.exception("Encrypted memory listing failed")
         raise HTTPException(status_code=503, detail="Encrypted memory service unavailable") from exc
 
 
-@app.post("/v1/memory/snapshots", status_code=201, dependencies=[Depends(authenticate)])
-async def create_memory_snapshot(req: MemorySnapshotInput):
+@app.post("/v1/memory/snapshots", status_code=201, dependencies=[Depends(authenticate_task)])
+async def create_memory_snapshot(req: MemorySnapshotInput, authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
     try:
-        record = req.encrypted_record()
-        result = await GitHubMemoryStore().save(record)
+        record = req.encrypted_record(tenant_scope=tenant_id)
+        result = await GitHubMemoryStore(tenant_id=tenant_id).save(record)
         return {"object": "memory.snapshot", **result}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -428,10 +430,11 @@ async def create_memory_snapshot(req: MemorySnapshotInput):
         raise HTTPException(status_code=503, detail="Encrypted memory service unavailable") from exc
 
 
-@app.get("/v1/memory/snapshots/{snapshot_id}", dependencies=[Depends(authenticate)])
-async def get_memory_snapshot(snapshot_id: str):
+@app.get("/v1/memory/snapshots/{snapshot_id}", dependencies=[Depends(authenticate_task)])
+async def get_memory_snapshot(snapshot_id: str, authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
     try:
-        record = await GitHubMemoryStore().get(snapshot_id)
+        record = await GitHubMemoryStore(tenant_id=tenant_id).get(snapshot_id)
         return {"object": "memory.snapshot", "data": record}
     except GitHubMemoryError as exc:
         status = 404 if "not found" in str(exc).lower() else 503
