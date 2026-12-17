@@ -77,7 +77,7 @@ class EncryptedNexusTaskJournalTest {
 
     @Test
     fun boundsJournalAndKeepsMostRecentlyUpdatedTasks() {
-        val journal = EncryptedNexusTaskJournal(context())
+        val journal = newJournal()
         repeat(NexusDurableTask.MAX_JOURNAL_ENTRIES + 1) { index ->
             val item = task(id = UUID.randomUUID().toString(), updatedAt = index.toLong() + 1L)
             journal.upsert(item)
