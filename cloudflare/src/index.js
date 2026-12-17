@@ -231,7 +231,7 @@ async function authorizeRequest(request, env, pathname) {
     recognized = true;
     const scopes = Array.isArray(entry.scopes) ? entry.scopes : [];
     const clientId = String(entry.id || "");
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(clientId)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(clientId) || clientId.toLowerCase() === "personal") {
       return { ok: false, status: 503 };
     }
     if (scopes.includes(scope)) {
