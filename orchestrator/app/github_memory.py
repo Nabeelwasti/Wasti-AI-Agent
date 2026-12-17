@@ -26,13 +26,20 @@ class GitHubMemoryStore:
         self.token = os.getenv("NEXUS_GITHUB_TOKEN", "").strip()
         self.branch = os.getenv("NEXUS_MEMORY_BRANCH", "main").strip() or "main"
         self.tenant_id = tenant_id
+        personal_prefix = os.getenv("NEXUS_MEMORY_PREFIX", "memory/personal/encrypted").strip("/")
+        if not personal_prefix or any(part in {"", ".", ".."} for part in personal_prefix.split("/")):
+            raise GitHubMemoryError("NEXUS_MEMORY_PREFIX is invalid")
         if tenant_id == "personal":
-            self.prefix = os.getenv("NEXUS_MEMORY_PREFIX", "memory/personal/encrypted").strip("/")
+            self.prefix = personal_prefix
         else:
-            if not isinstance(tenant_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", tenant_id):
-                raise GitHubMemoryError("Invalid tenant identifier for encrypted memory namespace")
+            if not isinstance(tenant_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", tenant_id) or tenant_id.lower() == "personal":
+                raise GitHubMemoryError("Invalid or reserved tenant identifier for encrypted memory namespace")
             tenant_root = os.getenv("NEXUS_MEMORY_TENANT_PREFIX", "memory/tenants").strip("/")
+            if not tenant_root or any(part in {"", ".", ".."} for part in tenant_root.split("/")):
+                raise GitHubMemoryError("NEXUS_MEMORY_TENANT_PREFIX is invalid")
             self.prefix = f"{tenant_root}/{tenant_id}/encrypted"
+            if self.prefix == personal_prefix or self.prefix.startswith(personal_prefix + "/") or personal_prefix.startswith(self.prefix + "/"):
+                raise GitHubMemoryError("Tenant memory namespace overlaps the personal namespace")
         self.transport = transport
         if not _REPOSITORY.fullmatch(self.repository):
             raise GitHubMemoryError("NEXUS_MEMORY_REPOSITORY must be owner/repository")
