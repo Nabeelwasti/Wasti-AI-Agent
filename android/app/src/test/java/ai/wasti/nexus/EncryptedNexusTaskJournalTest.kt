@@ -48,6 +48,18 @@ class EncryptedNexusTaskJournalTest {
     }
 
     @Test
+    fun mapsOrchestratorTaskStatusesWithoutTreatingSuccessAsUnknown() {
+        assertEquals(NexusDurableTaskStatus.QUEUED, NexusDurableTaskStatus.fromServer("queued"))
+        assertEquals(NexusDurableTaskStatus.RUNNING, NexusDurableTaskStatus.fromServer("running"))
+        assertEquals(NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.fromServer("succeeded"))
+        assertEquals(NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.fromServer("failed"))
+        assertEquals(NexusDurableTaskStatus.CANCELLED, NexusDurableTaskStatus.fromServer("cancelled"))
+        assertThrows(IllegalArgumentException::class.java) {
+            NexusDurableTaskStatus.fromServer("unknown")
+        }
+    }
+
+    @Test
     fun rejectsOversizedPayloadsAndInvalidIdentifiers() {
         assertThrows(IllegalArgumentException::class.java) {
             task(requestJson = "x".repeat(NexusDurableTask.MAX_REQUEST_CHARS + 1))
