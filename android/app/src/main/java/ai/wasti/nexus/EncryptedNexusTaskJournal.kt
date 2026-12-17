@@ -80,7 +80,7 @@ internal data class NexusDurableTask(
     fun transition(next: NexusDurableTaskStatus, now: Long): NexusDurableTask {
         require(now >= updatedAt) { "Task update time cannot move backwards." }
         val allowed = when (status) {
-            NexusDurableTaskStatus.QUEUED -> setOf(NexusDurableTaskStatus.SUBMITTED, NexusDurableTaskStatus.CANCELLED)
+            NexusDurableTaskStatus.QUEUED -> setOf(NexusDurableTaskStatus.SUBMITTED, NexusDurableTaskStatus.RUNNING, NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
             NexusDurableTaskStatus.SUBMITTED -> setOf(NexusDurableTaskStatus.RUNNING, NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
             NexusDurableTaskStatus.RUNNING -> setOf(NexusDurableTaskStatus.SUBMITTED, NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
             NexusDurableTaskStatus.FAILED -> setOf(NexusDurableTaskStatus.QUEUED, NexusDurableTaskStatus.CANCELLED)
