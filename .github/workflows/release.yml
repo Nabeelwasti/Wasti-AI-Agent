@@ -88,7 +88,7 @@ jobs:
           echo "Found previous successful signed release run $RUN_ID with artifact $ARTIFACT_ID."
       - name: Download the last verified signed release for upgrade testing
         if: steps.previous_release.outputs.available == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           artifact-ids: ${{ steps.previous_release.outputs.artifact_id }}
