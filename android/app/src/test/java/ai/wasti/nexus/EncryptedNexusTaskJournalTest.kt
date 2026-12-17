@@ -13,13 +13,13 @@ import javax.crypto.spec.SecretKeySpec
 @Config(sdk = [35])
 class EncryptedNexusTaskJournalTest {
     private fun context(): Context = org.robolectric.RuntimeEnvironment.getApplication()
-    private fun journal() = EncryptedNexusTaskJournal(context()) {
+    private fun newJournal() = EncryptedNexusTaskJournal(context()) {
         SecretKeySpec(ByteArray(32) { 7 }, "AES")
     }
 
     @Test
     fun persistsTasksEncryptedAndRestoresThem() {
-        val journal = journal()
+        val journal = newJournal()
         val task = NexusDurableTask(
             id = UUID.randomUUID().toString(),
             endpoint = "https://orchestrator.example/v1",
@@ -31,7 +31,7 @@ class EncryptedNexusTaskJournalTest {
 
         journal.upsert(task)
 
-        val restored = journal().get(task.id)
+        val restored = newJournal().get(task.id)
         assertEquals(task, restored)
         val raw = context().filesDir.resolve("tasks/tasks.v1.enc").readText()
         assertFalse(raw.contains("hello"))
@@ -44,6 +44,8 @@ class EncryptedNexusTaskJournalTest {
         val submitted = queued.transition(NexusDurableTaskStatus.SUBMITTED, 200L)
         assertEquals(NexusDurableTaskStatus.SUBMITTED, submitted.status)
         val running = submitted.transition(NexusDurableTaskStatus.RUNNING, 300L)
+        val retried = running.transition(NexusDurableTaskStatus.SUBMITTED, 350L)
+        assertEquals(NexusDurableTaskStatus.SUBMITTED, retried.status)
         val completed = running.transition(NexusDurableTaskStatus.COMPLETED, 400L)
         assertEquals(NexusDurableTaskStatus.COMPLETED, completed.status)
         assertThrows(IllegalStateException::class.java) {
