@@ -69,8 +69,10 @@ The metrics endpoint is an observability primitive, not a complete alerting serv
 
 
 ## Tenant API boundary (current)
-- /v1/tasks and task read/cancel remain tenant-scoped through NEXUS_TENANT_KEYS_JSON; the personal NEXUS_API_KEY maps to the personal tenant.
-- /v1/memory/snapshots now uses the same tenant identity and a separate GitHub content prefix for each tenant. Tenant scope is written into the encrypted snapshot envelope.
-- /v1/chat/completions, /v1/agents, and /v1/models accept tenant credentials. Provider/model configuration is currently shared globally through NEXUS_AGENTS_JSON; provider credentials are resolved server-side through environment variable names and are never returned in model responses. This is shared-service tenancy, not per-tenant provider configuration, quotas, or billing.
+- /v1/tasks and task read/cancel remain tenant-scoped through NEXUS_TENANT_KEYS_JSON; the personal NEXUS_API_KEY maps to the personal tenant. Tenant IDs are validated and the reserved personal identity cannot be claimed by a customer key.
+- /v1/memory/snapshots uses a separate GitHub content prefix for each tenant. Tenant scope is written into the encrypted snapshot envelope. Tenant memory prefixes are validated against unsafe path components and overlap with the personal namespace.
+- /v1/chat/completions, /v1/agents, and /v1/models accept tenant credentials. Provider/model configuration is selected from NEXUS_TENANT_AGENTS_JSON for the authenticated customer tenant; the personal NEXUS_AGENTS_JSON catalogue is never used as a fallback for a customer tenant. Provider credentials are resolved server-side through environment variable names and are never returned in model responses.
 - Master-only operational routes, queue metrics, and tenant purge remain protected by NEXUS_API_KEY.
-- Tenant data isolation is not a claim of full enterprise multi-tenancy. A complete deployment still needs per-tenant provider secret namespaces and usage limits, audit retention, tenant-wide export/deletion covering every storage provider, external backup isolation, and security review of all logs and operational tooling.
+- Cloudflare Worker source has the parallel boundary through NEXUS_TENANT_PROVIDERS_JSON and client-ID-scoped memory paths. These source changes are not live until the Worker is deployed and each tenant's keys/provider secrets are provisioned.
+- This is not yet a full enterprise multi-tenant certification. Production closure still requires tenant-specific quotas, audit retention, tenant-wide export/deletion across every storage provider, external backup isolation, production secret provisioning, cross-tenant penetration testing, and security review of logs and operational tooling.
+- The SQLite task journal remains a single-replica design on a persistent local block volume. Do not scale the orchestrator horizontally until it is migrated to a shared transactional store and worker coordination is verified.
