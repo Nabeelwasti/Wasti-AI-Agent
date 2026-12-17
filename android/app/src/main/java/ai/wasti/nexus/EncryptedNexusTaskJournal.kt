@@ -71,7 +71,7 @@ internal data class NexusDurableTask(
         val allowed = when (status) {
             NexusDurableTaskStatus.QUEUED -> setOf(NexusDurableTaskStatus.SUBMITTED, NexusDurableTaskStatus.CANCELLED)
             NexusDurableTaskStatus.SUBMITTED -> setOf(NexusDurableTaskStatus.RUNNING, NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
-            NexusDurableTaskStatus.RUNNING -> setOf(NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
+            NexusDurableTaskStatus.RUNNING -> setOf(NexusDurableTaskStatus.SUBMITTED, NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
             NexusDurableTaskStatus.FAILED -> setOf(NexusDurableTaskStatus.QUEUED, NexusDurableTaskStatus.CANCELLED)
             NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.CANCELLED -> emptySet()
         }
@@ -96,7 +96,10 @@ internal data class NexusDurableTask(
 }
 
 /** App-private, AES-GCM encrypted task journal. Request bodies and results never enter WorkManager input data. */
-internal class EncryptedNexusTaskJournal(context: Context) {
+internal class EncryptedNexusTaskJournal(
+    context: Context,
+    private val testKeyProvider: (() -> SecretKey)? = null
+) {
     private val alias = "wasti.nexus.durable.tasks.v1"
     private val directory = File(context.applicationContext.filesDir, "tasks").apply {
         check(exists() || mkdirs()) { "Could not create the private durable-task directory." }
@@ -219,6 +222,7 @@ internal class EncryptedNexusTaskJournal(context: Context) {
     }
 
     private fun encryptionKey(): SecretKey {
+        testKeyProvider?.let { return it() }
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -353,7 +357,7 @@ internal class NexusDurableTaskCoordinator(
         requestJson: String,
         taskId: String = UUID.randomUUID().toString()
     ): NexusDurableTask {
-        val normalizedEndpoint = endpoint.trimEnd('/')
+        val normalizedEndpoint = NexusRuntimePolicy.normalizeApiRoot(endpoint)
         val task = NexusDurableTask(
             id = taskId,
             endpoint = normalizedEndpoint,
