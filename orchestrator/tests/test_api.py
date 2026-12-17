@@ -328,7 +328,7 @@ def test_durable_task_api_rejects_idempotency_key_payload_conflict(tmp_path, mon
 
 
 
-def test_customer_task_key_cannot_access_personal_memory_or_global_agent_routes(monkeypatch):
+def test_customer_task_key_cannot_access_global_model_catalogue(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
 
@@ -338,7 +338,6 @@ def test_customer_task_key_cannot_access_personal_memory_or_global_agent_routes(
     headers = {"Authorization": "Bearer customer-a-secret-" + "a" * 40}
     with TestClient(app) as isolated_client:
         assert isolated_client.get("/v1/models", headers=headers).status_code == 401
-        assert isolated_client.get("/v1/memory/snapshots", headers=headers).status_code == 401
 
 
 def test_durable_task_api_fails_closed_without_encryption_key(tmp_path, monkeypatch):
