@@ -41,7 +41,7 @@ def test_customer_mode_requires_commercial_license_clearance(monkeypatch):
 
 def test_hybrid_collective_runs_peer_review(monkeypatch):
     monkeypatch.setenv("NEXUS_SYNTHESIS_AGENT", "qwen")
-    monkeypatch.setattr(main, "agents_config", lambda: {
+    monkeypatch.setattr(main, "agents_config", lambda tenant_id="personal": {
         "qwen": {"base_url": "https://qwen.example/v1", "model": "qwen-test", "commercial_allowed": True, "license_status": "verified"},
         "llama": {"base_url": "https://llama.example/v1", "model": "llama-test", "commercial_allowed": True, "license_status": "verified"},
     })
