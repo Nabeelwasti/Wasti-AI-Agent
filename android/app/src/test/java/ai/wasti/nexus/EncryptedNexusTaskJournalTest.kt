@@ -43,6 +43,8 @@ class EncryptedNexusTaskJournalTest {
         val queued = task()
         val submitted = queued.transition(NexusDurableTaskStatus.SUBMITTED, 200L)
         assertEquals(NexusDurableTaskStatus.SUBMITTED, submitted.status)
+        assertEquals(NexusDurableTaskStatus.RUNNING, queued.transition(NexusDurableTaskStatus.RUNNING, 250L).status)
+        assertEquals(NexusDurableTaskStatus.COMPLETED, queued.transition(NexusDurableTaskStatus.COMPLETED, 260L).status)
         val running = submitted.transition(NexusDurableTaskStatus.RUNNING, 300L)
         val retried = running.transition(NexusDurableTaskStatus.SUBMITTED, 350L)
         assertEquals(NexusDurableTaskStatus.SUBMITTED, retried.status)
