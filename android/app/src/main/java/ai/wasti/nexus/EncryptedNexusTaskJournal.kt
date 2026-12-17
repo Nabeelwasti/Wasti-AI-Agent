@@ -45,7 +45,7 @@ internal data class NexusDurableTask(
         require(endpoint.length <= 2048 && isAllowedEndpoint(endpoint)) {
             "Task endpoint must use HTTPS or loopback HTTP."
         }
-        require(requestJson.isNotBlank() && requestJson.length <= MAX_REQUEST_CHARS) {
+        require(requestJson.isNotBlank() && requestJson.length <= MAX_REQUEST_CHARS && requestJson.toByteArray(Charsets.UTF_8).size <= 128 * 1024) {
             "Task request is empty or exceeds the durable-task limit."
         }
         require(runCatching { JSONObject(requestJson) }.isSuccess) { "Task request must be a JSON object." }
@@ -69,7 +69,7 @@ internal data class NexusDurableTask(
     }
 
     companion object {
-        const val MAX_REQUEST_CHARS = 512 * 1024
+        const val MAX_REQUEST_CHARS = 128 * 1024
         const val MAX_RESULT_CHARS = 512 * 1024
         const val MAX_JOURNAL_ENTRIES = 32
 
@@ -246,7 +246,9 @@ internal class NexusDurableTaskApiClient(
 ) {
     suspend fun enqueue(endpoint: String, bearerToken: String, task: NexusDurableTask): NexusDurableTaskResponse {
         require(bearerToken.length >= 32) { "A strong bearer token is required." }
-        require(task.requestJson.length <= NexusDurableTask.MAX_REQUEST_CHARS)
+        require(task.requestJson.toByteArray(Charsets.UTF_8).size <= 128 * 1024) {
+            "Task request exceeds the orchestrator payload limit."
+        }
         val body = JSONObject()
             .put("task_id", task.id)
             .put("request", JSONObject(task.requestJson))
@@ -277,6 +279,13 @@ internal class NexusDurableTaskApiClient(
             "DELETE" -> builder.delete()
             else -> builder.get()
         }
+        require(token.length >= 32) { "A strong bearer token is required." }
+        val parsedUrl = java.net.URI(url)
+        val host = parsedUrl.host?.lowercase()
+        require(parsedUrl.userInfo == null && parsedUrl.query == null && parsedUrl.fragment == null &&
+            (parsedUrl.scheme == "https" || (parsedUrl.scheme == "http" && host in setOf("127.0.0.1", "localhost", "::1")))) {
+            "Durable task API requires HTTPS or loopback HTTP."
+        }
         val call = http.newCall(builder.build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : okhttp3.Callback {
@@ -295,7 +304,14 @@ internal class NexusDurableTaskApiClient(
                         val payload = JSONObject(text)
                         val taskId = payload.getString("task_id")
                         require(runCatching { UUID.fromString(taskId) }.isSuccess) { "Server returned an invalid task ID." }
-                        val status = NexusDurableTaskStatus.valueOf(payload.getString("status").uppercase())
+                        val status = when (payload.getString("status").lowercase()) {
+                            "queued" -> NexusDurableTaskStatus.QUEUED
+                            "running" -> NexusDurableTaskStatus.RUNNING
+                            "succeeded" -> NexusDurableTaskStatus.COMPLETED
+                            "failed" -> NexusDurableTaskStatus.FAILED
+                            "cancelled" -> NexusDurableTaskStatus.CANCELLED
+                            else -> throw IllegalArgumentException("Server returned an unknown task status.")
+                        }
                         val result = payload.opt("result").takeUnless { value -> value == null || value == JSONObject.NULL }
                             ?.let { value -> if (value is JSONObject || value is JSONArray) value.toString() else value.toString() }
                             ?.take(NexusDurableTask.MAX_RESULT_CHARS)
