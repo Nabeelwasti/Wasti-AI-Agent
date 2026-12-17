@@ -215,10 +215,12 @@ async function authorizeRequest(request, env, pathname) {
     if (!constantTimeEqual(hash, entry.sha256.toLowerCase())) continue;
     recognized = true;
     const scopes = Array.isArray(entry.scopes) ? entry.scopes : [];
-    // The encrypted-memory endpoints are one personal vault, not a customer
-    // tenant store. Client keys must never gain access by adding a "memory" scope.
-    if (scope !== "memory" && scopes.includes(scope)) {
-      return { ok: true, role: "client", client_id: String(entry.id || "unnamed"), rate_limit_key: hash, scopes };
+    const clientId = String(entry.id || "");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(clientId)) {
+      return { ok: false, status: 503 };
+    }
+    if (scopes.includes(scope)) {
+      return { ok: true, role: "client", client_id: clientId, rate_limit_key: hash, scopes };
     }
   }
   return { ok: false, status: recognized ? 403 : 401 };
@@ -1231,7 +1233,7 @@ export function trimOuterSlashes(value) {
   return text.slice(start, end);
 }
 
-function memoryConfig(env) {
+function memoryConfig(env, tenantId = "personal") {
   const repository = String(env.NEXUS_MEMORY_REPOSITORY || "Nabeelwasti/Wasti-AI-Agent").trim();
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
     throw new GatewayError("NEXUS_MEMORY_REPOSITORY must be owner/repository", 503);
@@ -1239,11 +1241,23 @@ function memoryConfig(env) {
   const token = String(env.NEXUS_GITHUB_TOKEN || "");
   if (token.length < 20) throw new GatewayError("GitHub memory integration is not configured", 503);
   const branch = String(env.NEXUS_MEMORY_BRANCH || "main");
-  const prefix = trimOuterSlashes(env.NEXUS_MEMORY_PREFIX || "memory/personal/encrypted");
+  let prefix;
+  if (tenantId === "personal") {
+    prefix = trimOuterSlashes(env.NEXUS_MEMORY_PREFIX || "memory/personal/encrypted");
+  } else {
+    if (typeof tenantId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(tenantId)) {
+      throw new GatewayError("Tenant identifier is invalid for encrypted memory", 503);
+    }
+    const tenantRoot = trimOuterSlashes(env.NEXUS_MEMORY_TENANT_PREFIX || "memory/tenants");
+    if (!tenantRoot || tenantRoot.split("/").some(part => !part || part === "." || part === "..")) {
+      throw new GatewayError("NEXUS_MEMORY_TENANT_PREFIX is invalid", 503);
+    }
+    prefix = `${tenantRoot}/${tenantId}/encrypted`;
+  }
   if (!prefix || prefix.split("/").some(part => !part || part === "." || part === "..")) {
     throw new GatewayError("NEXUS_MEMORY_PREFIX is invalid", 503);
   }
-  return { repository, token, branch, prefix };
+  return { repository, token, branch, prefix, tenant_id: tenantId };
 }
 
 async function githubMemoryRequest(config, path, init = {}) {
@@ -1272,7 +1286,7 @@ async function verifyPublicMemoryRepository(config) {
   }
 }
 
-function validateMemorySnapshot(body) {
+function validateMemorySnapshot(body, tenantScope = "personal") {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new GatewayError("Memory snapshot must be a JSON object", 400);
   }
@@ -1308,7 +1322,7 @@ function validateMemorySnapshot(body) {
   return {
     schema_version: "1.0",
     record_id: id,
-    tenant_scope: "personal",
+    tenant_scope: tenantScope,
     created_at: new Date(createdAt).toISOString(),
     content_type: contentType,
     tags,
@@ -1324,8 +1338,10 @@ function validateMemorySnapshot(body) {
   };
 }
 
-async function memorySnapshots(request, env, headers, url) {
-  const config = memoryConfig(env);
+async function memorySnapshots(request, env, headers, url, authorization) {
+  const tenantId = authorization?.role === "master" ? "personal" : authorization?.client_id;
+  if (!tenantId) throw new GatewayError("Memory access requires an authenticated tenant identity", 401);
+  const config = memoryConfig(env, tenantId);
   await verifyPublicMemoryRepository(config);
   const contentsBase = `/repos/${config.repository}/contents/${config.prefix.split("/").map(encodeURIComponent).join("/")}`;
   if (request.method === "GET" && url.pathname === "/v1/memory/snapshots") {
@@ -1350,7 +1366,7 @@ async function memorySnapshots(request, env, headers, url) {
 
   if (request.method === "POST" && url.pathname === "/v1/memory/snapshots") {
     const input = await parseJson(request, 1500000);
-    const record = validateMemorySnapshot(input);
+    const record = validateMemorySnapshot(input, config.tenant_id);
     const timestamp = Date.parse(record.created_at);
     const newestFirstKey = 9999999999999 - timestamp;
     const filename = `${newestFirstKey}-${record.record_id}.json`;
@@ -1397,6 +1413,7 @@ async function memorySnapshots(request, env, headers, url) {
     }
     if (
       record?.record_id !== snapshotId ||
+      record?.tenant_scope !== config.tenant_id ||
       record?.cipher?.algorithm !== "AES-256-GCM" ||
       record?.cipher?.kdf !== "PBKDF2-HMAC-SHA256" ||
       record?.cipher?.iterations !== 600000 ||
@@ -1502,7 +1519,7 @@ export default {
 
     try {
       if (url.pathname === "/v1/memory/snapshots" || url.pathname.startsWith("/v1/memory/snapshots/")) {
-        const memoryResponse = await memorySnapshots(request, env, headers, url);
+        const memoryResponse = await memorySnapshots(request, env, headers, url, authorization);
         if (memoryResponse) return memoryResponse;
       }
       if (request.method === "GET" && url.pathname === "/v1/models") {
