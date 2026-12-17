@@ -1258,11 +1258,16 @@ function memoryConfig(env, tenantId = "personal") {
   const token = String(env.NEXUS_GITHUB_TOKEN || "");
   if (token.length < 20) throw new GatewayError("GitHub memory integration is not configured", 503);
   const branch = String(env.NEXUS_MEMORY_BRANCH || "main");
+  const personalPrefix = trimOuterSlashes(env.NEXUS_MEMORY_PREFIX || "memory/personal/encrypted");
+  if (!personalPrefix || personalPrefix.split("/").some(part => !part || part === "." || part === "..")) {
+    throw new GatewayError("NEXUS_MEMORY_PREFIX is invalid", 503);
+  }
   let prefix;
   if (tenantId === "personal") {
-    prefix = trimOuterSlashes(env.NEXUS_MEMORY_PREFIX || "memory/personal/encrypted");
+    prefix = personalPrefix;
   } else {
-    if (typeof tenantId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(tenantId)) {
+    if (typeof tenantId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(tenantId) ||
+        tenantId.toLowerCase() === "personal") {
       throw new GatewayError("Tenant identifier is invalid for encrypted memory", 503);
     }
     const tenantRoot = trimOuterSlashes(env.NEXUS_MEMORY_TENANT_PREFIX || "memory/tenants");
@@ -1270,9 +1275,9 @@ function memoryConfig(env, tenantId = "personal") {
       throw new GatewayError("NEXUS_MEMORY_TENANT_PREFIX is invalid", 503);
     }
     prefix = `${tenantRoot}/${tenantId}/encrypted`;
-  }
-  if (!prefix || prefix.split("/").some(part => !part || part === "." || part === "..")) {
-    throw new GatewayError("NEXUS_MEMORY_PREFIX is invalid", 503);
+    if (prefix === personalPrefix || prefix.startsWith(personalPrefix + "/") || personalPrefix.startsWith(prefix + "/")) {
+      throw new GatewayError("Tenant memory namespace overlaps the personal namespace", 503);
+    }
   }
   return { repository, token, branch, prefix, tenant_id: tenantId };
 }
