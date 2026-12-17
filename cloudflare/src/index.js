@@ -561,7 +561,7 @@ async function invoke(env, modelId, messages, options = {}) {
 }
 
 async function invokeStream(env, modelId, messages, options = {}) {
-  const selected = findModel(env, modelId);
+  const selected = findModel(env, modelId, options.tenantId || "personal");
   if (!selected) throw new GatewayError(`Model '${modelId}' is not configured`, 404);
   const { provider, model } = selected;
   if (provider.kind === "workers-ai") {
@@ -881,14 +881,14 @@ async function single(request, env, headers, authorization = { role: "master" })
     message.role === "tool" || (message.role === "assistant" && Array.isArray(message.tool_calls) && message.tool_calls.length > 0)
   );
   if (carriesToolProtocol) {
-    const selected = findModel(env, body.model);
+    const selected = findModel(env, body.model, tenantId);
     const supportsTools = selected?.model?.capabilities?.some(value => String(value).toLowerCase() === "tools");
     if (!supportsTools) {
       throw new GatewayError("The selected model is not verified as supporting NEXUS function calling. Choose a configured model with the tools capability.", 400);
     }
   }
   if (containsImages(messages)) {
-    const selected = findModel(env, body.model);
+    const selected = findModel(env, body.model, tenantId);
     if (!selected || !selected.model.capabilities?.some(value => String(value).toLowerCase() === "vision")) {
       throw new GatewayError("The selected model is not verified as vision-capable. Choose a configured model with the vision capability.", 400);
     }
@@ -1112,7 +1112,7 @@ async function hybridBody(body, env, headers, requestSignal, tenantId = "persona
     ];
     const roundResults = await Promise.all(successful.map(async item => {
       try {
-        const result = await invoke(env, item.id, reviewMessages, { max_tokens: 650, temperature: 0.2, tools: undefined, signal: requestSignal });
+        const result = await invoke(env, item.id, reviewMessages, { max_tokens: 650, temperature: 0.2, tools: undefined, tenantId, signal: requestSignal });
         return { id: item.id, round: round + 1, ok: true, content: result.content };
       } catch (error) {
         return { id: item.id, round: round + 1, ok: false, error: error.message || "review_failed" };
@@ -1130,13 +1130,13 @@ async function hybridBody(body, env, headers, requestSignal, tenantId = "persona
   }
   const synthesisId = requestedSynthesis || (
     tools
-      ? successful.find(item => findModel(env, item.id)?.model.capabilities?.some(value => String(value).toLowerCase() === "tools"))?.id
+      ? successful.find(item => findModel(env, item.id, tenantId)?.model.capabilities?.some(value => String(value).toLowerCase() === "tools"))?.id
       : successful[0].id
   );
   if (!synthesisId) {
     throw new GatewayError("Hybrid needs at least one successful synthesis brain with verified tools capability.", 503);
   }
-  if (tools && !findModel(env, synthesisId)?.model.capabilities?.some(value => String(value).toLowerCase() === "tools")) {
+  if (tools && !findModel(env, synthesisId, tenantId)?.model.capabilities?.some(value => String(value).toLowerCase() === "tools")) {
     throw new GatewayError("The selected Hybrid synthesis brain is not verified for NEXUS function calling.", 400);
   }
   const synthesisMessages = [
@@ -1156,6 +1156,7 @@ async function hybridBody(body, env, headers, requestSignal, tenantId = "persona
   let final;
   try {
     final = await invoke(env, synthesisId, synthesisMessages, {
+      tenantId,
       max_tokens: Math.min(Number(body.max_tokens || 2200), 4096),
       temperature: 0.25,
       tools,
@@ -1539,7 +1540,8 @@ export default {
         if (memoryResponse) return memoryResponse;
       }
       if (request.method === "GET" && url.pathname === "/v1/models") {
-        const models = modelCatalog(env);
+        const tenantId = authorizationContext.role === "master" ? "personal" : authorizationContext.client_id;
+        const models = modelCatalog(env, tenantId);
         const data = models.length
           ? [
               ...models,
