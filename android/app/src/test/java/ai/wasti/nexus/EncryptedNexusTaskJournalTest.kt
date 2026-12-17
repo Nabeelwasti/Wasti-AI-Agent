@@ -1,0 +1,84 @@
+package ai.wasti.nexus
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class EncryptedNexusTaskJournalTest {
+    private fun context(): Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun persistsTasksEncryptedAndRestoresThem() {
+        val journal = EncryptedNexusTaskJournal(context())
+        val task = NexusDurableTask(
+            id = UUID.randomUUID().toString(),
+            endpoint = "https://orchestrator.example/v1",
+            requestJson = """{"model":"nexus-auto","messages":[{"role":"user","content":"hello"}]}""",
+            status = NexusDurableTaskStatus.QUEUED,
+            createdAt = 100L,
+            updatedAt = 100L
+        )
+
+        journal.upsert(task)
+
+        val restored = EncryptedNexusTaskJournal(context()).get(task.id)
+        assertEquals(task, restored)
+        val raw = context().filesDir.resolve("tasks/tasks.v1.enc").readText()
+        assertFalse(raw.contains("hello"))
+        assertFalse(raw.contains(task.endpoint))
+    }
+
+    @Test
+    fun allowsOnlyValidTaskStateTransitions() {
+        val queued = task()
+        val submitted = queued.transition(NexusDurableTaskStatus.SUBMITTED, 200L)
+        assertEquals(NexusDurableTaskStatus.SUBMITTED, submitted.status)
+        val running = submitted.transition(NexusDurableTaskStatus.RUNNING, 300L)
+        val completed = running.transition(NexusDurableTaskStatus.COMPLETED, 400L)
+        assertEquals(NexusDurableTaskStatus.COMPLETED, completed.status)
+        assertThrows(IllegalStateException::class.java) {
+            completed.transition(NexusDurableTaskStatus.RUNNING, 500L)
+        }
+    }
+
+    @Test
+    fun rejectsOversizedPayloadsAndInvalidIdentifiers() {
+        assertThrows(IllegalArgumentException::class.java) {
+            task(requestJson = "x".repeat(NexusDurableTask.MAX_REQUEST_CHARS + 1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            task(id = "../escape")
+        }
+    }
+
+    @Test
+    fun boundsJournalAndKeepsMostRecentlyUpdatedTasks() {
+        val journal = EncryptedNexusTaskJournal(context())
+        repeat(NexusDurableTask.MAX_JOURNAL_ENTRIES + 1) { index ->
+            val item = task(id = UUID.randomUUID().toString(), updatedAt = index.toLong())
+            journal.upsert(item)
+        }
+        assertEquals(NexusDurableTask.MAX_JOURNAL_ENTRIES, journal.list().size)
+        assertEquals(NexusDurableTask.MAX_JOURNAL_ENTRIES.toLong(), journal.list().first().updatedAt)
+    }
+
+    private fun task(
+        id: String = UUID.randomUUID().toString(),
+        requestJson: String = """{"model":"nexus-auto","messages":[{"role":"user","content":"test"}]}""",
+        updatedAt: Long = 100L
+    ) = NexusDurableTask(
+        id = id,
+        endpoint = "https://orchestrator.example/v1",
+        requestJson = requestJson,
+        status = NexusDurableTaskStatus.QUEUED,
+        createdAt = 100L,
+        updatedAt = updatedAt
+    )
+}
