@@ -80,6 +80,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -1161,7 +1162,10 @@ class MainActivity : ComponentActivity() {
             images.forEach { dataUrl -> put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", dataUrl))) }
         }
         messages.put(JSONObject().put("role", "user").put("content", currentContent))
-        val stream = !hybrid && !automatic && !allowAgentTools
+        // Durable execution is an explicit opt-in for a self-hosted orchestrator.
+        // The Cloudflare/OpenAI-compatible gateway does not expose /v1/tasks.
+        val durableTasksEnabled = prefs.getBoolean("durable_tasks_enabled", false)
+        val stream = !durableTasksEnabled && !hybrid && !automatic && !allowAgentTools
         val apiRoot = NexusRuntimePolicy.normalizeApiRoot(root)
         val tools = if (allowAgentTools) NexusAgentToolRuntime.definitions() else null
         var totalToolCalls = 0
@@ -1181,6 +1185,29 @@ class MainActivity : ComponentActivity() {
                 payload.put("nexus", nexusOptions)
             }
             if (tools != null) payload.put("tools", tools)
+            if (durableTasksEnabled) {
+                val coordinator = NexusDurableTaskCoordinator(applicationContext)
+                var task = coordinator.submit(root, key, payload.toString())
+                while (!task.status.isTerminal) {
+                    delay(2_000L)
+                    task = coordinator.refresh(task.id, key)
+                }
+                if (task.status != NexusDurableTaskStatus.COMPLETED) {
+                    val detail = task.errorCode?.take(120) ?: task.status.name.lowercase()
+                    throw GatewayHttpException(500, "Durable orchestrator task $detail.")
+                }
+                val result = task.resultJson
+                    ?: throw IllegalStateException("Durable orchestrator completed without a chat response.")
+                val syntheticRequest = Request.Builder().url("$apiRoot/chat/completions").build()
+                return okhttp3.Response.Builder()
+                    .request(syntheticRequest)
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("x-nexus-provider", "durable-orchestrator")
+                    .body(result.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
             val request = Request.Builder()
                 .url("$apiRoot/chat/completions")
                 .post(payload.toString().toRequestBody("application/json".toMediaType()))
