@@ -371,13 +371,26 @@ internal class NexusDurableTaskCoordinator(
     suspend fun refresh(taskId: String, bearerToken: String): NexusDurableTask {
         val task = journal.get(taskId) ?: throw IllegalArgumentException("Durable task was not found on this device.")
         require(!task.status.isTerminal) { "This durable task is already finished." }
-        val response = api.status(task.endpoint, bearerToken, taskId)
+        // A crash or network loss may leave a locally queued task that never reached
+        // the server. Re-enqueueing the same UUID and identical payload is idempotent.
+        val response = if (task.status == NexusDurableTaskStatus.QUEUED) {
+            api.enqueue(task.endpoint, bearerToken, task)
+        } else {
+            api.status(task.endpoint, bearerToken, taskId)
+        }
         return applyServerState(task, response)
     }
 
     suspend fun cancel(taskId: String, bearerToken: String): NexusDurableTask {
         val task = journal.get(taskId) ?: throw IllegalArgumentException("Durable task was not found on this device.")
         if (task.status.isTerminal) return task
+        // If submission never reached the server, cancellation is a local-only
+        // terminal transition; do not issue a DELETE that would return a misleading 404.
+        if (task.status == NexusDurableTaskStatus.QUEUED) {
+            val cancelled = task.transition(NexusDurableTaskStatus.CANCELLED, maxOf(System.currentTimeMillis(), task.updatedAt))
+            journal.upsert(cancelled)
+            return cancelled
+        }
         val response = api.cancel(task.endpoint, bearerToken, taskId)
         return applyServerState(task, response)
     }
