@@ -1748,3 +1748,64 @@ test("client keys with unsafe tenant identifiers fail closed", async () => {
   }), configured);
   assert.equal(response.status, 503);
 });
+
+
+test("tenant model catalogues and provider secrets are isolated by client identity", async () => {
+  const originalFetch = globalThis.fetch;
+  const clientA = "nexus-provider-tenant-a-key-0123456789";
+  const clientB = "nexus-provider-tenant-b-key-0123456789";
+  async function digest(key) {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+    return [...new Uint8Array(bytes)].map(value => value.toString(16).padStart(2, "0")).join("");
+  }
+  const shaA = await digest(clientA);
+  const shaB = await digest(clientB);
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    calls.push({ url: String(input), authorization: new Headers(init.headers).get("Authorization") });
+    return Response.json({ choices: [{ message: { content: "tenant isolated response" } }] });
+  };
+  const configured = {
+    ...env,
+    TENANT_A_PROVIDER_KEY: "tenant-a-upstream-secret",
+    TENANT_B_PROVIDER_KEY: "tenant-b-upstream-secret",
+    NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [
+      { id: "tenant-a", sha256: shaA, scopes: ["models", "chat"] },
+      { id: "tenant-b", sha256: shaB, scopes: ["models", "chat"] },
+    ] }),
+    NEXUS_TENANT_PROVIDERS_JSON: JSON.stringify({
+      "tenant-a": { providers: [{
+        id: "tenant-a-provider", base_url: "https://tenant-a.example/v1", api_key_env: "TENANT_A_PROVIDER_KEY",
+        models: [{ id: "tenant-a-model", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] }],
+      }] },
+      "tenant-b": { providers: [{
+        id: "tenant-b-provider", base_url: "https://tenant-b.example/v1", api_key_env: "TENANT_B_PROVIDER_KEY",
+        models: [{ id: "tenant-b-model", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] }],
+      }] },
+    }),
+  };
+  const request = (key, path, method = "GET", body = undefined) => new Request("https://nexus.example" + path, {
+    method,
+    headers: { Authorization: "Bearer " + key, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  try {
+    const modelsA = await worker.fetch(request(clientA, "/v1/models"), configured);
+    const modelsB = await worker.fetch(request(clientB, "/v1/models"), configured);
+    assert.deepEqual((await modelsA.json()).data.map(item => item.id), ["tenant-a-model", "nexus-auto"]);
+    assert.deepEqual((await modelsB.json()).data.map(item => item.id), ["tenant-b-model", "nexus-auto"]);
+    const wrongModel = await worker.fetch(request(clientB, "/v1/chat/completions", "POST", {
+      model: "tenant-a-model", messages: [{ role: "user", content: "hello" }], stream: false,
+    }), configured);
+    assert.equal(wrongModel.status, 404);
+    const chat = await worker.fetch(request(clientA, "/v1/chat/completions", "POST", {
+      model: "tenant-a-model", messages: [{ role: "user", content: "hello" }], stream: false,
+    }), configured);
+    assert.equal(chat.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url.startsWith("https://tenant-a.example/v1/chat/completions"), true);
+    assert.equal(calls[0].authorization, "Bearer tenant-a-upstream-secret");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
