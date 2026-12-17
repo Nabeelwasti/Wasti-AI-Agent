@@ -56,6 +56,16 @@ class EncryptedNexusTaskJournalTest {
     }
 
     @Test
+    fun journalAcceptsServerTaskStartingBeforeSubmitResponseIsPersisted() {
+        val journal = newJournal()
+        val queued = task()
+        journal.upsert(queued)
+        val running = queued.transition(NexusDurableTaskStatus.RUNNING, 200L)
+        journal.upsert(running)
+        assertEquals(NexusDurableTaskStatus.RUNNING, journal.get(queued.id)?.status)
+    }
+
+    @Test
     fun mapsOrchestratorTaskStatusesWithoutTreatingSuccessAsUnknown() {
         assertEquals(NexusDurableTaskStatus.QUEUED, NexusDurableTaskStatus.fromServer("queued"))
         assertEquals(NexusDurableTaskStatus.RUNNING, NexusDurableTaskStatus.fromServer("running"))
