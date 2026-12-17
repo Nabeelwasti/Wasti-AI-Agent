@@ -192,7 +192,7 @@ def test_batch_tasks_execute_concurrently_with_a_configurable_bound(monkeypatch)
     active = 0
     maximum_active = 0
 
-    async def fake_chat(request):
+    async def fake_chat(request, authorization=None):
         nonlocal active, maximum_active
         active += 1
         maximum_active = max(maximum_active, active)
