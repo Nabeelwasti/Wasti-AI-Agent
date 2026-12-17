@@ -172,3 +172,19 @@ def test_list_snapshots_uses_public_repository(monkeypatch):
     assert result[0]["sha"] == "c" * 40
     assert result[0]["path"] == f"memory/personal/encrypted/{filename}"
 
+
+
+def test_tenant_memory_stores_use_disjoint_validated_prefixes(monkeypatch):
+    configure_memory(monkeypatch)
+    tenant_a = GitHubMemoryStore(tenant_id="customer-a")
+    tenant_b = GitHubMemoryStore(tenant_id="customer-b")
+    assert tenant_a.prefix == "memory/tenants/customer-a/encrypted"
+    assert tenant_b.prefix == "memory/tenants/customer-b/encrypted"
+    assert tenant_a.prefix != tenant_b.prefix
+    with pytest.raises(GitHubMemoryError, match="tenant"):
+        GitHubMemoryStore(tenant_id="../personal")
+
+
+def test_personal_memory_prefix_remains_backward_compatible(monkeypatch):
+    configure_memory(monkeypatch)
+    assert GitHubMemoryStore(tenant_id="personal").prefix == "memory/personal/encrypted"
