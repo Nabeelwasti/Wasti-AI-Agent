@@ -1,0 +1,40 @@
+{
+  "tenant-a": {
+    "providers": [
+      {
+        "id": "tenant-a-inference",
+        "base_url": "https://inference-a.example/v1",
+        "api_key_env": "TENANT_A_PROVIDER_API_KEY",
+        "models": [
+          {
+            "id": "tenant-a-chat",
+            "enabled": true,
+            "license": "replace-with-verified-license",
+            "license_status": "review_required",
+            "commercial_allowed": false,
+            "capabilities": ["chat"]
+          }
+        ]
+      }
+    ]
+  },
+  "tenant-b": {
+    "providers": [
+      {
+        "id": "tenant-b-inference",
+        "base_url": "https://inference-b.example/v1",
+        "api_key_env": "TENANT_B_PROVIDER_API_KEY",
+        "models": [
+          {
+            "id": "tenant-b-chat",
+            "enabled": true,
+            "license": "replace-with-verified-license",
+            "license_status": "review_required",
+            "commercial_allowed": false,
+            "capabilities": ["chat"]
+          }
+        ]
+      }
+    ]
+  }
+}
