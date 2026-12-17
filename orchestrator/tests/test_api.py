@@ -495,7 +495,7 @@ def test_personal_master_key_cannot_be_confused_with_customer_tenant(monkeypatch
 
 def test_tenant_key_can_use_stateless_chat_without_master_key(monkeypatch):
     monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"customer-a": "tenant-secret-" + "a" * 40}))
-    monkeypatch.setenv("NEXUS_AGENTS_JSON", json.dumps({
+    monkeypatch.setenv("NEXUS_TENANT_AGENTS_JSON", json.dumps({"customer-a": {
         "shared-local": {
             "model": "local-model",
             "base_url": "https://inference.example/v1",
@@ -503,7 +503,7 @@ def test_tenant_key_can_use_stateless_chat_without_master_key(monkeypatch):
             "commercial_allowed": True,
             "license_status": "verified",
         }
-    }))
+    }}))
     async def fake_call(agent_id, config, messages, temperature, max_tokens):
         return {"agent": agent_id, "model": config["model"], "content": "tenant response"}
     monkeypatch.setattr("app.main.call_agent", fake_call)
@@ -514,3 +514,27 @@ def test_tenant_key_can_use_stateless_chat_without_master_key(monkeypatch):
     )
     assert response.status_code == 200
     assert response.json()["choices"][0]["message"]["content"] == "tenant response"
+
+
+def test_tenant_model_catalogue_isolated_from_personal_provider_configuration(monkeypatch):
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"customer-a": "tenant-secret-" + "a" * 40}))
+    monkeypatch.setenv("NEXUS_AGENTS_JSON", json.dumps({
+        "personal-only": {"model": "personal-model", "base_url": "https://personal.example/v1",
+                          "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified"}
+    }))
+    monkeypatch.setenv("NEXUS_TENANT_AGENTS_JSON", json.dumps({"customer-a": {
+        "customer-model": {"model": "customer-model", "base_url": "https://customer.example/v1",
+                           "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified"}
+    }}))
+    response = client.get("/v1/models", headers={"Authorization": "Bearer " + "tenant-secret-" + "a" * 40})
+    assert response.status_code == 200
+    ids = [item["id"] for item in response.json()["data"]]
+    assert "customer-model" in ids
+    assert "personal-only" not in ids
+
+
+def test_tenant_api_fails_closed_without_tenant_specific_provider_configuration(monkeypatch):
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"customer-a": "tenant-secret-" + "a" * 40}))
+    monkeypatch.delenv("NEXUS_TENANT_AGENTS_JSON", raising=False)
+    response = client.get("/v1/models", headers={"Authorization": "Bearer " + "tenant-secret-" + "a" * 40})
+    assert response.status_code == 503
