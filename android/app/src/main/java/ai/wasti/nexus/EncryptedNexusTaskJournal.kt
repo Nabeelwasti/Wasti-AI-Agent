@@ -27,6 +27,17 @@ internal enum class NexusDurableTaskStatus {
 
     val isTerminal: Boolean
         get() = this == COMPLETED || this == FAILED || this == CANCELLED
+
+    companion object {
+        fun fromServer(value: String): NexusDurableTaskStatus = when (value.lowercase()) {
+            "queued" -> QUEUED
+            "running" -> RUNNING
+            "succeeded" -> COMPLETED
+            "failed" -> FAILED
+            "cancelled" -> CANCELLED
+            else -> throw IllegalArgumentException("Server returned an unknown task status.")
+        }
+    }
 }
 
 internal data class NexusDurableTask(
@@ -304,17 +315,10 @@ internal class NexusDurableTaskApiClient(
                         val payload = JSONObject(text)
                         val taskId = payload.getString("task_id")
                         require(runCatching { UUID.fromString(taskId) }.isSuccess) { "Server returned an invalid task ID." }
-                        val status = when (payload.getString("status").lowercase()) {
-                            "queued" -> NexusDurableTaskStatus.QUEUED
-                            "running" -> NexusDurableTaskStatus.RUNNING
-                            "succeeded" -> NexusDurableTaskStatus.COMPLETED
-                            "failed" -> NexusDurableTaskStatus.FAILED
-                            "cancelled" -> NexusDurableTaskStatus.CANCELLED
-                            else -> throw IllegalArgumentException("Server returned an unknown task status.")
-                        }
+                        val status = NexusDurableTaskStatus.fromServer(payload.getString("status"))
                         val result = payload.opt("result").takeUnless { value -> value == null || value == JSONObject.NULL }
                             ?.let { value -> if (value is JSONObject || value is JSONArray) value.toString() else value.toString() }
-                            ?.take(NexusDurableTask.MAX_RESULT_CHARS)
+                            ?.also { value -> require(value.length <= NexusDurableTask.MAX_RESULT_CHARS) { "Server task result exceeds the local journal limit." } }
                         val parsed = NexusDurableTaskResponse(
                             id = taskId,
                             status = status,
@@ -329,5 +333,75 @@ internal class NexusDurableTaskApiClient(
                 }
             }
         })
+    }
+}
+
+
+/** Coordinates local-first persistence with the authenticated orchestrator task API. */
+internal class NexusDurableTaskCoordinator(
+    context: Context,
+    private val api: NexusDurableTaskApiClient = NexusDurableTaskApiClient()
+) {
+    private val journal = EncryptedNexusTaskJournal(context.applicationContext)
+
+    fun list(): List<NexusDurableTask> = journal.list()
+    fun get(taskId: String): NexusDurableTask? = journal.get(taskId)
+
+    suspend fun submit(
+        endpoint: String,
+        bearerToken: String,
+        requestJson: String,
+        taskId: String = UUID.randomUUID().toString()
+    ): NexusDurableTask {
+        val normalizedEndpoint = endpoint.trimEnd('/')
+        val task = NexusDurableTask(
+            id = taskId,
+            endpoint = normalizedEndpoint,
+            requestJson = requestJson,
+            status = NexusDurableTaskStatus.QUEUED,
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        // Persist before network I/O so a process death never loses the user's queued request.
+        journal.upsert(task)
+        val response = api.enqueue(normalizedEndpoint, bearerToken, task)
+        return applyServerState(task, response)
+    }
+
+    suspend fun refresh(taskId: String, bearerToken: String): NexusDurableTask {
+        val task = journal.get(taskId) ?: throw IllegalArgumentException("Durable task was not found on this device.")
+        require(!task.status.isTerminal) { "This durable task is already finished." }
+        val response = api.status(task.endpoint, bearerToken, taskId)
+        return applyServerState(task, response)
+    }
+
+    suspend fun cancel(taskId: String, bearerToken: String): NexusDurableTask {
+        val task = journal.get(taskId) ?: throw IllegalArgumentException("Durable task was not found on this device.")
+        if (task.status.isTerminal) return task
+        val response = api.cancel(task.endpoint, bearerToken, taskId)
+        return applyServerState(task, response)
+    }
+
+    private fun applyServerState(
+        current: NexusDurableTask,
+        response: NexusDurableTaskResponse
+    ): NexusDurableTask {
+        require(response.id == current.id) { "Orchestrator returned a different task identifier." }
+        val target = if (response.status == NexusDurableTaskStatus.QUEUED) {
+            NexusDurableTaskStatus.SUBMITTED
+        } else response.status
+        val now = maxOf(System.currentTimeMillis(), current.updatedAt)
+        val updated = if (target == current.status) current.copy(
+            updatedAt = now,
+            attempt = response.attempt.coerceIn(0, 8),
+            resultJson = response.resultJson,
+            errorCode = response.errorCode
+        ) else current.transition(target, now).copy(
+            attempt = response.attempt.coerceIn(0, 8),
+            resultJson = response.resultJson,
+            errorCode = response.errorCode
+        )
+        journal.upsert(updated)
+        return updated
     }
 }
