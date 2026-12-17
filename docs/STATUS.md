@@ -1,6 +1,6 @@
 # Current mainline snapshot — 2026-12-17
 
-**Current main HEAD:** `7d96fbe6fb75f43fb4c581c9a54ecbcd863dae30`  
+**Current main HEAD:** `e4a36ad8b2ac5058f1a1ea5e58287273ebc1b797`  
 **Latest signed Android release:** WASTI NEXUS 0.5.54 (versionCode 59)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)  
 **Detailed gate report:** [Production readiness review — 2026-12-17](PRODUCTION_READINESS_2026-12-17.md)
@@ -17,8 +17,8 @@
 ## Latest verification
 
 - Python orchestrator CI [run 49942525082](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49942525082) — **success** on current main HEAD.
-- Main Android/Worker CI [run 49942506724](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49942506724) — queued at last check; do not call it passed.
-- CodeQL security analysis [run 49942525010](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49942525010) — in progress at last check.
+- Main Android/Worker CI [run 49943709949](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49943709949) — pending; includes tenant-isolated Worker tests and must pass before accepting the change.
+- CodeQL security analysis [run 49943779501](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49943779501) — in progress.
 - Earlier release-source CI [run 49889181971](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49889181971) — **success** on release commit `4dfdac235f9ae057570c3103edffc6603f3197a5`.
 
 ## Implemented capabilities and explicit boundaries
