@@ -539,3 +539,10 @@ def test_tenant_api_fails_closed_without_tenant_specific_provider_configuration(
     monkeypatch.delenv("NEXUS_TENANT_AGENTS_JSON", raising=False)
     response = client.get("/v1/models", headers={"Authorization": "Bearer " + "tenant-secret-" + "a" * 40})
     assert response.status_code == 503
+
+
+def test_personal_tenant_id_is_reserved_for_master_credential(monkeypatch):
+    key = "reserved-personal-tenant-key-" + "z" * 40
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"personal": key}))
+    response = client.get("/v1/models", headers={"Authorization": "Bearer " + key})
+    assert response.status_code == 503
