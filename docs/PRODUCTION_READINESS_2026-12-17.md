@@ -24,7 +24,7 @@ The optional Python orchestrator now supports stronger tenant boundaries:
 - Environment and deployment documentation has been updated.
 - Orchestrator CI passed on the current mainline documentation commit: https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49942525082
 
-Important topology boundary: the canonical online gateway documented in `docs/DEPLOYMENT.md` is the Cloudflare Worker. The tenant-specific provider and memory changes above are in the separately deployable Python orchestrator. They do not automatically alter or certify the deployed Cloudflare Worker. Do not describe the Worker as fully multi-tenant based on these Python changes.
+Important deployment boundary: the canonical online gateway documented in `docs/DEPLOYMENT.md` is the Cloudflare Worker. Its source now supports per-client provider catalogues through `NEXUS_TENANT_PROVIDERS_JSON` and isolated encrypted-memory namespaces for client keys explicitly granted the `memory` scope. The Python orchestrator has parallel tenant-scoped provider/task/memory support. These are source-level capabilities; no Cloudflare deployment or production secret/client-key provisioning was performed in this continuation. The live Worker must not be described as multi-tenant until the new source is deployed, each tenant is configured, and cross-tenant tests/security review pass.
 
 ## Remaining production gates
 
