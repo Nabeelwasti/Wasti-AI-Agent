@@ -477,6 +477,10 @@ async def get_memory_snapshot(snapshot_id: str, authorization: str | None = Head
 
 @app.post("/v1/chat/completions", dependencies=[Depends(authenticate_task)])
 async def chat_completions(req: ChatRequest, authorization: str | None = Header(default=None)):
+    # Direct internal calls do not receive FastAPI Header injection; use the personal service identity.
+    if not isinstance(authorization, str):
+        personal_key = os.getenv("NEXUS_API_KEY", "").strip()
+        authorization = f"Bearer {personal_key}" if personal_key else None
     tenant_id = tenant_id_from_authorization(authorization)
     if req.stream:
         raise HTTPException(status_code=400, detail="Streaming is not implemented yet; set stream=false")
