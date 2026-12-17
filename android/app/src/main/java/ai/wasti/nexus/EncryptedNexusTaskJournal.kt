@@ -5,6 +5,16 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import android.util.Base64
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -15,6 +25,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -346,7 +357,8 @@ internal class NexusDurableTaskCoordinator(
     context: Context,
     private val api: NexusDurableTaskApiClient = NexusDurableTaskApiClient()
 ) {
-    private val journal = EncryptedNexusTaskJournal(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val journal = EncryptedNexusTaskJournal(appContext)
 
     fun list(): List<NexusDurableTask> = journal.list()
     fun get(taskId: String): NexusDurableTask? = journal.get(taskId)
@@ -366,8 +378,10 @@ internal class NexusDurableTaskCoordinator(
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
         )
-        // Persist before network I/O so a process death never loses the user's queued request.
+        // Persist and schedule before network I/O. A process death or lost response
+        // is recovered by the worker using the same idempotency UUID and payload.
         journal.upsert(task)
+        NexusDurableTaskScheduler.enqueue(context = appContext, taskId = task.id)
         val response = api.enqueue(normalizedEndpoint, bearerToken, task)
         return applyServerState(task, response)
     }
@@ -421,4 +435,79 @@ internal class NexusDurableTaskCoordinator(
         journal.upsert(updated)
         return updated
     }
+}
+
+
+/** Schedules only a task identifier; credentials and request bodies never enter WorkManager Data. */
+internal object NexusDurableTaskScheduler {
+    fun enqueue(context: Context, taskId: String) {
+        require(runCatching { UUID.fromString(taskId) }.isSuccess) { "Task ID must be a UUID." }
+        val request = OneTimeWorkRequestBuilder<NexusDurableTaskWorker>()
+            .setInputData(workDataOf(NexusDurableTaskWorker.KEY_TASK_ID to taskId))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            "nexus-durable-task-$taskId",
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+}
+
+/** Resumes queued submissions and polls server-owned work after process death or reboot. */
+internal class NexusDurableTaskWorker(
+    context: Context,
+    parameters: WorkerParameters
+) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val taskId = inputData.getString(KEY_TASK_ID)
+            ?: return Result.failure()
+        val coordinator = NexusDurableTaskCoordinator(applicationContext)
+        val initial = runCatching { coordinator.get(taskId) }.getOrNull() ?: return Result.success()
+        if (initial.status.isTerminal) return Result.success()
+        val token = NexusDurableTaskCredentials.read(applicationContext, initial.endpoint)
+            ?: return Result.failure()
+        val deadline = System.currentTimeMillis() + MAX_RUN_WINDOW_MS
+        return try {
+            var current = if (initial.status == NexusDurableTaskStatus.QUEUED) {
+                coordinator.refresh(taskId, token)
+            } else {
+                coordinator.refresh(taskId, token)
+            }
+            while (!current.status.isTerminal && System.currentTimeMillis() < deadline) {
+                delay(POLL_INTERVAL_MS)
+                current = coordinator.refresh(taskId, token)
+            }
+            if (current.status.isTerminal) Result.success() else Result.retry()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+
+    companion object {
+        const val KEY_TASK_ID = "nexus_durable_task_id"
+        private const val POLL_INTERVAL_MS = 5_000L
+        private const val MAX_RUN_WINDOW_MS = 8 * 60 * 1000L
+    }
+}
+
+/** Reads the existing AES-GCM protected gateway credential without exposing it to worker input data. */
+private object NexusDurableTaskCredentials {
+    fun read(context: Context, endpoint: String): String? = runCatching {
+        val preferences = context.getSharedPreferences("nexus-config", Context.MODE_PRIVATE)
+        val termux = NexusRuntimePolicy.isLoopbackHttp(endpoint)
+        val ivKey = if (termux) "termux_key_iv" else "key_iv"
+        val cipherKey = if (termux) "termux_key_ciphertext" else "key_ciphertext"
+        val ivText = preferences.getString(ivKey, null) ?: return null
+        val encryptedText = preferences.getString(cipherKey, null) ?: return null
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val secret = store.getKey("wasti.nexus.gateway.key", null) as? SecretKey ?: return null
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
+        String(cipher.doFinal(Base64.decode(encryptedText, Base64.NO_WRAP)), Charsets.UTF_8)
+            .takeIf { it.length >= 32 }
+    }.getOrNull()
 }
