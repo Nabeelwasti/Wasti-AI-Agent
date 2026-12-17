@@ -13,6 +13,7 @@ NEXUS_DEPLOYMENT_MODE = "customer"
 NEXUS_MEMORY_REPOSITORY = "Nabeelwasti/Wasti-AI-Agent"
 NEXUS_MEMORY_BRANCH = "main"
 NEXUS_MEMORY_PREFIX = "memory/personal/encrypted"
+NEXUS_MEMORY_TENANT_PREFIX = "memory/tenants"
 
 [[ratelimits]]
 name = "NEXUS_RATE_LIMIT"
