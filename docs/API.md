@@ -16,7 +16,7 @@ Content-Type: application/json
 
 The bearer key authenticates to your NEXUS gateway. It is **not a paid model-vendor API key**. Offline Android GGUF inference does not need this gateway or any online key. Remote gateway use requires gateway authentication; upstream self-hosted provider credentials are kept as Worker secrets and are never sent to the Android app.
 
-The master `NEXUS_API_KEY` can access the personal encrypted-memory endpoints. Optional scoped client keys configured through `NEXUS_CLIENT_KEYS_JSON` can be limited to `models` and `chat`; they cannot access the personal memory vault, even if a key entry lists a `memory` scope. Customer mode defaults when `NEXUS_DEPLOYMENT_MODE` is absent and fails closed if the `NEXUS_RATE_LIMIT` binding is missing.
+The master `NEXUS_API_KEY` accesses the personal encrypted-memory namespace. Scoped client keys configured through `NEXUS_CLIENT_KEYS_JSON` may be granted `models`, `chat`, and/or `memory`. A client key with the `memory` scope accesses only its own `memory/tenants/{id}/encrypted` namespace; it cannot list or retrieve another tenant's snapshots or the personal vault. Client IDs must match `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`. Customer mode defaults when `NEXUS_DEPLOYMENT_MODE` is absent and fails closed if the `NEXUS_RATE_LIMIT` binding is missing. Rate limits are keyed per client credential.
 
 ## Endpoints
 
@@ -27,9 +27,10 @@ The master `NEXUS_API_KEY` can access the personal encrypted-memory endpoints. O
 | POST | `/v1/chat/completions` | Required | Single model, Auto routing or Hybrid mode |
 | POST | `/v1/tasks/batch` | Required | Up to eight bounded parallel independent tasks |
 | POST | `/v1/hybrid/chat/completions` | Required | Explicit multi-model Hybrid orchestration |
-| GET | `/v1/memory/snapshots` | Master key | List client-encrypted personal-memory snapshots |
-| POST | `/v1/memory/snapshots` | Master key | Store a client-encrypted snapshot |
-| GET | `/v1/memory/snapshots/{snapshot_id}` | Master key | Retrieve ciphertext for client-side decryption |
+| GET | `/v1/memory/snapshots` | Master key or client key with `memory` scope | List snapshots in the authenticated tenant namespace |
+| POST | `/v1/memory/snapshots` | Master key or client key with `memory` scope | Store a client-encrypted snapshot in the authenticated tenant namespace |
+| GET | `/v1/memory/snapshots/{snapshot_id}` | Master key or client key with `memory` scope | Retrieve ciphertext only from the authenticated tenant namespace |
+| DELETE | `/v1/memory/snapshots/{snapshot_id}` | Master key or client key with `memory` scope | Delete one snapshot from the authenticated tenant namespace |
 
 ## Parallel multi-task execution
 
@@ -134,7 +135,7 @@ Hybrid requires at least two distinct eligible model IDs. The response includes 
 
 ## Encrypted memory
 
-Memory payloads are encrypted client-side before upload. The Worker stores and returns ciphertext only; it cannot decrypt the personal memory. The underlying GitHub repository may expose non-sensitive file metadata, so do not put secrets in snapshot metadata. Memory routes are master-key-only.
+Memory payloads are encrypted client-side before upload. The Worker stores and returns ciphertext only; it cannot decrypt the payload. The master key uses the personal prefix (`NEXUS_MEMORY_PREFIX`, default `memory/personal/encrypted`). A client key with the `memory` scope uses `NEXUS_MEMORY_TENANT_PREFIX/{client_id}/encrypted` (default root `memory/tenants`). The Worker stamps the authenticated tenant ID into the envelope and checks it again when retrieving a snapshot. Keep a separate encryption key per tenant. The configured GitHub repository is public: ciphertext, client IDs in paths, timestamps and other non-sensitive metadata are visible. Never store plaintext, bearer keys or encryption keys in the repository.
 
 ## Error behavior
 
