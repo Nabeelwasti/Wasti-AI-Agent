@@ -44,7 +44,7 @@ Cloudflare Workers still has platform request, CPU, memory, concurrency and plan
 
 ## Configure a self-hosted provider (optional)
 
-Set Worker variable `NEXUS_PROVIDERS_JSON` to a JSON object with `providers`. It contains model metadata and endpoint URLs, not credentials. Each provider must use a trusted HTTPS endpoint and a separate server-side secret name:
+The personal/master key uses Worker variable `NEXUS_PROVIDERS_JSON`. Scoped customer keys use `NEXUS_TENANT_PROVIDERS_JSON`, a JSON object keyed by the exact safe client ID from `NEXUS_CLIENT_KEYS_JSON`; each value contains that tenant's `providers` array. A missing tenant catalogue fails closed and never falls back to the personal catalogue. See [tenant-providers.example.json](tenant-providers.example.json). Both catalogues contain model metadata and endpoint URLs, not credentials. Each provider must use a trusted HTTPS endpoint and a unique server-side secret name:
 
 ```json
 {
