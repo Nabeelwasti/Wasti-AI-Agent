@@ -40,7 +40,7 @@ Cloudflare Workers still has platform request, CPU, memory, concurrency and plan
 - `POST /v1/chat/completions` — explicit model requests or task-aware `nexus-auto` routing (general, coding, reasoning and capability-gated vision) across configured self-hosted OpenAI-compatible providers. Image inputs are inline JPEG/PNG/WebP data URLs only, at most two per request and 1 MB each. Unsupported image/audio/training tasks are rejected.
 - `POST /v1/hybrid/chat/completions` — bounded multi-model review using at least two distinct configured self-hosted model IDs.
 - `POST /v1/tasks/batch` — up to eight independent chat/Auto/Hybrid tasks with bounded concurrency, isolated outcomes and per-task customer rate-limit charging; streaming and device-tool requests are rejected. This route is in source and requires a Worker deployment before it is available on the live gateway.
-- `GET/POST /v1/memory/snapshots` — encrypted memory sync through GitHub Contents API; this is separate from the Google Drive model archive.
+- `GET/POST/DELETE /v1/memory/snapshots` — encrypted memory sync through GitHub Contents API; master key uses the personal vault and explicitly scoped client keys use isolated tenant prefixes. This is separate from the Google Drive model archive.
 
 ## Configure a self-hosted provider (optional)
 
@@ -77,7 +77,7 @@ All model weights, datasets, LoRA adapters, evaluation reports and exported GGUF
 
 ## Encrypted memory note
 
-The current legacy memory sync uses GitHub to store client-encrypted snapshots and is not the model archive. Only AES-256-GCM ciphertext and non-sensitive metadata are sent. The configured repository is public, so do not store plaintext personal/customer data or encryption keys there. This GitHub sync remains a separate existing feature and is not a replacement for Google Drive model storage.
+The memory sync uses GitHub to store client-encrypted snapshots and is not the model archive. The master key accesses the personal namespace; client keys with an explicit `memory` scope access `memory/tenants/{client_id}/encrypted` only. Client IDs are path-safe and the Worker checks the tenant scope in retrieved records. Only AES-256-GCM ciphertext and non-sensitive metadata are sent. The configured repository is public, so do not store plaintext personal/customer data or encryption keys there. Use a separate encryption key per tenant. This GitHub sync is not a replacement for Google Drive model storage.
 
 ## Operational recommendation
 
