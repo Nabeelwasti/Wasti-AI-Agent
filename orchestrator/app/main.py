@@ -120,15 +120,45 @@ class MemorySnapshotInput(BaseModel):
             },
         }
 
-def agents_config() -> dict[str, dict[str, Any]]:
-    raw = os.getenv("NEXUS_AGENTS_JSON", "{}")
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("NEXUS_AGENTS_JSON must be valid JSON") from exc
-    if not isinstance(data, dict):
-        raise RuntimeError("NEXUS_AGENTS_JSON must be a JSON object")
+def agents_config(tenant_id: str = "personal") -> dict[str, dict[str, Any]]:
+    if tenant_id == "personal":
+        raw = os.getenv("NEXUS_AGENTS_JSON", "{}")
+        source = "NEXUS_AGENTS_JSON"
+    else:
+        try:
+            tenant_catalogues = json.loads(os.getenv("NEXUS_TENANT_AGENTS_JSON", "{}"))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("NEXUS_TENANT_AGENTS_JSON must be valid JSON") from exc
+        if not isinstance(tenant_catalogues, dict):
+            raise RuntimeError("NEXUS_TENANT_AGENTS_JSON must be a JSON object")
+        raw = tenant_catalogues.get(tenant_id)
+        source = f"NEXUS_TENANT_AGENTS_JSON[{tenant_id}]"
+        if raw is None:
+            raise HTTPException(status_code=503, detail="Provider configuration is not provisioned for this tenant")
+    if isinstance(raw, str):
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"{source} must contain valid JSON") from exc
+    else:
+        data = raw
+    if not isinstance(data, dict) or any(not isinstance(value, dict) for value in data.values()):
+        raise RuntimeError(f"{source} must be a JSON object of provider configurations")
     return data
+
+
+def bearer_for_tenant(tenant_id: str) -> str:
+    if tenant_id == "personal":
+        key = os.getenv("NEXUS_API_KEY", "").strip()
+    else:
+        try:
+            keys = json.loads(os.getenv("NEXUS_TENANT_KEYS_JSON", "{}"))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("Tenant authentication is misconfigured") from exc
+        key = keys.get(tenant_id, "") if isinstance(keys, dict) else ""
+    if not isinstance(key, str) or len(key) < 32:
+        raise RuntimeError("Authenticated tenant credential is unavailable to the task worker")
+    return key
 
 
 def model_allowed(config: dict[str, Any]) -> bool:
@@ -211,7 +241,8 @@ def task_status_payload(task):
 
 async def _execute_durable_task(store: DurableTaskStore, task, worker_id: str):
     await asyncio.to_thread(store.checkpoint, task.tenant_id, task.task_id, worker_id, {"stage": "inference_started", "attempt": task.attempt})
-    work = asyncio.create_task(chat_completions(ChatRequest.model_validate(task.payload)))
+    internal_authorization = "Bearer " + bearer_for_tenant(task.tenant_id)
+    work = asyncio.create_task(chat_completions(ChatRequest.model_validate(task.payload), authorization=internal_authorization))
     try:
         while not work.done():
             done, _ = await asyncio.wait({work}, timeout=20)
@@ -361,8 +392,9 @@ async def healthz():
 
 
 @app.get("/v1/agents", dependencies=[Depends(authenticate_task)])
-async def list_agents():
-    cfg = agents_config()
+async def list_agents(authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
+    cfg = agents_config(tenant_id)
     return {
         "data": [
             {
@@ -381,8 +413,9 @@ async def list_agents():
 
 
 @app.get("/v1/models", dependencies=[Depends(authenticate_task)])
-async def list_models():
-    cfg = agents_config()
+async def list_models(authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
+    cfg = agents_config(tenant_id)
     eligible = [(key, value) for key, value in cfg.items() if model_allowed(value)]
     data = [
         {
@@ -443,7 +476,8 @@ async def get_memory_snapshot(snapshot_id: str, authorization: str | None = Head
         raise HTTPException(status_code=status, detail=detail) from exc
 
 @app.post("/v1/chat/completions", dependencies=[Depends(authenticate_task)])
-async def chat_completions(req: ChatRequest):
+async def chat_completions(req: ChatRequest, authorization: str | None = Header(default=None)):
+    tenant_id = tenant_id_from_authorization(authorization)
     if req.stream:
         raise HTTPException(status_code=400, detail="Streaming is not implemented yet; set stream=false")
     user_messages = [message.model_dump() for message in req.messages]
@@ -451,7 +485,7 @@ async def chat_completions(req: ChatRequest):
     if len(serialized) > int(os.getenv("NEXUS_MAX_REQUEST_CHARS", "30000")):
         raise HTTPException(status_code=413, detail="Request exceeds configured character limit")
 
-    cfg = agents_config()
+    cfg = agents_config(tenant_id)
     trace_id = str(uuid.uuid4())
     started = time.perf_counter()
 
@@ -716,7 +750,7 @@ async def cancel_durable_task(task_id: str, authorization: str | None = Header(d
 
 
 @app.post("/v1/tasks/batch", dependencies=[Depends(authenticate_task)])
-async def run_task_batch(req: NexusBatchRequest):
+async def run_task_batch(req: NexusBatchRequest, authorization: str | None = Header(default=None)):
     """Run up to eight independent chat/agent tasks concurrently with isolated outcomes."""
     task_ids = [task.task_id for task in req.tasks]
     if len(task_ids) != len(set(task_ids)):
@@ -733,7 +767,7 @@ async def run_task_batch(req: NexusBatchRequest):
     async def execute(task: NexusBatchTask) -> dict[str, Any]:
         async with semaphore:
             try:
-                result = await chat_completions(task.request)
+                result = await chat_completions(task.request, authorization=authorization)
                 return {"task_id": task.task_id, "status": "completed", "result": result}
             except HTTPException as exc:
                 return {
