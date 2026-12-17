@@ -90,6 +90,31 @@ internal object NexusAgentToolRuntime {
         }
         val keys = args.keys().asSequence().toSet()
         require(keys == allowed) { "The tool supplied missing or unexpected arguments." }
+
+        // Validate values before constructing the approval preview. Android's JSONObject
+        // accessors can coerce or throw for non-string values; reject them deterministically.
+        val maxLengths = mapOf(
+            "query" to 200, "title" to 120, "trigger_at" to 40, "label" to 60,
+            "direction" to 16, "action" to 20, "contact_name" to 80, "message" to 2000
+        )
+        for ((key, maxLength) in maxLengths) {
+            if (key !in allowed) continue
+            val value = args.opt(key)
+            require(value is String) { "The tool argument '$key' must be a string." }
+            require(value.isNotBlank()) { "The tool argument '$key' cannot be blank." }
+            require(value.length <= maxLength) { "The tool argument '$key' is too long." }
+        }
+        when (name) {
+            "nexus_scroll" -> require(args.getString("direction") in setOf("forward", "backward")) {
+                "The requested scroll direction is not supported."
+            }
+            "nexus_navigate" -> require(args.getString("action") in setOf("back", "home", "notifications")) {
+                "The requested navigation action is not supported."
+            }
+            "nexus_create_reminder" -> runCatching {
+                OffsetDateTime.parse(args.getString("trigger_at"))
+            }.getOrElse { throw IllegalArgumentException("Reminder time must be ISO-8601 with an explicit UTC offset.") }
+        }
         val description = when (name) {
             "nexus_read_screen" -> if (localOnly) "Read visible screen labels for the local model only; no screen text is sent online." else "Read visible screen text and share it with the configured online model."
             "nexus_read_notifications" -> if (localOnly) "Read active notifications for the local model only; no notification content is sent online." else "Read active notifications and share their content with the configured online model."
