@@ -1,7 +1,6 @@
 package ai.wasti.nexus
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,7 +11,7 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class EncryptedNexusTaskJournalTest {
-    private fun context(): Context = ApplicationProvider.getApplicationContext()
+    private fun context(): Context = org.robolectric.RuntimeEnvironment.getApplication()
 
     @Test
     fun persistsTasksEncryptedAndRestoresThem() {
