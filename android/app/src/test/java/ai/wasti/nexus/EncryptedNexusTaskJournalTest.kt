@@ -7,15 +7,19 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import javax.crypto.spec.SecretKeySpec
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class EncryptedNexusTaskJournalTest {
     private fun context(): Context = org.robolectric.RuntimeEnvironment.getApplication()
+    private fun journal() = EncryptedNexusTaskJournal(context()) {
+        SecretKeySpec(ByteArray(32) { 7 }, "AES")
+    }
 
     @Test
     fun persistsTasksEncryptedAndRestoresThem() {
-        val journal = EncryptedNexusTaskJournal(context())
+        val journal = journal()
         val task = NexusDurableTask(
             id = UUID.randomUUID().toString(),
             endpoint = "https://orchestrator.example/v1",
@@ -27,7 +31,7 @@ class EncryptedNexusTaskJournalTest {
 
         journal.upsert(task)
 
-        val restored = EncryptedNexusTaskJournal(context()).get(task.id)
+        val restored = journal().get(task.id)
         assertEquals(task, restored)
         val raw = context().filesDir.resolve("tasks/tasks.v1.enc").readText()
         assertFalse(raw.contains("hello"))
@@ -73,11 +77,11 @@ class EncryptedNexusTaskJournalTest {
     fun boundsJournalAndKeepsMostRecentlyUpdatedTasks() {
         val journal = EncryptedNexusTaskJournal(context())
         repeat(NexusDurableTask.MAX_JOURNAL_ENTRIES + 1) { index ->
-            val item = task(id = UUID.randomUUID().toString(), updatedAt = index.toLong())
+            val item = task(id = UUID.randomUUID().toString(), updatedAt = index.toLong() + 1L)
             journal.upsert(item)
         }
         assertEquals(NexusDurableTask.MAX_JOURNAL_ENTRIES, journal.list().size)
-        assertEquals(NexusDurableTask.MAX_JOURNAL_ENTRIES.toLong(), journal.list().first().updatedAt)
+        assertEquals(NexusDurableTask.MAX_JOURNAL_ENTRIES.toLong() + 1L, journal.list().first().updatedAt)
     }
 
     private fun task(
@@ -89,7 +93,7 @@ class EncryptedNexusTaskJournalTest {
         endpoint = "https://orchestrator.example/v1",
         requestJson = requestJson,
         status = NexusDurableTaskStatus.QUEUED,
-        createdAt = 100L,
+        createdAt = 1L,
         updatedAt = updatedAt
     )
 }
