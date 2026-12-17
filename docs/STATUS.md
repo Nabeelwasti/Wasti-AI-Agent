@@ -30,7 +30,7 @@
 - WorkManager storage indexing recovers bounded index pages; it is not a general durable chat/agent task scheduler.
 - Speech uses Android on-device recognizer/system offline voices where installed; dedicated bundled neural ASR/TTS model packs are absent.
 - Video extraction samples bounded frames and may transcribe audio; full temporal multimodal understanding is not implemented.
-- Python orchestrator tenant boundaries now include per-tenant provider catalogues, task namespaces and encrypted-memory namespaces. These changes do not automatically certify the canonical Cloudflare Worker gateway as multi-tenant.
+- Python orchestrator tenant boundaries include per-tenant provider catalogues, task namespaces and encrypted-memory namespaces. Cloudflare Worker source now scopes provider catalogues and memory namespaces by authenticated client ID; deployment and production tenant provisioning remain unverified.
 - Python orchestrator SQLite durable tasks remain single-replica and deployment-volume dependent. Android chat is not connected to the server task journal.
 
 ## Remaining production gates — not certified closed
