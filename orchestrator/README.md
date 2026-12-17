@@ -71,7 +71,7 @@ Provider configuration should include a stable ID, `runtime` label, `base_url`, 
 
 Open-weight families such as Llama 3.x, Qwen 2.5/Coder, DeepSeek R1/V3, Mistral 7B/Nemo/Small, Gemma 2/3 and Phi-3.5/Phi-4 are model families, not runtimes. A model is not activated merely because its name appears in a list: pin the exact checkpoint and immutable revision, verify the licence and SHA-256, confirm runtime/architecture support, and benchmark memory, context, heat and latency. Large DeepSeek V3-class weights are not suitable for direct loading on a low-RAM phone; use a separately configured server if the exact licence and provider terms permit it.
 
-## GitHub-backed personal memory snapshots
+## GitHub-backed tenant-scoped encrypted memory snapshots
 
 The optional memory adapter stores client-encrypted snapshots as immutable files in the explicitly public GitHub repository. It does not decrypt the data.
 
@@ -85,7 +85,7 @@ export NEXUS_MEMORY_BRANCH="main"
 export NEXUS_MEMORY_PREFIX="memory/personal/encrypted"
 ```
 
-The repository is public: only ciphertext is stored there. Never put plaintext personal/customer information, `NEXUS_GITHUB_TOKEN` or encryption keys in Git, Android source, browser code, a public SDK or a customer app. The current endpoint is a single personal vault authenticated by the NEXUS API key; it is not a customer multi-tenant memory service. The adapter verifies that the configured GitHub repository remains public and refuses writes if visibility changes.
+The repository is public: only ciphertext is stored there. Never put plaintext personal/customer information, `NEXUS_GITHUB_TOKEN` or encryption keys in Git, Android source, browser code, a public SDK or a customer app. The personal API key uses the personal vault prefix. Customer bearer keys use disjoint `memory/tenants/{tenant_id}/encrypted` prefixes, and the authenticated tenant ID is written into each envelope. A customer key cannot list or retrieve another tenant's snapshots. Keep a separate client-side encryption key for each tenant. GitHub is public, so ciphertext and tenant/path/timing metadata are visible; do not place plaintext or keys in the repository. The adapter verifies that the configured GitHub repository remains public and refuses writes if visibility changes.
 
 Batch records into one AES-256-GCM encrypted snapshot before upload. The server validates the 12-byte nonce and authentication-tag-sized ciphertext, stores the encrypted envelope and returns the Git commit SHA. The Android app must retain its own encrypted local copy for offline use. See [../docs/API.md](../docs/API.md).
 
@@ -118,4 +118,4 @@ The task journal stores bounded request payloads, attempt count, state, checkpoi
 - Keep tenant keys and `NEXUS_TASK_ENCRYPTION_KEY` in a secret manager. Back up the encryption key separately from the database; losing it makes stored task payloads/results unrecoverable. Do not expose keys in Android, public configuration or logs. The legacy `NEXUS_API_KEY` remains the personal tenant key.
 - Cancellation of an active provider request is cooperative. Provider-side work already accepted by a remote service may not be reversible.
 - This queue persists execution state; it does not make inference itself deterministic. An expired lease may cause a request to be retried after a crash. Use provider idempotency support where available before enabling side-effecting tools.
-- Personal GitHub memory snapshots remain a separate personal-only vault; this task queue does not claim to make memory storage multi-tenant.
+- GitHub memory snapshots now have tenant-specific namespaces; this queue still does not provide tenant-wide deletion/export across all external storage providers.
