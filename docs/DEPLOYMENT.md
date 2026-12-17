@@ -25,11 +25,11 @@ The Worker is a protected relay to owner-controlled self-hosted providers. Cloud
 - Authenticated model list: `GET /v1/models`
 - Authenticated chat: `POST /v1/chat/completions`
 - Authenticated hybrid route: `POST /v1/hybrid/chat/completions`
-- Encrypted personal-memory snapshot routes under `/v1/memory/snapshots`
+- Encrypted memory snapshot routes under `/v1/memory/snapshots`: the master key uses the personal namespace; scoped client keys with `memory` scope use isolated `memory/tenants/{client_id}/encrypted` paths
 
-The model catalogue is built from `NEXUS_PROVIDERS_JSON` and includes only enabled, configured, licence-approved self-hosted models. The Worker is not an inference host and does not make models free; provider hardware, bandwidth, licence and operating costs remain the owner's responsibility.
+The personal model catalogue is built from `NEXUS_PROVIDERS_JSON`. Scoped customer keys require a matching per-client catalogue in `NEXUS_TENANT_PROVIDERS_JSON`; missing tenant entries fail closed and never fall back to personal providers. Provider credentials are kept as Worker secrets referenced by each catalogue's `api_key_env`. Both catalogues include only enabled, configured, licence-approved self-hosted models. The Worker is not an inference host and does not make models free; provider hardware, bandwidth, licence and operating costs remain the owner's responsibility.
 
-The Worker health and protected-route smoke tests verify the relay-only deployment policy. The live authenticated chat path still requires a configured `NEXUS_API_KEY` secret and at least one enabled provider in `NEXUS_PROVIDERS_JSON`. Do not mark inference availability as verified until a real authenticated provider request succeeds.
+The Worker health and protected-route smoke tests verify the relay-only deployment policy, not live provider inference or customer tenant provisioning. The personal authenticated chat path requires `NEXUS_API_KEY` and an enabled provider in `NEXUS_PROVIDERS_JSON`. Each customer client key requires its own entry in `NEXUS_TENANT_PROVIDERS_JSON` and separately named upstream secrets. These tenant-isolation changes are in source; no deployment or live cross-tenant acceptance was performed in this continuation. Do not mark inference availability or full multi-tenant isolation as verified until real authenticated requests and cross-tenant tests pass in the deployed Worker.
 
 ## API key policy
 
