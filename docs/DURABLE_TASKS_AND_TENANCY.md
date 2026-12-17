@@ -2,7 +2,7 @@
 
 ## What is implemented
 
-The Python orchestrator includes a SQLite-backed task journal in `orchestrator/app/durable_tasks.py` and authenticated task endpoints in `orchestrator/app/main.py`. The Android chat screen is not yet wired to submit/poll these endpoints automatically; until that client integration is implemented, this is a usable server API and recovery foundation, not end-to-end Android task recovery.
+The Python orchestrator includes a SQLite-backed task journal in `orchestrator/app/durable_tasks.py` and authenticated task endpoints in `orchestrator/app/main.py`. The Android chat screen is not yet wired to submit/poll these endpoints automatically; this remains a server-side durable task API and recovery foundation, not end-to-end Android task recovery.
 
 - Idempotent enqueue scoped by tenant and task ID.
 - Persistent task state, bounded JSON payload, checkpoints, result and error code.
@@ -44,7 +44,7 @@ A worker claims a task and receives a lease. It periodically renews that lease w
 
 ## Security boundary
 
-Tenant identity is derived from a server-side bearer-key mapping, not from model-supplied fields. The task primary key includes tenant ID. Retrieval, cancellation, claiming and checkpointing are tenant/lease scoped. Keys must never be placed in the Android APK or Git. The current GitHub memory snapshot API remains personal-only and is not covered by task tenant isolation.
+Tenant identity is derived from a server-side bearer-key mapping, not from model-supplied fields. The task primary key includes tenant ID. Retrieval, cancellation, claiming and checkpointing are tenant/lease scoped. Keys must never be placed in the Android APK or Git. The GitHub memory snapshot API now resolves the tenant from the bearer credential and writes/reads under disjoint namespaces: memory/personal/encrypted for the personal key and memory/tenants/{tenant_id}/encrypted for customer keys. Snapshot records carry the authenticated tenant scope. This prevents one tenant's API calls from listing or retrieving another tenant's snapshots. The public GitHub repository still exposes ciphertext and path/timing metadata; client-side encryption keys must remain separate per tenant and must never be stored in the repository or server configuration.
 
 ## Queue monitoring and alert runbook
 
@@ -66,3 +66,11 @@ The metrics endpoint is an observability primitive, not a complete alerting serv
 - Configure per-customer secrets in the production secret manager and rotate them.
 - Add production metrics/alerts for queue age, retries, lease expiry, dead-letter failures and tenant-level consumption.
 - Migrate to a shared database before enabling more than one orchestrator replica.
+
+
+## Tenant API boundary (current)
+- /v1/tasks and task read/cancel remain tenant-scoped through NEXUS_TENANT_KEYS_JSON; the personal NEXUS_API_KEY maps to the personal tenant.
+- /v1/memory/snapshots now uses the same tenant identity and a separate GitHub content prefix for each tenant. Tenant scope is written into the encrypted snapshot envelope.
+- /v1/chat/completions, /v1/agents, and /v1/models accept tenant credentials. Provider/model configuration is currently shared globally through NEXUS_AGENTS_JSON; provider credentials are resolved server-side through environment variable names and are never returned in model responses. This is shared-service tenancy, not per-tenant provider configuration, quotas, or billing.
+- Master-only operational routes, queue metrics, and tenant purge remain protected by NEXUS_API_KEY.
+- Tenant data isolation is not a claim of full enterprise multi-tenancy. A complete deployment still needs per-tenant provider configuration and usage limits, audit retention, tenant-wide export/deletion covering every storage provider, external backup isolation, and security review of all logs and operational tooling.
