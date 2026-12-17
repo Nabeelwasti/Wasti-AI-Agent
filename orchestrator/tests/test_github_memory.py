@@ -188,3 +188,12 @@ def test_tenant_memory_stores_use_disjoint_validated_prefixes(monkeypatch):
 def test_personal_memory_prefix_remains_backward_compatible(monkeypatch):
     configure_memory(monkeypatch)
     assert GitHubMemoryStore(tenant_id="personal").prefix == "memory/personal/encrypted"
+
+
+def test_reserved_personal_tenant_and_overlapping_memory_prefix_are_rejected(monkeypatch):
+    configure_memory(monkeypatch)
+    with pytest.raises(GitHubMemoryError, match="reserved tenant"):
+        GitHubMemoryStore(tenant_id="PERSONAL")
+    monkeypatch.setenv("NEXUS_MEMORY_TENANT_PREFIX", "memory/personal/encrypted")
+    with pytest.raises(GitHubMemoryError, match="overlaps"):
+        GitHubMemoryStore(tenant_id="customer-a")
