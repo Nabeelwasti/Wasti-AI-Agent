@@ -219,7 +219,7 @@ def test_batch_tasks_execute_concurrently_with_a_configurable_bound(monkeypatch)
 
 
 def test_batch_task_failure_does_not_cancel_other_tasks(monkeypatch):
-    async def fake_chat(request):
+    async def fake_chat(request, authorization=None):
         if "task failed" in request.messages[0].content:
             raise HTTPException(status_code=503, detail="Provider temporarily unavailable")
         await asyncio.sleep(0)
