@@ -450,3 +450,44 @@ def test_tenant_task_purge_is_master_only_confirmed_and_requires_drained_queue(t
     assert response.status_code == 200
     assert response.json()["deleted_task_records"] == 1
     assert store.get("customer-a", "terminal-task") is None
+
+
+def test_tenant_memory_write_is_scoped_to_authenticated_tenant(monkeypatch):
+    from datetime import datetime, timezone
+    import uuid
+
+    captured = {}
+    class FakeTenantMemoryStore:
+        def __init__(self, tenant_id=None):
+            captured["tenant_id"] = tenant_id
+        async def save(self, record):
+            captured["record"] = record
+            return {"snapshot_id": record["record_id"], "commit_sha": "a" * 40, "path": "tenant/path"}
+
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"customer-a": "tenant-secret-" + "a" * 40}))
+    monkeypatch.setattr("app.main.GitHubMemoryStore", FakeTenantMemoryStore)
+    payload = {
+        "snapshot_id": str(uuid.uuid4()),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "key_id": "pbkdf2-sha256-600k-v1",
+        "kdf": "PBKDF2-HMAC-SHA256",
+        "iterations": 600000,
+        "salt": "AAAAAAAAAAAAAAAAAAAAAA",
+        "nonce": "YWJjZGVmZ2hpamts",
+        "ciphertext": "MDEyMzQ1Njc4OWFiY2RlZg",
+    }
+    response = client.post(
+        "/v1/memory/snapshots",
+        headers={"Authorization": "Bearer " + "tenant-secret-" + "a" * 40},
+        json=payload,
+    )
+    assert response.status_code == 201
+    assert captured["tenant_id"] == "customer-a"
+    assert captured["record"]["tenant_scope"] == "customer-a"
+
+
+def test_personal_master_key_cannot_be_confused_with_customer_tenant(monkeypatch):
+    from app.main import tenant_id_from_authorization
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"customer-a": "tenant-secret-" + "a" * 40}))
+    assert tenant_id_from_authorization("Bearer " + os.environ["NEXUS_API_KEY"]) == "personal"
+    assert tenant_id_from_authorization("Bearer " + "tenant-secret-" + "a" * 40) == "customer-a"
