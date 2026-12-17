@@ -1673,6 +1673,9 @@ test("scoped tenant memory uses an isolated GitHub prefix and tenant envelope", 
   const clientKey = "nexus-memory-tenant-key-0123456789abcdef";
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientKey));
   const sha256 = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+  const otherKey = "nexus-other-memory-tenant-key-0123456789";
+  const otherDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(otherKey));
+  const otherSha256 = [...new Uint8Array(otherDigest)].map(value => value.toString(16).padStart(2, "0")).join("");
   const stored = new Map();
   const paths = [];
   globalThis.fetch = async (input, init = {}) => {
@@ -1702,12 +1705,12 @@ test("scoped tenant memory uses an isolated GitHub prefix and tenant envelope", 
     ...env,
     NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [
       { id: "mobile-app", sha256, scopes: ["memory"] },
-      { id: "other-app", sha256: "f".repeat(64), scopes: ["memory"] },
+      { id: "other-app", sha256: otherSha256, scopes: ["memory"] },
     ] }),
   };
-  const request = (path, method = "GET", body = undefined) => new Request("https://nexus.example" + path, {
+  const request = (path, method = "GET", body = undefined, key = clientKey) => new Request("https://nexus.example" + path, {
     method,
-    headers: { Authorization: "Bearer " + clientKey, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    headers: { Authorization: "Bearer " + key, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   try {
@@ -1721,6 +1724,11 @@ test("scoped tenant memory uses an isolated GitHub prefix and tenant envelope", 
     assert.equal((await listed.json()).data.length, 1);
     assert.equal(paths.some(path => path.includes("/memory/personal/encrypted")), false);
     assert.equal(paths.some(path => path.includes("/memory/tenants/mobile-app/encrypted")), true);
+    const otherList = await worker.fetch(request("/v1/memory/snapshots", "GET", undefined, otherKey), configured);
+    assert.equal(otherList.status, 200);
+    assert.deepEqual((await otherList.json()).data, []);
+    const crossTenantRead = await worker.fetch(request("/v1/memory/snapshots/" + snapshotId, "GET", undefined, otherKey), configured);
+    assert.equal(crossTenantRead.status, 404);
   } finally {
     globalThis.fetch = originalFetch;
   }
