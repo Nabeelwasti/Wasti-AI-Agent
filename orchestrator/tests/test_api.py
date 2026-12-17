@@ -491,3 +491,26 @@ def test_personal_master_key_cannot_be_confused_with_customer_tenant(monkeypatch
     monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"customer-a": "tenant-secret-" + "a" * 40}))
     assert tenant_id_from_authorization("Bearer " + os.environ["NEXUS_API_KEY"]) == "personal"
     assert tenant_id_from_authorization("Bearer " + "tenant-secret-" + "a" * 40) == "customer-a"
+
+
+def test_tenant_key_can_use_stateless_chat_without_master_key(monkeypatch):
+    monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"customer-a": "tenant-secret-" + "a" * 40}))
+    monkeypatch.setenv("NEXUS_AGENTS_JSON", json.dumps({
+        "shared-local": {
+            "model": "local-model",
+            "base_url": "https://inference.example/v1",
+            "capabilities": ["chat"],
+            "commercial_allowed": True,
+            "license_status": "verified",
+        }
+    }))
+    async def fake_call(agent_id, config, messages, temperature, max_tokens):
+        return {"agent": agent_id, "model": config["model"], "content": "tenant response"}
+    monkeypatch.setattr("app.main.call_agent", fake_call)
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer " + "tenant-secret-" + "a" * 40},
+        json={"model": "shared-local", "messages": [{"role": "user", "content": "hello"}]},
+    )
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == "tenant response"
