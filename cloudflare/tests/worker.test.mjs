@@ -677,10 +677,10 @@ test("scoped per-application keys can use self-hosted chat but cannot access per
   const configured = {
     ...env,
     PRIVATE_HOST_KEY: "private-host-secret",
-    NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+    NEXUS_TENANT_PROVIDERS_JSON: JSON.stringify({ "mobile-app": { providers: [{
       id: "private-host", base_url: "https://inference.example/v1", api_key_env: "PRIVATE_HOST_KEY",
       models: [{ id: "private-qwen", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] }],
-    }] }),
+    }] } }),
     NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [{ id: "mobile-app", sha256, scopes: ["models", "chat"] }] }),
   };
   const clientRequest = (path, method = "GET", body = undefined) => new Request("https://nexus.example" + path, {
