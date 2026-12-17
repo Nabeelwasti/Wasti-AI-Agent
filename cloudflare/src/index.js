@@ -1519,7 +1519,7 @@ export default {
 
     try {
       if (url.pathname === "/v1/memory/snapshots" || url.pathname.startsWith("/v1/memory/snapshots/")) {
-        const memoryResponse = await memorySnapshots(request, env, headers, url, authorization);
+        const memoryResponse = await memorySnapshots(request, env, headers, url, authorizationContext);
         if (memoryResponse) return memoryResponse;
       }
       if (request.method === "GET" && url.pathname === "/v1/models") {
