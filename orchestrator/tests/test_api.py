@@ -335,6 +335,7 @@ def test_customer_task_key_can_read_model_catalogue_but_not_master_operations(mo
     monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({
         "customer-a": "customer-a-secret-" + "a" * 40,
     }))
+    monkeypatch.setenv("NEXUS_TENANT_AGENTS_JSON", json.dumps({"customer-a": {}}))
     headers = {"Authorization": "Bearer customer-a-secret-" + "a" * 40}
     with TestClient(app) as isolated_client:
         assert isolated_client.get("/v1/models", headers=headers).status_code == 200
