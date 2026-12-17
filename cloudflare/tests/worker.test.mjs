@@ -681,7 +681,7 @@ test("scoped per-application keys can use self-hosted chat but cannot access per
       id: "private-host", base_url: "https://inference.example/v1", api_key_env: "PRIVATE_HOST_KEY",
       models: [{ id: "private-qwen", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] }],
     }] }),
-    NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [{ id: "mobile-app", sha256, scopes: ["models", "chat", "memory"] }] }),
+    NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [{ id: "mobile-app", sha256, scopes: ["models", "chat"] }] }),
   };
   const clientRequest = (path, method = "GET", body = undefined) => new Request("https://nexus.example" + path, {
     method,
@@ -1664,4 +1664,79 @@ test("batch rejects streaming and unapproved device-tool flows before provider d
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+
+test("scoped tenant memory uses an isolated GitHub prefix and tenant envelope", async () => {
+  const originalFetch = globalThis.fetch;
+  const clientKey = "nexus-memory-tenant-key-0123456789abcdef";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientKey));
+  const sha256 = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+  const stored = new Map();
+  const paths = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(input);
+    paths.push(url.pathname);
+    if (url.pathname === "/repos/Nabeelwasti/Wasti-AI-Agent") return Response.json({ private: false });
+    if (url.pathname.endsWith("/memory/tenants/mobile-app/encrypted") && (init.method || "GET") === "GET") {
+      return Response.json([...stored.entries()].map(([name, value]) => ({ name, type: "file", sha: value.sha })));
+    }
+    if (url.pathname.endsWith("/memory/tenants/other-app/encrypted") && (init.method || "GET") === "GET") {
+      return Response.json([]);
+    }
+    if (url.pathname.endsWith(".json") && init.method === "PUT") {
+      const filename = url.pathname.split("/").pop();
+      const record = JSON.parse(atob(JSON.parse(init.body).content));
+      stored.set(filename, { record, sha: "a".repeat(40) });
+      return Response.json({ commit: { sha: "b".repeat(40) } }, { status: 201 });
+    }
+    const filename = url.pathname.split("/").pop();
+    if (stored.has(filename) && (init.method || "GET") === "GET") {
+      const record = stored.get(filename).record;
+      return Response.json({ encoding: "base64", content: btoa(JSON.stringify(record)) });
+    }
+    throw new Error("Unexpected mocked GitHub request: " + url.pathname);
+  };
+  const configured = {
+    ...env,
+    NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [
+      { id: "mobile-app", sha256, scopes: ["memory"] },
+      { id: "other-app", sha256: "f".repeat(64), scopes: ["memory"] },
+    ] }),
+  };
+  const request = (path, method = "GET", body = undefined) => new Request("https://nexus.example" + path, {
+    method,
+    headers: { Authorization: "Bearer " + clientKey, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  try {
+    const write = await worker.fetch(request("/v1/memory/snapshots", "POST", encryptedInput()), configured);
+    assert.equal(write.status, 201);
+    const result = await write.json();
+    assert.match(result.path, /^memory\/tenants\/mobile-app\/encrypted\//);
+    const filename = result.path.split("/").pop();
+    assert.equal(stored.get(filename).record.tenant_scope, "mobile-app");
+    const listed = await worker.fetch(request("/v1/memory/snapshots"), configured);
+    assert.equal((await listed.json()).data.length, 1);
+    assert.equal(paths.some(path => path.includes("/memory/personal/encrypted")), false);
+    assert.equal(paths.some(path => path.includes("/memory/tenants/mobile-app/encrypted")), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("client keys with unsafe tenant identifiers fail closed", async () => {
+  const clientKey = "nexus-unsafe-tenant-key-0123456789";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientKey));
+  const sha256 = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+  const configured = {
+    ...env,
+    NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [{ id: "../personal", sha256, scopes: ["memory"] }] }),
+  };
+  const response = await worker.fetch(new Request("https://nexus.example/v1/memory/snapshots", {
+    headers: { Authorization: "Bearer " + clientKey },
+  }), configured);
+  assert.equal(response.status, 503);
 });
