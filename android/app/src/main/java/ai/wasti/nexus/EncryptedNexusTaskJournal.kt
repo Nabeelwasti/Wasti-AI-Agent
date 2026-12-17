@@ -145,7 +145,7 @@ internal class EncryptedNexusTaskJournal(
     private fun allowedTransitions(status: NexusDurableTaskStatus): Set<NexusDurableTaskStatus> = when (status) {
         NexusDurableTaskStatus.QUEUED -> setOf(NexusDurableTaskStatus.SUBMITTED, NexusDurableTaskStatus.CANCELLED)
         NexusDurableTaskStatus.SUBMITTED -> setOf(NexusDurableTaskStatus.RUNNING, NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
-        NexusDurableTaskStatus.RUNNING -> setOf(NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
+        NexusDurableTaskStatus.RUNNING -> setOf(NexusDurableTaskStatus.SUBMITTED, NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.FAILED, NexusDurableTaskStatus.CANCELLED)
         NexusDurableTaskStatus.FAILED -> setOf(NexusDurableTaskStatus.QUEUED, NexusDurableTaskStatus.CANCELLED)
         NexusDurableTaskStatus.COMPLETED, NexusDurableTaskStatus.CANCELLED -> emptySet()
     }
