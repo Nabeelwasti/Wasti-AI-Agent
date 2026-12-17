@@ -190,6 +190,7 @@ def tenant_id_from_authorization(authorization: str | None) -> str:
             isinstance(tenant_id, str) and 1 <= len(tenant_id) <= 128
             and tenant_id[0].isalnum()
             and all(character.isalnum() or character in "._-" for character in tenant_id)
+            and tenant_id.lower() != "personal"
         )
         if not valid_id or not isinstance(tenant_key, str) or len(tenant_key) < 32:
             raise HTTPException(status_code=503, detail="Tenant authentication is misconfigured")
