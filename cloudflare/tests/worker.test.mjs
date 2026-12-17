@@ -1836,3 +1836,18 @@ test("tenant provider catalogue never falls back to the personal provider list",
   }), configured);
   assert.equal(chat.status, 503);
 });
+
+
+test("client identifier personal is reserved for the master key", async () => {
+  const clientKey = "nexus-reserved-personal-client-key-012345";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientKey));
+  const sha256 = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+  const configured = {
+    ...env,
+    NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [{ id: "personal", sha256, scopes: ["models", "chat", "memory"] }] }),
+  };
+  const response = await worker.fetch(new Request("https://nexus.example/v1/memory/snapshots", {
+    headers: { Authorization: "Bearer " + clientKey },
+  }), configured);
+  assert.equal(response.status, 503);
+});
