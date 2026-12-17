@@ -1809,3 +1809,30 @@ test("tenant model catalogues and provider secrets are isolated by client identi
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("tenant provider catalogue never falls back to the personal provider list", async () => {
+  const clientKey = "nexus-no-fallback-tenant-key-0123456789";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientKey));
+  const sha256 = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+  const configured = {
+    ...env,
+    PERSONAL_PROVIDER_KEY: "personal-upstream-secret",
+    NEXUS_PROVIDERS_JSON: JSON.stringify({ providers: [{
+      id: "personal-provider", base_url: "https://personal.example/v1", api_key_env: "PERSONAL_PROVIDER_KEY",
+      models: [{ id: "personal-model", enabled: true, commercial_allowed: true, license_status: "verified", capabilities: ["chat"] }],
+    }] }),
+    NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [{ id: "new-tenant", sha256, scopes: ["models", "chat"] }] }),
+  };
+  const request = (path, method = "GET", body = undefined) => new Request("https://nexus.example" + path, {
+    method,
+    headers: { Authorization: "Bearer " + clientKey, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const catalogue = await worker.fetch(request("/v1/models"), configured);
+  assert.equal(catalogue.status, 503);
+  const chat = await worker.fetch(request("/v1/chat/completions", "POST", {
+    model: "personal-model", messages: [{ role: "user", content: "must not reach personal provider" }], stream: false,
+  }), configured);
+  assert.equal(chat.status, 503);
+});
