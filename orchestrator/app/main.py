@@ -360,7 +360,7 @@ async def healthz():
     return {"status": "ok", "service": "wasti-nexus-orchestrator", "version": APP_VERSION}
 
 
-@app.get("/v1/agents", dependencies=[Depends(authenticate)])
+@app.get("/v1/agents", dependencies=[Depends(authenticate_task)])
 async def list_agents():
     cfg = agents_config()
     return {
@@ -380,7 +380,7 @@ async def list_agents():
     }
 
 
-@app.get("/v1/models", dependencies=[Depends(authenticate)])
+@app.get("/v1/models", dependencies=[Depends(authenticate_task)])
 async def list_models():
     cfg = agents_config()
     eligible = [(key, value) for key, value in cfg.items() if model_allowed(value)]
@@ -442,7 +442,7 @@ async def get_memory_snapshot(snapshot_id: str, authorization: str | None = Head
         detail = "Encrypted memory snapshot not found" if status == 404 else "Encrypted memory service unavailable"
         raise HTTPException(status_code=status, detail=detail) from exc
 
-@app.post("/v1/chat/completions", dependencies=[Depends(authenticate)])
+@app.post("/v1/chat/completions", dependencies=[Depends(authenticate_task)])
 async def chat_completions(req: ChatRequest):
     if req.stream:
         raise HTTPException(status_code=400, detail="Streaming is not implemented yet; set stream=false")
@@ -715,7 +715,7 @@ async def cancel_durable_task(task_id: str, authorization: str | None = Header(d
     return {"object": "nexus.task", **task_status_payload(task)}
 
 
-@app.post("/v1/tasks/batch", dependencies=[Depends(authenticate)])
+@app.post("/v1/tasks/batch", dependencies=[Depends(authenticate_task)])
 async def run_task_batch(req: NexusBatchRequest):
     """Run up to eight independent chat/agent tasks concurrently with isolated outcomes."""
     task_ids = [task.task_id for task in req.tasks]
