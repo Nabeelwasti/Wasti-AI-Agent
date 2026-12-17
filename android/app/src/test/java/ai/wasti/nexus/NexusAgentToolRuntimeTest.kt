@@ -91,6 +91,47 @@ class NexusAgentToolRuntimeTest {
         }
     }
 
+
+    @Test
+    fun parserRejectsNonStringArgumentsInsteadOfCrashingDuringApprovalPreview() {
+        assertThrows(IllegalArgumentException::class.java) {
+            NexusAgentToolRuntime.parse(
+                toolCall("call_7", "nexus_search_contacts", """{"query":42}"""),
+                localOnly = true
+            )
+        }
+    }
+
+    @Test
+    fun parserRejectsBlankAndOverlongStringArguments() {
+        assertThrows(IllegalArgumentException::class.java) {
+            NexusAgentToolRuntime.parse(
+                toolCall("call_8", "nexus_search_contacts", """{"query":"   "}"""),
+                localOnly = true
+            )
+        }
+        val overlong = JSONObject().put("query", "x".repeat(201)).toString()
+        assertThrows(IllegalArgumentException::class.java) {
+            NexusAgentToolRuntime.parse(toolCall("call_9", "nexus_search_contacts", overlong), localOnly = true)
+        }
+    }
+
+    @Test
+    fun parserRejectsUnsupportedNavigationAndScrollEnumsBeforeApproval() {
+        assertThrows(IllegalArgumentException::class.java) {
+            NexusAgentToolRuntime.parse(
+                toolCall("call_10", "nexus_navigate", """{"action":"factory-reset"}"""),
+                localOnly = true
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            NexusAgentToolRuntime.parse(
+                toolCall("call_11", "nexus_scroll", """{"direction":"up"}"""),
+                localOnly = true
+            )
+        }
+    }
+
     private fun toolCall(id: String, name: String, arguments: String): JSONObject =
         JSONObject()
             .put("id", id)
