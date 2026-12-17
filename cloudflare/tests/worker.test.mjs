@@ -1851,3 +1851,19 @@ test("client identifier personal is reserved for the master key", async () => {
   }), configured);
   assert.equal(response.status, 503);
 });
+
+
+test("tenant memory prefix cannot overlap the personal vault path", async () => {
+  const clientKey = "nexus-memory-overlap-key-0123456789";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clientKey));
+  const sha256 = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+  const configured = {
+    ...env,
+    NEXUS_MEMORY_TENANT_PREFIX: "memory/personal/encrypted",
+    NEXUS_CLIENT_KEYS_JSON: JSON.stringify({ keys: [{ id: "tenant-a", sha256, scopes: ["memory"] }] }),
+  };
+  const response = await worker.fetch(new Request("https://nexus.example/v1/memory/snapshots", {
+    headers: { Authorization: "Bearer " + clientKey },
+  }), configured);
+  assert.equal(response.status, 503);
+});
