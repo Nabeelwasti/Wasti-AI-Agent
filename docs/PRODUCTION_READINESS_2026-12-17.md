@@ -1,7 +1,7 @@
 # WASTI NEXUS production readiness — 2026-12-17
 
 Repository: https://github.com/Nabeelwasti/Wasti-AI-Agent  
-Mainline at review: `7d96fbe6fb75f43fb4c581c9a54ecbcd863dae30`  
+Mainline at review: `e4a36ad8b2ac5058f1a1ea5e58287273ebc1b797`  
 Latest published Android release: `v0.5.54` (`versionCode 59`)
 
 ## Verified release evidence
@@ -21,9 +21,11 @@ The optional Python orchestrator now supports stronger tenant boundaries:
 - Tenant identity is resolved from server-side bearer-key mapping. Customer task queue operations remain tenant-scoped.
 - Encrypted GitHub memory snapshots use disjoint personal and customer prefixes. Snapshot routes resolve the authenticated tenant and stamp that tenant scope into the record.
 - Master-only operational queue metrics and tenant task purge remain protected by the personal/master API key.
-- Cloudflare Worker source now scopes provider catalogues through `NEXUS_TENANT_PROVIDERS_JSON` and encrypted memory through client IDs with explicit `memory` scope. Provider lookup, Auto/Hybrid/single/stream/batch paths receive the authenticated tenant identity. Cross-tenant Worker regression tests cover model visibility, upstream provider secrets and memory namespace isolation.
+- Cloudflare Worker source now scopes provider catalogues through `NEXUS_TENANT_PROVIDERS_JSON` and encrypted memory through client IDs with explicit `memory` scope. Provider lookup, Auto/Hybrid/single/stream/batch paths receive the authenticated tenant identity. Cross-tenant Worker regression tests have been added for model visibility, upstream provider secrets, fail-closed provider lookup and memory namespace isolation; the corresponding CI run is pending.
 - Environment and deployment documentation has been updated.
-- Orchestrator CI passed on the current mainline documentation commit: https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49942525082
+- Orchestrator CI passed on commit `7d96fbe`: https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49942525082
+- Worker/Android main CI for source and test commit `58de53a` is pending: https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49943709949
+- CodeQL for the latest code-bearing changes is in progress: https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49943779501
 
 Important deployment boundary: the canonical online gateway documented in `docs/DEPLOYMENT.md` is the Cloudflare Worker. Its source now supports per-client provider catalogues through `NEXUS_TENANT_PROVIDERS_JSON` and isolated encrypted-memory namespaces for client keys explicitly granted the `memory` scope. The Python orchestrator has parallel tenant-scoped provider/task/memory support. These are source-level capabilities; no Cloudflare deployment or production secret/client-key provisioning was performed in this continuation. The live Worker must not be described as multi-tenant until the new source is deployed, each tenant is configured, and cross-tenant tests/security review pass.
 
