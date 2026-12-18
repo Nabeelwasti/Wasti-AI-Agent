@@ -200,19 +200,19 @@ jobs:
           "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
           grep -F "android:extractNativeLibs" "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
           grep -F "0xffffffff" "$RUNNER_TEMP/wasti-nexus-manifest-tree.txt"
-          APK_DIR="$(dirname "$APK")"
-          APK_NAME="$(basename "$APK")"
-          (cd "$APK_DIR" && sha256sum "$APK_NAME") > "$APK.sha256"
-          (cd "$APK_DIR" && sha256sum -c "$APK_NAME.sha256")
+          sha256sum "$APK" > "$APK.sha256"
+          sha256sum -c "$APK.sha256"
+          EMULATOR_STATUS="$(cat android/app/build/outputs/apk/release/emulator-upgrade-test.txt)"
+          APK_SHA256="$(cut -d ' ' -f 1 "$APK.sha256")"
           {
             echo "Package: ai.wasti.nexus"
             echo "Version: $CURRENT_VERSION_NAME (versionCode $CURRENT_VERSION_CODE)"
             echo "Minimum Android API: 33 (Android 13)"
             echo "Target Android API: 36"
             echo "Native library extraction: enabled"
-            echo "Emulator upgrade test: $(cat android/app/build/outputs/apk/release/emulator-upgrade-test.txt)"
+            echo "Emulator upgrade test: $EMULATOR_STATUS"
             grep -E "^(native-code|sdkVersion|targetSdkVersion):" "$BADGING"
-            echo "APK SHA-256: $(cut -d ' ' -f 1 "$APK.sha256")"
+            echo "APK SHA-256: $APK_SHA256"
           } > android/app/build/outputs/apk/release/release-verification.txt
       - name: Report emulator upgrade evidence without masking a real app failure
         if: always() && github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
