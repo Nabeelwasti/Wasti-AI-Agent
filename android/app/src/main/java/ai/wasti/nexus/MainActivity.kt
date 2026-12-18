@@ -921,7 +921,11 @@ class MainActivity : ComponentActivity() {
                 // Release GGUF before initializing LiteRT-LM: never hold two large models at once.
                 if (localEngineDelegate.isInitialized()) runCatching { localEngine.cleanUp() }
                 try {
-                    liteRtRuntime.load(model.absolutePath)
+                    val backendPreference = NexusLiteRtBackendPreference.fromStored(
+                        prefs.getString("litert_backend_preference", "auto")
+                    )
+                    val backendUsed = liteRtRuntime.load(model.absolutePath, backendPreference)
+                    prefs.edit().putString("litert_backend_last", backendUsed.key).apply()
                 } catch (error: OutOfMemoryError) {
                     runCatching { liteRtRuntime.unload() }
                     throw IllegalStateException(
@@ -1468,6 +1472,16 @@ private fun NexusScreen(
     var parallelTasksBusy by remember { mutableStateOf(false) }
     var autoMode by remember { mutableStateOf(false) }
     var offlineMode by remember { mutableStateOf(true) }
+    var liteRtBackendPreference by remember {
+        mutableStateOf(
+            NexusLiteRtBackendPreference.fromStored(
+                context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
+                    .getString("litert_backend_preference", "auto")
+            )
+        )
+    }
+    var liteRtBackendMenuExpanded by remember { mutableStateOf(false) }
+    var activeLiteRtBackend by remember { mutableStateOf("") }
     var autoStartTermux by remember {
         mutableStateOf(context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
             .getBoolean("auto_start_termux", false) && termuxKey.length >= 32)
@@ -1517,6 +1531,16 @@ private fun NexusScreen(
     val clipboardManager = LocalClipboardManager.current
     val configuredRemoteModelCount = NexusRuntimePolicy.configuredRemoteBrainCount(remoteModels)
     val remoteHybridAvailable = NexusRuntimePolicy.supportsHybrid(remoteModels)
+    LaunchedEffect(localReady, loadedModelPath) {
+        activeLiteRtBackend = if (
+            localReady && NexusModelFormatPolicy.detect(loadedModelPath) == NexusModelFormat.LITERTLM
+        ) {
+            context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
+                .getString("litert_backend_last", "").orEmpty()
+        } else {
+            ""
+        }
+    }
     val scope = rememberCoroutineScope()
     BackHandler(enabled = settingsExpanded || drawerState.isOpen) {
         if (drawerState.isOpen) {
@@ -3406,8 +3430,41 @@ private fun NexusScreen(
                     )
                 }
                                 Text(
-                    "Only GGUF is supported by the current local runtime. Model loading checks available RAM, but real fit and speed still depend on your phone and the selected quantization.",
+                    "GGUF models use the native Android runtime; .litertlm models use LiteRT-LM. Hardware acceleration is best-effort and depends on the exact model, Android build and device support.",
                     style = MaterialTheme.typography.bodySmall
+                )
+                Text("LITERT-LM BACKEND", style = MaterialTheme.typography.titleSmall)
+                Box {
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = { liteRtBackendMenuExpanded = true }
+                    ) { Text(liteRtBackendPreference.label) }
+                    DropdownMenu(
+                        expanded = liteRtBackendMenuExpanded,
+                        onDismissRequest = { liteRtBackendMenuExpanded = false }
+                    ) {
+                        NexusLiteRtBackendPreference.values().forEach { choice ->
+                            DropdownMenuItem(
+                                text = { Text(choice.label) },
+                                onClick = {
+                                    liteRtBackendPreference = choice
+                                    context.getSharedPreferences("nexus-config", android.content.Context.MODE_PRIVATE)
+                                        .edit().putString("litert_backend_preference", choice.key).apply()
+                                    liteRtBackendMenuExpanded = false
+                                    answer = "LiteRT-LM backend preference saved. Unload and reload the .litertlm model to apply it."
+                                }
+                            )
+                        }
+                    }
+                }
+                Text(
+                    if (activeLiteRtBackend.isNotBlank()) {
+                        "Active backend: ${activeLiteRtBackend.uppercase()}. The preference applies only to .litertlm models."
+                    } else {
+                        "Auto tries GPU → NPU → CPU. NPU-first and GPU-first preferences fall back safely; CPU-only disables accelerator attempts."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (!offlineMode) {

@@ -35,8 +35,13 @@ internal class NexusLiteRtLmRuntime(
     private var engine: Engine? = null
     private var conversation: com.google.ai.edge.litertlm.Conversation? = null
     private var closed = false
+    @Volatile var activeBackend: NexusLiteRtBackendKind? = null
+        private set
 
-    suspend fun load(modelPath: String) = withContext(dispatcher) {
+    suspend fun load(
+        modelPath: String,
+        preference: NexusLiteRtBackendPreference = NexusLiteRtBackendPreference.AUTO
+    ): NexusLiteRtBackendKind = withContext(dispatcher) {
         check(!closed) { "LiteRT-LM runtime has been closed." }
         val model = File(modelPath).canonicalFile
         require(model.isFile && model.extension.equals("litertlm", ignoreCase = true)) {
@@ -45,30 +50,78 @@ internal class NexusLiteRtLmRuntime(
         require(model.length() > 1024L * 1024L) { "The selected LiteRT-LM model file is too small." }
 
         closeResources()
-        val candidate = Engine(EngineConfig(modelPath = model.absolutePath, backend = Backend.CPU(), cacheDir = cacheDir.absolutePath))
-        // LiteRT-LM documents that an Engine whose initialize() failed must not be closed.
-        candidate.initialize()
-        try {
-            val candidateConversation = candidate.createConversation(
-                ConversationConfig(
-                    systemInstruction = Contents.of(
-                        "You are WASTI NEXUS, a capable, friendly and practical assistant. " +
-                            "Answer directly in the user's language, including Urdu or Roman Urdu. " +
-                            "Use natural wording and useful examples. Never invent facts, sources or actions. " +
-                            "You may request a listed phone tool when it is genuinely needed. " +
-                            "A tool request is not an action: NEXUS will show it to the user for approval. " +
-                            "Never claim a phone action succeeded unless its tool result confirms it."
-                    ),
-                    tools = NexusLiteRtLmToolProvider.create(),
-                    automaticToolCalling = false
+        val failures = mutableListOf<String>()
+        for (kind in NexusLiteRtBackendPolicy.candidates(preference)) {
+            var candidate: Engine? = null
+            var initialized = false
+            try {
+                val backend = when (kind) {
+                    NexusLiteRtBackendKind.NPU -> Backend.NPU(
+                        nativeLibraryDir = appContext.applicationInfo.nativeLibraryDir
+                    )
+                    NexusLiteRtBackendKind.GPU -> Backend.GPU()
+                    NexusLiteRtBackendKind.CPU -> Backend.CPU()
+                }
+                val attemptEngine = Engine(
+                    EngineConfig(
+                        modelPath = model.absolutePath,
+                        backend = backend,
+                        cacheDir = cacheDir.absolutePath
+                    )
                 )
-            )
-            engine = candidate
-            conversation = candidateConversation
-        } catch (error: Throwable) {
-            runCatching { candidate.close() }
-            throw error
+                candidate = attemptEngine
+                // LiteRT-LM documents that an Engine whose initialize() failed must not be closed.
+                attemptEngine.initialize()
+                initialized = true
+                val candidateConversation = attemptEngine.createConversation(
+                    ConversationConfig(
+                        systemInstruction = Contents.of(
+                            "You are WASTI NEXUS, a capable, friendly and practical assistant. " +
+                                "Answer directly in the user's language, including Urdu or Roman Urdu. " +
+                                "Use natural wording and useful examples. Never invent facts, sources or actions. " +
+                                "You may request a listed phone tool when it is genuinely needed. " +
+                                "A tool request is not an action: NEXUS will show it to the user for approval. " +
+                                "Never claim a phone action succeeded unless its tool result confirms it."
+                        ),
+                        tools = NexusLiteRtLmToolProvider.create(),
+                        automaticToolCalling = false
+                    )
+                )
+                engine = attemptEngine
+                conversation = candidateConversation
+                activeBackend = kind
+                android.util.Log.i(
+                    "NexusLiteRtLm",
+                    "Initialized .litertlm model using ${kind.label} backend."
+                )
+                return@withContext kind
+            } catch (error: OutOfMemoryError) {
+                if (initialized) runCatching { candidate?.close() }
+                throw IllegalStateException(
+                    "LiteRT-LM ran out of memory while initializing the ${kind.label} backend. " +
+                        "The installed model was kept. Try CPU-only or a smaller quantized model.",
+                    error
+                )
+            } catch (error: LinkageError) {
+                if (initialized) runCatching { candidate?.close() }
+                failures += "${kind.key}:${error.javaClass.simpleName}"
+                android.util.Log.w(
+                    "NexusLiteRtLm",
+                    "Backend ${kind.label} is unavailable; trying fallback (${error.javaClass.simpleName})."
+                )
+            } catch (error: Exception) {
+                if (initialized) runCatching { candidate?.close() }
+                failures += "${kind.key}:${error.javaClass.simpleName}"
+                android.util.Log.w(
+                    "NexusLiteRtLm",
+                    "Backend ${kind.label} failed; trying fallback (${error.javaClass.simpleName})."
+                )
+            }
         }
+        throw IllegalStateException(
+            "LiteRT-LM could not initialize using the available backends (${failures.joinToString()}). " +
+                "Try CPU-only or a smaller compatible model."
+        )
     }
 
     suspend fun send(
@@ -168,7 +221,7 @@ internal class NexusLiteRtLmRuntime(
                                     runCatching {
                                         NexusActionAuditStore.append(appContext, draft.name, "FAILED", "Local tool execution failed; sensitive details were not stored.")
                                     }
-                                    "The approved action failed safely: ${error.message.orEmpty().take(240)}"
+                                    "The approved action failed safely. Sensitive system error details were withheld."
                                 }
                             }
                         }
@@ -196,6 +249,7 @@ internal class NexusLiteRtLmRuntime(
         runCatching { activeConversation?.close() }
         val activeEngine = engine
         engine = null
+        activeBackend = null
         runCatching { activeEngine?.close() }
     }
 
