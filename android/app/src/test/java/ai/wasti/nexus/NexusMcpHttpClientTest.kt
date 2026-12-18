@@ -7,6 +7,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class NexusMcpHttpClientTest {
     private lateinit var server: MockWebServer
@@ -31,7 +32,11 @@ class NexusMcpHttpClientTest {
         assertEquals("initialize", JSONObject(initialized.body.readUtf8()).getString("method"))
         assertEquals("session-123", server.takeRequest().getHeader("Mcp-Session-Id"))
         assertEquals("session-123", server.takeRequest().getHeader("Mcp-Session-Id"))
-        assertEquals(3, server.requestCount)
+        val delete = server.takeRequest(2, TimeUnit.SECONDS)
+        assertNotNull("Session termination DELETE must be sent", delete)
+        assertEquals("DELETE", delete!!.method)
+        assertEquals("session-123", delete.getHeader("Mcp-Session-Id"))
+        assertEquals(4, server.requestCount)
     }
 
     @Test fun requiresExplicitApprovalBeforeCallingTool() {
@@ -59,7 +64,7 @@ class NexusMcpHttpClientTest {
     }
 
     @Test fun rejectsServerWithDifferentProtocolVersion() {
-        server.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2099-01-01","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2099-01-01","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
         NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
             try {
                 client.initialize()
@@ -94,6 +99,10 @@ class NexusMcpHttpClientTest {
         assertEquals("bound-session", list.getHeader("Mcp-Session-Id"))
         assertEquals("bound-session", call.getHeader("Mcp-Session-Id"))
         assertEquals("tools/call", JSONObject(call.body.readUtf8()).getString("method"))
+        val delete = server.takeRequest(2, TimeUnit.SECONDS)
+        assertNotNull("Session termination DELETE must be sent", delete)
+        assertEquals("DELETE", delete!!.method)
+        assertEquals("bound-session", delete.getHeader("Mcp-Session-Id"))
     }
 
     @Test fun rejectsUndiscoveredToolsAndSchemaViolations() {
@@ -120,5 +129,29 @@ class NexusMcpHttpClientTest {
         }
         assertEquals(3, server.requestCount)
     }
+
+
+    @Test fun expiredSessionMustBeReinitializedBeforeMoreToolsCanRun() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setHeader("Mcp-Session-Id", "old-session")
+            .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setHeader("Mcp-Session-Id", "new-session")
+            .setBody("""{"jsonrpc":"2.0","id":3,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"jsonrpc":"2.0","id":4,"result":{"tools":[]}}"""))
+
+        NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
+            client.initialize()
+            try {
+                client.listTools()
+                fail("Expired session must be rejected.")
+            } catch (_: java.io.IOException) { }
+            assertEquals("2025-03-26", client.initialize().getString("protocolVersion"))
+            assertTrue(client.listTools().isEmpty())
+        }
+    }
+
 
 }

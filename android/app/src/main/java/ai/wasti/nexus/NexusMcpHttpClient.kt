@@ -1,6 +1,9 @@
 package ai.wasti.nexus
 
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -142,10 +145,13 @@ internal class NexusMcpHttpClient(
         val request = baseRequest().post(body.toString().toRequestBody(JSON))
             .build()
         http.newCall(request).execute().use { response ->
-            if (response.code != 202 && !response.isSuccessful) {
-                throw IOException("MCP initialization notification failed with HTTP ${response.code}.")
+            if (response.code == 404 && sessionId != null) {
+                resetSession()
+                throw IOException("MCP session expired. Reinitialize the server connection.")
             }
-            response.close()
+            if (response.code != 202) {
+                throw IOException("MCP initialization notification expected HTTP 202 but received HTTP ${response.code}.")
+            }
         }
     }
 
@@ -154,9 +160,26 @@ internal class NexusMcpHttpClient(
             .post(payload.toString().toRequestBody(JSON))
             .build()
         http.newCall(request).execute().use { response ->
+            if (response.code == 404 && sessionId != null && payload.optString("method") != "initialize") {
+                resetSession()
+                throw IOException("MCP session expired. Reinitialize the server connection.")
+            }
             if (!response.isSuccessful) throw IOException("MCP server returned HTTP ${response.code}.")
-            response.header("Mcp-Session-Id")?.let { sessionId = it }
+            val responseSessionId = response.header("Mcp-Session-Id")
+            if (!responseSessionId.isNullOrBlank()) {
+                if (responseSessionId.length > 256 || responseSessionId.any { it.code !in 0x21..0x7e }) {
+                    throw IOException("MCP server returned an invalid session identifier.")
+                }
+                if (sessionId != null && sessionId != responseSessionId) {
+                    throw IOException("MCP server changed its session identifier unexpectedly.")
+                }
+                sessionId = responseSessionId
+            }
             val body = response.body ?: throw IOException("MCP server returned an empty response.")
+            val mediaType = body.contentType()?.let { "${it.type}/${it.subtype}" }?.lowercase()
+            if (mediaType != "application/json" && mediaType != "text/event-stream") {
+                throw IOException("MCP server returned an unsupported content type.")
+            }
             val declaredLength = body.contentLength()
             require(declaredLength < 0 || declaredLength <= MAX_RESPONSE_BYTES) {
                 "MCP response exceeds the safe response limit."
@@ -175,10 +198,10 @@ internal class NexusMcpHttpClient(
             }
             val text = bytes.toString(Charsets.UTF_8.name())
             val json = try {
-                if (text.trimStart().startsWith("data:")) parseSse(text, payload.opt("id")) else JSONObject(text)
+                if (mediaType == "text/event-stream") parseSse(text, payload.opt("id")) else JSONObject(text)
             } catch (error: org.json.JSONException) {
                 throw IOException(
-                    "MCP server returned invalid JSON-RPC data (content-type=${body.contentType()}, preview=${text.take(512)}).",
+                    "MCP server returned invalid JSON-RPC data (content-type=$mediaType, preview=${text.take(512)}).",
                     error
                 )
             }
@@ -279,12 +302,28 @@ internal class NexusMcpHttpClient(
 
     private fun checkOpen() = check(!closed) { "MCP client has been closed." }
 
+    private fun resetSession() {
+        sessionId = null
+        protocolVersion = null
+        initialized = false
+        discoveredTools = emptyMap()
+    }
+
     override fun close() {
-        synchronized(this) {
+        val deleteRequest = synchronized(this) {
             if (closed) return
+            val request = if (initialized && sessionId != null) baseRequest().delete().build() else null
             closed = true
-            sessionId = null
-            protocolVersion = null
+            resetSession()
+            request
+        }
+        deleteRequest?.let { request ->
+            http.newCall(request).enqueue(object : Callback {
+                override fun onFailure(call: Call, error: IOException) = Unit
+                override fun onResponse(call: Call, response: Response) {
+                    response.close()
+                }
+            })
         }
     }
 
