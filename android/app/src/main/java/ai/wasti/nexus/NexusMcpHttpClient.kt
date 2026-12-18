@@ -138,7 +138,7 @@ internal class NexusMcpHttpClient(
             .build()
         http.newCall(request).execute().use { response ->
             if (response.code != 202 && !response.isSuccessful) {
-                throw IOException("MCP initialization notification failed with HTTP \${response.code}.")
+                throw IOException("MCP initialization notification failed with HTTP ${response.code}.")
             }
             response.close()
         }
@@ -149,7 +149,7 @@ internal class NexusMcpHttpClient(
             .post(payload.toString().toRequestBody(JSON))
             .build()
         http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("MCP server returned HTTP \${response.code}.")
+            if (!response.isSuccessful) throw IOException("MCP server returned HTTP ${response.code}.")
             response.header("Mcp-Session-Id")?.let { sessionId = it }
             val body = response.body ?: throw IOException("MCP server returned an empty response.")
             val declaredLength = body.contentLength()
@@ -172,7 +172,7 @@ internal class NexusMcpHttpClient(
             val json = if (text.trimStart().startsWith("data:")) parseSse(text, payload.opt("id")) else JSONObject(text)
             if (json.has("error")) {
                 val error = json.getJSONObject("error")
-                throw IOException("MCP request failed (\${error.optInt("code")}): \${error.optString("message").take(240)}")
+                throw IOException("MCP request failed (${error.optInt("code")}): ${error.optString("message").take(240)}")
             }
             val expectedId = payload.opt("id")
             if (expectedId != null && json.optLong("id", Long.MIN_VALUE) != (expectedId as Number).toLong()) {
