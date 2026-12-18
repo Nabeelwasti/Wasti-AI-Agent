@@ -53,7 +53,7 @@ def test_customer_mode_hides_pending_or_restricted_licences():
     assert response.json()["data"] == []
 
 
-def test_auto_mode_falls_back_after_first_provider_failure(monkeypatch):
+def test_auto_mode_falls_back_after_first_provider_failure_without_logging_untrusted_provider_data(monkeypatch, caplog):
     os.environ["NEXUS_AGENTS_JSON"] = json.dumps({
         "coder": {"model": "coder-model", "base_url": "https://coder.example/v1", "capabilities": ["coding", "chat"], "commercial_allowed": True, "license_status": "verified", "priority": 1},
         "general": {"model": "general-model", "base_url": "https://general.example/v1", "capabilities": ["chat"], "commercial_allowed": True, "license_status": "verified", "priority": 2}
@@ -75,6 +75,8 @@ def test_auto_mode_falls_back_after_first_provider_failure(monkeypatch):
     assert data["nexus"]["failed_agents"][0]["agent"] == "coder"
     assert data["nexus"]["failed_agents"][0]["error"] == "Provider request failed"
     assert "temporary provider failure" not in response.text
+    assert "coder" not in caplog.text
+    assert "temporary provider failure" not in caplog.text
     assert calls == ["coder", "general"]
 
 
@@ -546,3 +548,44 @@ def test_personal_tenant_id_is_reserved_for_master_credential(monkeypatch):
     monkeypatch.setenv("NEXUS_TENANT_KEYS_JSON", json.dumps({"personal": key}))
     response = client.get("/v1/models", headers={"Authorization": "Bearer " + key})
     assert response.status_code == 503
+
+
+def test_hybrid_specialist_failure_does_not_log_provider_id_or_exception_details(monkeypatch, caplog):
+    os.environ["NEXUS_AGENTS_JSON"] = json.dumps({
+        "private-specialist": {
+            "model": "private-model",
+            "base_url": "https://private-provider.example/v1",
+            "capabilities": ["chat"],
+            "commercial_allowed": True,
+            "license_status": "verified",
+        },
+        "healthy-specialist": {
+            "model": "healthy-model",
+            "base_url": "https://healthy.example/v1",
+            "capabilities": ["chat"],
+            "commercial_allowed": True,
+            "license_status": "verified",
+        },
+    })
+
+    async def fake_call(agent_id, config, messages, temperature, max_tokens):
+        if agent_id == "private-specialist":
+            raise RuntimeError("private host https://private-provider.example /srv/private-weights")
+        return {"agent": agent_id, "model": config["model"], "content": "A safe specialist result."}
+
+    monkeypatch.setattr("app.main.call_agent", fake_call)
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Authorization": "Bearer " + os.environ["NEXUS_API_KEY"]},
+        json={
+            "model": "nexus-hybrid",
+            "messages": [{"role": "user", "content": "Compare two approaches."}],
+            "nexus": {"mode": "hybrid", "agents": ["private-specialist", "healthy-specialist"], "review_rounds": 0},
+        },
+    )
+
+    assert response.status_code == 200
+    assert "A safe specialist result." in response.text
+    assert "private-specialist" not in caplog.text
+    assert "private-provider.example" not in caplog.text
+    assert "/srv/private-weights" not in caplog.text

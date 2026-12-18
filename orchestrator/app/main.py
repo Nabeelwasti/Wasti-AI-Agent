@@ -530,7 +530,7 @@ async def chat_completions(req: ChatRequest, authorization: str | None = Header(
                     },
                 }
             except Exception as exc:
-                logger.exception("Provider %s failed during Auto routing (trace_id=%s)", agent_id, trace_id)
+                logger.error("Auto-routing provider request failed (trace_id=%s, error_type=%s)", trace_id, type(exc).__name__)
                 provider_circuits.record_failure(agent_id, exc)
                 failures.append({"agent": agent_id, "error": "Provider request failed"})
         raise HTTPException(
@@ -573,7 +573,7 @@ async def chat_completions(req: ChatRequest, authorization: str | None = Header(
                 result["latency_ms"] = int((time.perf_counter() - t0) * 1000)
                 return result
             except Exception as exc:
-                logger.exception("Provider %s failed during Hybrid request (trace_id=%s)", agent_id, trace_id)
+                logger.error("Hybrid provider request failed (trace_id=%s, error_type=%s)", trace_id, type(exc).__name__)
                 return {"agent": agent_id, "error": "Provider request failed",
                         "latency_ms": int((time.perf_counter() - t0) * 1000)}
 

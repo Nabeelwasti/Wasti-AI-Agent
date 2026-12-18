@@ -95,3 +95,10 @@ def test_registry_and_android_catalogue_reference_the_same_twelve_gguf_manifests
 def test_twelve_model_archive_size_is_exact():
     total = sum(item["local_candidate"]["estimated_size_bytes"] for item in load_registry())
     assert total == 9586646112
+
+
+def test_qwen_phone_candidate_is_pinned_and_checksum_verified():
+    qwen = next(item for item in load_registry() if item["id"] == "qwen")
+    candidate = qwen["local_candidate"]
+    assert candidate["revision"] == "12145bd1d629190a4d44254073650877954d02c9"
+    assert candidate["sha256"] == "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"

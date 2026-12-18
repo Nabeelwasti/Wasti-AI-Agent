@@ -1867,3 +1867,13 @@ test("tenant memory prefix cannot overlap the personal vault path", async () => 
   }), configured);
   assert.equal(response.status, 503);
 });
+
+
+test("memory prefix trimming is linear for long slash-only boundaries", () => {
+  assert.equal(trimOuterSlashes("///memory/personal/encrypted///"), "memory/personal/encrypted");
+  assert.equal(trimOuterSlashes("////"), "");
+  const pathological = "prefix" + "/".repeat(20000) + "tail";
+  const started = performance.now();
+  assert.equal(trimOuterSlashes(pathological), pathological);
+  assert.ok(performance.now() - started < 500, "path normalization must stay linear and bounded");
+});
