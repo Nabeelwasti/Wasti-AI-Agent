@@ -34,8 +34,8 @@ android {
         applicationId = "ai.wasti.nexus"
         minSdk = 33
         targetSdk = 36
-        versionCode = 61
-        versionName = "0.5.56"
+        versionCode = 62
+        versionName = "0.5.57"
     }
     buildTypes {
         getByName("release") {
@@ -164,6 +164,13 @@ tasks.named("preBuild").configure { dependsOn(generateNexusAppKnowledge) }
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
     systemProperty("robolectric.dependency.repo.id", "central")
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+    }
 }
 
 // 0.5.6: chat streaming is frame-batched and new-chat reset is asynchronous.

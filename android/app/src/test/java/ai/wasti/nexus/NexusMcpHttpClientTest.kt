@@ -15,10 +15,10 @@ class NexusMcpHttpClientTest {
     @After fun tearDown() { server.shutdown() }
 
     @Test fun initializesNegotiatesSessionAndDiscoversTools() {
-        server.enqueue(MockResponse().setHeader("Mcp-Session-Id", "session-123")
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setHeader("Mcp-Session-Id", "session-123")
             .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"test","version":"1"}}}"""))
         server.enqueue(MockResponse().setResponseCode(202))
-        server.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lookup","description":"Read data","inputSchema":{"type":"object","properties":{"q":{"type":"string"}}}}]}}"""))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lookup","description":"Read data","inputSchema":{"type":"object","properties":{"q":{"type":"string"}}}}]}}"""))
 
         NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
             assertEquals("2025-03-26", client.initialize().getString("protocolVersion"))
@@ -35,7 +35,7 @@ class NexusMcpHttpClientTest {
     }
 
     @Test fun requiresExplicitApprovalBeforeCallingTool() {
-        server.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
         server.enqueue(MockResponse().setResponseCode(202))
         NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
             client.initialize()
@@ -97,16 +97,28 @@ class NexusMcpHttpClientTest {
     }
 
     @Test fun rejectsUndiscoveredToolsAndSchemaViolations() {
-        server.enqueue(MockResponse().setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
         server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lookup","inputSchema":{"type":"object","properties":{"query":{"type":"string","maxLength":40}},"required":["query"],"additionalProperties":false}}]}}"""))
         NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
             client.initialize()
+            client.listTools()
             try {
                 client.callTool("not-listed", JSONObject(), approved = true)
                 fail("Undiscovered tool must not run.")
             } catch (_: IllegalArgumentException) { }
+            try {
+                client.callTool("lookup", JSONObject(), approved = true)
+                fail("Missing required arguments must be rejected.")
+            } catch (_: IllegalArgumentException) { }
+            try {
+                client.callTool("lookup", JSONObject().put("query", "hello").put("unexpected", true), approved = true)
+                fail("Unexpected arguments must be rejected.")
+            } catch (_: IllegalArgumentException) { }
         }
-        assertEquals(2, server.requestCount)
+        assertEquals(3, server.requestCount)
     }
 
 }

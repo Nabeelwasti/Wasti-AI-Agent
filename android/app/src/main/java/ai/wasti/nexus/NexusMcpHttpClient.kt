@@ -54,7 +54,7 @@ internal class NexusMcpHttpClient(
                     .put("capabilities", JSONObject())
                     .put("clientInfo", JSONObject()
                         .put("name", "WASTI NEXUS")
-                        .put("version", "0.5.56")))
+                        .put("version", "0.5.57")))
         )
         val result = response.getJSONObject("result")
         val negotiated = result.optString("protocolVersion")
@@ -122,13 +122,18 @@ internal class NexusMcpHttpClient(
         return result
     }
 
-    private fun rpc(method: String, params: JSONObject): JSONObject =
-        request(JSONObject()
+    private fun rpc(method: String, params: JSONObject): JSONObject {
+        val response = request(JSONObject()
             .put("jsonrpc", JSON_RPC)
             .put("id", ids.incrementAndGet())
             .put("method", method)
             .put("params", params))
-            .getJSONObject("result")
+        if (!response.has("result")) {
+            throw IOException("MCP $method response did not include a result object: ${response.toString().take(512)}")
+        }
+        return response.optJSONObject("result")
+            ?: throw IOException("MCP $method result was not a JSON object.")
+    }
 
     private fun notification(method: String) {
         val body = JSONObject()
@@ -169,7 +174,17 @@ internal class NexusMcpHttpClient(
                 }
             }
             val text = bytes.toString(Charsets.UTF_8.name())
-            val json = if (text.trimStart().startsWith("data:")) parseSse(text, payload.opt("id")) else JSONObject(text)
+            val json = try {
+                if (text.trimStart().startsWith("data:")) parseSse(text, payload.opt("id")) else JSONObject(text)
+            } catch (error: org.json.JSONException) {
+                throw IOException(
+                    "MCP server returned invalid JSON-RPC data (content-type=${body.contentType()}, preview=${text.take(512)}).",
+                    error
+                )
+            }
+            if (json.optString("jsonrpc") != JSON_RPC) {
+                throw IOException("MCP server returned a response without JSON-RPC 2.0.")
+            }
             if (json.has("error")) {
                 val error = json.getJSONObject("error")
                 throw IOException("MCP request failed (${error.optInt("code")}): ${error.optString("message").take(240)}")
