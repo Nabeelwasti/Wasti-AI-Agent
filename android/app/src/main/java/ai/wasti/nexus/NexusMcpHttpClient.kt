@@ -57,7 +57,7 @@ internal class NexusMcpHttpClient(
                     .put("capabilities", JSONObject())
                     .put("clientInfo", JSONObject()
                         .put("name", "WASTI NEXUS")
-                        .put("version", "0.5.57")))
+                        .put("version", "0.5.58")))
         )
         val result = response.getJSONObject("result")
         val negotiated = result.optString("protocolVersion")
