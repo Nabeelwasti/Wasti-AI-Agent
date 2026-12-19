@@ -11,9 +11,9 @@ class NexusLiteRtBackendPolicyTest {
         )
     }
 
-    @Test fun gpuPreferenceFallsBackToCpu() {
+    @Test fun gpuPreferenceFallsBackThroughNpuToCpu() {
         assertEquals(
-            listOf(NexusLiteRtBackendKind.GPU, NexusLiteRtBackendKind.CPU),
+            listOf(NexusLiteRtBackendKind.GPU, NexusLiteRtBackendKind.NPU, NexusLiteRtBackendKind.CPU),
             NexusLiteRtBackendPolicy.candidates(NexusLiteRtBackendPreference.GPU)
         )
     }

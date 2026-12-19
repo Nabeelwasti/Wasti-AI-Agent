@@ -27,7 +27,7 @@ internal object NexusLiteRtBackendPolicy {
             NexusLiteRtBackendPreference.AUTO ->
                 listOf(NexusLiteRtBackendKind.GPU, NexusLiteRtBackendKind.NPU, NexusLiteRtBackendKind.CPU)
             NexusLiteRtBackendPreference.GPU ->
-                listOf(NexusLiteRtBackendKind.GPU, NexusLiteRtBackendKind.CPU)
+                listOf(NexusLiteRtBackendKind.GPU, NexusLiteRtBackendKind.NPU, NexusLiteRtBackendKind.CPU)
             NexusLiteRtBackendPreference.NPU ->
                 listOf(NexusLiteRtBackendKind.NPU, NexusLiteRtBackendKind.GPU, NexusLiteRtBackendKind.CPU)
             NexusLiteRtBackendPreference.CPU ->
