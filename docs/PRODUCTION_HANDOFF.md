@@ -1,3 +1,14 @@
+# Current handoff status — 2026-12-19
+
+**Latest signed Android release:** [WASTI NEXUS 0.5.58](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.58), versionCode 63  
+**Reviewed application source commit:** `9fe43569d8c7e76fe72ddd97d11e238e7071c9ab`  
+**Current main branch documentation update:** `c1a4389499c45134f08c4228a74c612c24892881`  
+**Current gate report:** [PRODUCTION_READINESS_2026-12-19.md](PRODUCTION_READINESS_2026-12-19.md)
+
+The current mainline CI, signed release and CodeQL/security workflows passed on the reviewed application commit. This does not close physical Redmi/HyperOS acceptance, live provider inference, deployed tenant isolation, process-death/restore drills, or the remaining engineering gates. The detailed, current matrix in the report above supersedes the historical release identifiers and implementation status below. Do not use the old release number or source commit in this historical handoff section as current evidence.
+
+---
+
 # WASTI NEXUS — production handoff
 
 **Latest verified signed Android release:** 0.5.48 (versionCode 53)  
