@@ -1,3 +1,53 @@
+# Current mainline snapshot — 2026-12-19
+
+**Current main HEAD:** `9fe43569d8c7e76fe72ddd97d11e238e7071c9ab`  
+**Latest signed Android release:** WASTI NEXUS 0.5.58 (versionCode 63)  
+**Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)  
+**Detailed gate report:** [Production readiness review — 2026-12-19](PRODUCTION_READINESS_2026-12-19.md)
+
+## Latest verified release and CI
+
+- Signed release: [v0.5.58](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.58).
+- APK: 156,779,918 bytes. Distribution ZIP: 156,781,947 bytes.
+- Signed release workflow [run 50494569064](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50494569064) — **success**, including hosted-emulator upgrade/launch, signature, metadata, ABI/alignment and distribution archive checks.
+- Main CI [run 50494569054](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50494569054) — **success**: Android JVM tests/build, Python/orchestrator tests, registry/schema validation, Worker tests and deployed gateway policy smoke test.
+- CodeQL/security workflow [run 50494569100](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50494569100) — **success**: Java/Kotlin, JavaScript/TypeScript and Python scans plus open-alert inventory artifact upload. Review the artifact contents before making a zero-alert claim.
+- Hosted emulator evidence is not physical Redmi Note 14 Pro / HyperOS acceptance. Gateway policy health is not a live authenticated model inference round-trip.
+
+## Implemented capabilities and explicit boundaries
+
+- Native Android GGUF inference, optional LiteRT-LM runtime and same-phone Termux llama.cpp route.
+- LiteRT-LM approval-gated tools, bounded execution, encrypted local audit and accelerator selection/fallback policy. Model-backed device E2E qualification remains open.
+- Bounded durable-task infrastructure: encrypted app-private journal, WorkManager worker, coordinator/API client and enqueue/status/cancel tests. Full process-death/reboot acceptance remains open.
+- A bounded MCP Streamable HTTP JSON-mode client and unit tests now exist, but MainActivity's agent flow does not reference/invoke it; MCP is not yet an integrated user-facing feature.
+- Native GGUF structured function calling remains unsupported/unverified. The separate remote compatible-provider agent loop is not equivalent.
+- Offline Android system TTS voice selection is implemented. Speech recognition depends on the installed on-device Android speech service and offline packs; dedicated bundled neural STT/TTS packs are absent.
+- Bounded video keyframe sampling and optional soundtrack transcription exist; full temporal multimodal reasoning is not implemented.
+- Encrypted local chat/memory and incremental device-local document index are present. Legacy binary DOC/XLS/PPT extraction remains unsupported.
+- Python orchestrator and Cloudflare Worker source include tenant-aware boundaries; live multi-tenant provisioning and cross-tenant deployment tests remain unverified.
+- The deployed gateway policy smoke test passes, but no live authenticated provider inference is proven by that check.
+- The model catalogue is metadata, not proof every model artifact is installed, licensed, one-tap downloadable or compatible with a 3 GB phone.
+
+## Remaining production gates
+
+1. Complete and physically verify Android durable task recovery across process death, force-stop, reboot, network interruption and upgrade.
+2. Integrate MCP into the agent UI with per-call consent, encrypted audit, cancellation and independent real-server tests.
+3. Implement or explicitly keep unsupported native GGUF structured tool calling.
+4. Qualify LiteRT-LM model-backed tool execution and accelerator behavior on device.
+5. Bundle and qualify licensed offline neural STT/TTS runtimes if those are product requirements.
+6. Implement full temporal audio/video understanding or retain the current bounded keyframe/transcription capability boundary.
+7. Benchmark actual Redmi CPU/GPU/NPU hardware, sustained thermals, latency, memory and battery.
+8. Decide/implement legacy binary Office parsing or explicitly document unsupported formats.
+9. Deploy and penetration-test tenant-scoped Worker/orchestrator configuration, quotas, keys, audit, deletion and backup boundaries.
+10. Provision persistent service storage, run kill/restart and encrypted backup/restore drills, and establish alerts/SLOs/key rotation.
+11. Configure and test a live authenticated inference provider with quota and cost controls.
+12. Complete Redmi Note 14 Pro / HyperOS acceptance and model-by-model checksum/licence/device qualification.
+13. Complete privacy/terms/support, accessibility, SBOM, vulnerability response, staged rollout and rollback governance.
+
+**Release decision:** 0.5.58 is signed and its latest CI, security workflow and hosted-emulator release checks passed. WASTI NEXUS is **not yet certified as a fully production-ready app/service ecosystem** while the gates above remain open.
+
+---
+
 # Current mainline snapshot — 2026-12-17
 
 **Current main HEAD:** `e4a36ad8b2ac5058f1a1ea5e58287273ebc1b797`  
