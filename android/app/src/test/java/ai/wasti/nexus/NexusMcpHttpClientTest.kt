@@ -39,6 +39,35 @@ class NexusMcpHttpClientTest {
         assertEquals(4, server.requestCount)
     }
 
+    @Test fun failedInitializationNotificationCanBeRetriedOnSameClient() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setHeader("Mcp-Session-Id", "failed-session")
+            .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setHeader("Mcp-Session-Id", "recovered-session")
+            .setBody("""{"jsonrpc":"2.0","id":3,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"jsonrpc":"2.0","id":4,"result":{"tools":[]}}"""))
+
+        NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
+            try {
+                client.initialize()
+                fail("A failed initialized notification must fail initialization.")
+            } catch (_: java.io.IOException) { }
+            assertEquals("2025-03-26", client.initialize().getString("protocolVersion"))
+            assertTrue(client.listTools().isEmpty())
+        }
+
+        assertEquals("initialize", JSONObject(server.takeRequest().body.readUtf8()).getString("method"))
+        assertEquals("failed-session", server.takeRequest().getHeader("Mcp-Session-Id"))
+        assertEquals("initialize", JSONObject(server.takeRequest().body.readUtf8()).getString("method"))
+        assertEquals("recovered-session", server.takeRequest().getHeader("Mcp-Session-Id"))
+        assertEquals("recovered-session", server.takeRequest().getHeader("Mcp-Session-Id"))
+        val delete = server.takeRequest(2, TimeUnit.SECONDS)
+        assertNotNull("Recovered MCP session must be terminated", delete)
+        assertEquals("recovered-session", delete!!.getHeader("Mcp-Session-Id"))
+    }
+
     @Test fun requiresExplicitApprovalBeforeCallingTool() {
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
         server.enqueue(MockResponse().setResponseCode(202))
