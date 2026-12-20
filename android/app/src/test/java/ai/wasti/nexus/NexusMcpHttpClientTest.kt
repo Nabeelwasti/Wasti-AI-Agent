@@ -44,10 +44,10 @@ class NexusMcpHttpClientTest {
             .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
         server.enqueue(MockResponse().setResponseCode(500))
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setHeader("Mcp-Session-Id", "recovered-session")
-            .setBody("""{"jsonrpc":"2.0","id":3,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+            .setBody("""{"jsonrpc":"2.0","id":2,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
         server.enqueue(MockResponse().setResponseCode(202))
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
-            .setBody("""{"jsonrpc":"2.0","id":4,"result":{"tools":[]}}"""))
+            .setBody("""{"jsonrpc":"2.0","id":3,"result":{"tools":[]}}"""))
 
         NexusMcpHttpClient(server.url("/mcp").toString()).use { client ->
             try {
