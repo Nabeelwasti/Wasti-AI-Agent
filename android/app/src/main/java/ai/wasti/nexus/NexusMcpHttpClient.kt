@@ -65,8 +65,15 @@ internal class NexusMcpHttpClient(
             "MCP server selected an unsupported protocol version."
         }
         protocolVersion = negotiated
+        try {
+            notification("notifications/initialized")
+        } catch (error: Exception) {
+            // The session is not usable until the initialized notification is
+            // accepted. Clear partial negotiation so callers can retry safely.
+            resetSession()
+            throw error
+        }
         initialized = true
-        notification("notifications/initialized")
         return result
     }
 
