@@ -1365,6 +1365,8 @@ class MainActivity : ComponentActivity() {
                                     NexusActionAuditStore.append(applicationContext, draft.name, "COMPLETED", "Tool returned a bounded result; sensitive result content was not stored.")
                                 }
                                 result
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
                                 runCatching {
                                     NexusActionAuditStore.append(applicationContext, draft.name, "FAILED", "Tool execution failed; sensitive details were not stored.")

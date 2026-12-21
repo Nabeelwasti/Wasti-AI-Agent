@@ -160,6 +160,34 @@ class NexusMcpHttpClientTest {
     }
 
 
+    @Test fun cancelActiveCallInterruptsAnInFlightMcpToolRequest() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))
+        server.enqueue(MockResponse().setResponseCode(202))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+            .setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"slow","inputSchema":{"type":"object","properties":{}}}]}}"""))
+        server.enqueue(MockResponse().setBodyDelay(30, TimeUnit.SECONDS)
+            .setHeader("Content-Type", "application/json")
+            .setBody("""{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"late"}]}}"""))
+
+        val client = NexusMcpHttpClient(server.url("/mcp").toString())
+        client.initialize()
+        client.listTools()
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val worker = Thread {
+            runCatching { client.callTool("slow", JSONObject(), approved = true) }
+                .onFailure { failure.set(it) }
+        }
+        worker.start()
+        val request = server.takeRequest(5, TimeUnit.SECONDS)
+        assertNotNull("MCP tool request should reach the server", request)
+        client.cancelActiveCall()
+        worker.join(5_000)
+        assertFalse("Cancelling the MCP call should release the blocked worker", worker.isAlive)
+        assertNotNull("Cancelled request should report an I/O failure", failure.get())
+        client.close()
+    }
+
     @Test fun expiredSessionMustBeReinitializedBeforeMoreToolsCanRun() {
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setHeader("Mcp-Session-Id", "old-session")
             .setBody("""{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{},"serverInfo":{"name":"test","version":"1"}}}"""))

@@ -41,6 +41,7 @@ internal class NexusMcpHttpClient(
     private var protocolVersion: String? = null
     private var initialized = false
     private var closed = false
+    @Volatile private var activeCall: Call? = null
     private var discoveredTools: Map<String, McpTool> = emptyMap()
 
     @Synchronized
@@ -166,7 +167,10 @@ internal class NexusMcpHttpClient(
         val request = baseRequest()
             .post(payload.toString().toRequestBody(JSON))
             .build()
-        http.newCall(request).execute().use { response ->
+        val call = http.newCall(request)
+        activeCall = call
+        try {
+            call.execute().use { response ->
             if (response.code == 404 && sessionId != null && payload.optString("method") != "initialize") {
                 resetSession()
                 throw IOException("MCP session expired. Reinitialize the server connection.")
@@ -224,7 +228,14 @@ internal class NexusMcpHttpClient(
                 throw IOException("MCP server response ID did not match the request.")
             }
             return json
+            }
+        } finally {
+            if (activeCall === call) activeCall = null
         }
+    }
+
+    fun cancelActiveCall() {
+        activeCall?.cancel()
     }
 
     private fun parseSse(source: String, expectedId: Any?): JSONObject {
@@ -317,6 +328,7 @@ internal class NexusMcpHttpClient(
     }
 
     override fun close() {
+        cancelActiveCall()
         val deleteRequest = synchronized(this) {
             if (closed) return
             val request = if (initialized && sessionId != null) baseRequest().delete().build() else null
