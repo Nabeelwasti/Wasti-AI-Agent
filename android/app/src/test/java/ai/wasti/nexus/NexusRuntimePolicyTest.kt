@@ -100,6 +100,13 @@ class NexusRuntimePolicyTest {
         assertFalse(NexusRuntimePolicy.mayFallbackFromTermux(NexusMode.AUTO, true, false))
     }
 
+    @Test fun offlineAndAutoCanFallbackFromNativeInferenceToPairedLocalTermux() {
+        assertTrue(NexusRuntimePolicy.mayFallbackFromNativeLocalToTermux(NexusMode.OFFLINE, true))
+        assertTrue(NexusRuntimePolicy.mayFallbackFromNativeLocalToTermux(NexusMode.AUTO, true))
+        assertFalse(NexusRuntimePolicy.mayFallbackFromNativeLocalToTermux(NexusMode.ONLINE, true))
+        assertFalse(NexusRuntimePolicy.mayFallbackFromNativeLocalToTermux(NexusMode.OFFLINE, false))
+    }
+
     @Test fun modalityTasksAreNotPretendedToBeSupportedByTextOnlyLocalModel() {
         val decision = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(internet = false), false, prompt = "Generate image of a red car")
         assertEquals(NexusTask.IMAGE_GENERATION, decision.task)
