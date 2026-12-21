@@ -106,6 +106,23 @@ class NexusFileSearchTest {
         assertTrue(terms.contains("study"))
     }
 
+    @Test fun ownerAndPersonalBiographyQuestionsTriggerEvidenceRetrieval() {
+        assertTrue(NexusFileSearch.isSearchRequest("Tell me about the owner of this phone"))
+        assertTrue(NexusFileSearch.isSearchRequest("Who owns this phone?"))
+        assertTrue(NexusFileSearch.isSearchRequest("Write my complete biography from files on this device"))
+        assertTrue(NexusFileSearch.isSearchRequest("Describe my personal background"))
+        assertFalse(NexusFileSearch.isSearchRequest("Who created the Android operating system?"))
+    }
+
+    @Test fun ownerQuestionsExpandToProfileAndBiographyVocabulary() {
+        val terms = NexusFileSearch.queryTerms("Tell me about the owner of this phone")
+        assertTrue(terms.contains("owner"))
+        assertTrue(terms.contains("profile"))
+        assertTrue(terms.contains("biography"))
+        assertTrue(terms.contains("resume"))
+        assertTrue(NexusFileSearch.wantsDeepAnalysis("Tell me about the owner of this phone"))
+    }
+
     @Test fun detectsNaturalLanguageFileSearchRequests() {
         assertTrue(NexusFileSearch.isSearchRequest("Find my passport photo"))
         assertTrue(NexusFileSearch.isSearchRequest("Search for the salary spreadsheet"))
