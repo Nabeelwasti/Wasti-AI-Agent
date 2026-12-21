@@ -955,7 +955,9 @@ class MainActivity : ComponentActivity() {
                     val backendPreference = NexusLiteRtBackendPreference.fromStored(
                         prefs.getString("litert_backend_preference", "auto")
                     )
-                    val backendUsed = liteRtRuntime.load(model.absolutePath, backendPreference)
+                    val backendUsed = kotlinx.coroutines.withTimeout(5 * 60_000L) {
+                        liteRtRuntime.load(model.absolutePath, backendPreference)
+                    }
                     prefs.edit().putString("litert_backend_last", backendUsed.key).apply()
                 } catch (error: OutOfMemoryError) {
                     runCatching { liteRtRuntime.unload() }
@@ -996,7 +998,9 @@ class MainActivity : ComponentActivity() {
                         is InferenceEngine.State.ModelReady -> localEngine.cleanUp()
                         else -> Unit
                     }
-                    localEngine.loadModel(model.absolutePath)
+                    kotlinx.coroutines.withTimeout(5 * 60_000L) {
+                        localEngine.loadModel(model.absolutePath)
+                    }
                     localEngine.setSystemPrompt(
                         "You are WASTI NEXUS, a capable, friendly and practical assistant. " +
                             "Answer the user directly in their language, including Urdu or Roman Urdu. " +
@@ -1037,8 +1041,24 @@ class MainActivity : ComponentActivity() {
         withContext(Dispatchers.Default) {
             val selectedPath = prefs.getString("local_model_path", "").orEmpty()
             if (NexusModelFormatPolicy.detect(selectedPath) == NexusModelFormat.LITERTLM) {
-                return@withContext liteRtRuntime.send(prompt, toolsEnabled, approveTool) { token ->
-                    withContext(Dispatchers.Main.immediate) { onToken(token) }
+                try {
+                    return@withContext kotlinx.coroutines.withTimeout(10 * 60_000L) {
+                        liteRtRuntime.send(prompt, toolsEnabled, approveTool) { token ->
+                            withContext(Dispatchers.Main.immediate) { onToken(token) }
+                        }
+                    }
+                } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                    runCatching { liteRtRuntime.unload() }
+                    throw IllegalStateException(
+                        "Offline LiteRT-LM generation exceeded ten minutes. Stop the task or use a smaller model.",
+                        timeout
+                    )
+                } catch (error: OutOfMemoryError) {
+                    runCatching { liteRtRuntime.unload() }
+                    throw IllegalStateException(
+                        "Offline LiteRT-LM ran out of memory while generating. The model was unloaded safely; try a smaller quantized model.",
+                        error
+                    )
                 }
             }
             val output = StringBuilder()
@@ -1046,14 +1066,28 @@ class MainActivity : ComponentActivity() {
                 val memory = ActivityManager.MemoryInfo()
                 getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
                 val predictionBudget = NexusRuntimePolicy.localPredictionBudget(memory.availMem)
-                localEngine.sendUserPrompt(prompt, predictLength = predictionBudget).collect { token ->
-                    output.append(token)
-                    withContext(Dispatchers.Main.immediate) { onToken(token) }
+                kotlinx.coroutines.withTimeout(10 * 60_000L) {
+                    localEngine.sendUserPrompt(prompt, predictLength = predictionBudget).collect { token ->
+                        output.append(token)
+                        withContext(Dispatchers.Main.immediate) { onToken(token) }
+                    }
                 }
                 check(localEngine.state.value is InferenceEngine.State.ModelReady) {
                     "The inference engine did not return to its ready state. Reload the model before sending another message."
                 }
                 output.toString().ifBlank { "The local model returned an empty response." }
+            } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                runCatching { localEngine.cleanUp() }
+                throw IllegalStateException(
+                    "Offline GGUF generation exceeded ten minutes. The local engine was reset; try a smaller model or shorter prompt.",
+                    timeout
+                )
+            } catch (error: OutOfMemoryError) {
+                runCatching { localEngine.cleanUp() }
+                throw IllegalStateException(
+                    "Offline GGUF generation ran out of memory. The local engine was reset; try a smaller quantized model or shorter conversation.",
+                    error
+                )
             } catch (error: Exception) {
                 if (localEngine.state.value is InferenceEngine.State.Error) {
                     runCatching { localEngine.cleanUp() }
