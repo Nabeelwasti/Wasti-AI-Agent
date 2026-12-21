@@ -66,7 +66,29 @@ Be clear about uncertainty. Separate verified facts from assumptions. Avoid gene
         val contentBudget = (maxChars - marker.length).coerceAtLeast(0)
         val headBudget = (contentBudget * 2) / 3
         val tailBudget = contentBudget - headBudget
-        return currentPrompt.take(headBudget) + marker + currentPrompt.takeLast(tailBudget)
+        val tailStart = (currentPrompt.length - tailBudget).coerceAtLeast(headBudget)
+        val precedingLineStart = currentPrompt.lastIndexOf('\n', tailStart).let {
+            if (it >= headBudget) it + 1 else -1
+        }
+        val evidenceHeading = if (
+            precedingLineStart >= 0 && currentPrompt.startsWith("[", precedingLineStart)
+        ) {
+            val lineEnd = currentPrompt.indexOf('\n', precedingLineStart)
+                .takeIf { it >= 0 } ?: currentPrompt.length
+            currentPrompt.substring(precedingLineStart, lineEnd).take(256)
+        } else ""
+        val remainingTailBudget = (tailBudget - evidenceHeading.length - if (evidenceHeading.isNotEmpty()) 1 else 0)
+            .coerceAtLeast(0)
+        val tail = currentPrompt.takeLast(remainingTailBudget)
+        return buildString(maxChars) {
+            append(currentPrompt.take(headBudget))
+            append(marker)
+            if (evidenceHeading.isNotEmpty()) {
+                append(evidenceHeading)
+                append('\n')
+            }
+            append(tail)
+        }
     }
 
     fun buildLocalPrompt(
