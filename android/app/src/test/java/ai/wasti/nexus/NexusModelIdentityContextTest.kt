@@ -22,4 +22,25 @@ class NexusModelIdentityContextTest {
         assertTrue(unknown.contains("Not verified"))
         assertTrue(unknown.contains("Do not infer"))
     }
+
+    @Test fun matchesInstalledModelFilenameOnlyWhenAllRegistryIdTokensArePresent() {
+        assertTrue(
+            NexusModelIdentityContext.matchesActiveModel(
+                "DeepSeek-R1-Distill-Qwen-1.5B-Q3_K_M.gguf",
+                "deepseek-r1-distill-1.5b"
+            )
+        )
+        assertTrue(
+            NexusModelIdentityContext.matchesActiveModel(
+                "Qwen3-1.7B-Q3_K_M.gguf",
+                "qwen3-1.7b"
+            )
+        )
+        assertFalse(
+            NexusModelIdentityContext.matchesActiveModel(
+                "Qwen3-0.6B-Q3_K_M.gguf",
+                "qwen3-1.7b"
+            )
+        )
+    }
 }
