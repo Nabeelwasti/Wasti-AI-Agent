@@ -2608,12 +2608,15 @@ private fun NexusScreen(
                                                 ) ?: throw IllegalStateException(
                                                     "The running Termux server has no model compatible with this task."
                                                 )
-                                                val response = onSendRemote(
-                                                    termuxUrl, termuxKey, localInferenceHistory, requestPrompt, false,
-                                                    termuxModel, emptyList(), toolsForInference, allowFileContextOnline,
-                                                    { draft -> requestAgentToolApproval(draft) },
-                                                    { collaborationTrace = it },
-                                                    { token -> receiveStreamToken(token) }
+                                                val response = NexusResponseSanitizer.requireVisibleResponse(
+                                                    onSendRemote(
+                                                        termuxUrl, termuxKey, localInferenceHistory, requestPrompt, false,
+                                                        termuxModel, emptyList(), toolsForInference, allowFileContextOnline,
+                                                        { draft -> requestAgentToolApproval(draft) },
+                                                        { collaborationTrace = it },
+                                                        { token -> receiveStreamToken(token) }
+                                                    ),
+                                                    "Local Termux runtime"
                                                 )
                                                 usedTermux = true
                                                 return response
@@ -2642,12 +2645,15 @@ private fun NexusScreen(
                                                 )
                                                 recordActivity("Termux failed; trying the configured online provider…")
                                                 onSave(url, key)
-                                                val response = onSendRemote(
-                                                    url, key, remoteInferenceHistory, requestPrompt, false,
-                                                    fallbackModel, emptyList(), false, allowFileContextOnline,
-                                                    { draft -> requestAgentToolApproval(draft) },
-                                                    { collaborationTrace = it },
-                                                    { token -> receiveStreamToken(token) }
+                                                val response = NexusResponseSanitizer.requireVisibleResponse(
+                                                    onSendRemote(
+                                                        url, key, remoteInferenceHistory, requestPrompt, false,
+                                                        fallbackModel, emptyList(), false, allowFileContextOnline,
+                                                        { draft -> requestAgentToolApproval(draft) },
+                                                        { collaborationTrace = it },
+                                                        { token -> receiveStreamToken(token) }
+                                                    ),
+                                                    "Online fallback provider"
                                                 )
                                                 usedRemote = true
                                                 return response
