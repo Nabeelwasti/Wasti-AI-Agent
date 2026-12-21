@@ -7,6 +7,7 @@ import org.junit.Test
 class NexusModelIdentityContextTest {
     @Test fun detectsDirectModelCreatorQuestions() {
         assertTrue(NexusModelIdentityContext.isCreatorQuestion("Who created you?"))
+        assertTrue(NexusModelIdentityContext.isCreatorQuestion("Tell me about your creator"))
         assertTrue(NexusModelIdentityContext.isCreatorQuestion("Who is your developer?"))
         assertFalse(NexusModelIdentityContext.isCreatorQuestion("Who owns this phone?"))
     }
