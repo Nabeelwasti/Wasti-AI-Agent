@@ -48,8 +48,8 @@ class NexusStartupPolicyTest {
             localServerReady = false,
             onlineReady = false
         )
-        assertTrue(message.contains("no local model is installed"))
-        assertTrue(message.contains("Online/Auto"))
+        assertTrue(message.contains("no local model or paired Termux"))
+        assertTrue(message.contains("Install a model"))
     }
 
     @Test
