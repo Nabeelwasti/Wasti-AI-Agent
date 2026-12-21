@@ -2589,7 +2589,12 @@ private fun NexusScreen(
                                                 "Your file contents stayed on this phone. Switch to Offline mode or explicitly enable online file-context sharing in Settings before using a remote brain."
                                             )
                                         }
-                                        val inferenceHistory = if (storageAnalysisRequest) emptyList() else remoteConversation
+                                        val localInferenceHistory = NexusRuntimePolicy.conversationHistoryForRoute(
+                                            NexusRoute.TERMUX, conversation, remoteConversation, storageAnalysisRequest
+                                        )
+                                        val remoteInferenceHistory = NexusRuntimePolicy.conversationHistoryForRoute(
+                                            NexusRoute.REMOTE, conversation, remoteConversation, storageAnalysisRequest
+                                        )
                                         val toolsForInference = agentToolsEnabled && !storageAnalysisRequest
 
                                         suspend fun sendTermuxWithAutoFallback(requestPrompt: String): String {
@@ -2600,7 +2605,7 @@ private fun NexusScreen(
                                                     "The running Termux server has no model compatible with this task."
                                                 )
                                                 val response = onSendRemote(
-                                                    termuxUrl, termuxKey, inferenceHistory, requestPrompt, false,
+                                                    termuxUrl, termuxKey, localInferenceHistory, requestPrompt, false,
                                                     termuxModel, emptyList(), toolsForInference, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
@@ -2634,7 +2639,7 @@ private fun NexusScreen(
                                                 recordActivity("Termux failed; trying the configured online provider…")
                                                 onSave(url, key)
                                                 val response = onSendRemote(
-                                                    url, key, inferenceHistory, requestPrompt, false,
+                                                    url, key, remoteInferenceHistory, requestPrompt, false,
                                                     fallbackModel, emptyList(), false, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
@@ -2700,7 +2705,7 @@ private fun NexusScreen(
                                                                 task, remoteModels, agentId, preferGatewayAuto = autoMode
                                                             ) ?: throw IllegalStateException("No compatible online model is available for fallback.")
                                                             onSendRemote(
-                                                                url, key, inferenceHistory, remotePrompt, false,
+                                                                url, key, remoteInferenceHistory, remotePrompt, false,
                                                                 fallbackRemoteModel, emptyList(), false, allowFileContextOnline,
                                                                 { draft -> requestAgentToolApproval(draft) },
                                                                 { collaborationTrace = it },
@@ -2732,7 +2737,7 @@ private fun NexusScreen(
                                                     preferGatewayAuto = mode == NexusMode.AUTO && !toolsForThisRequest
                                                 ) ?: throw IllegalStateException("No compatible online model is available for this task.")
                                                 onSendRemote(
-                                                    url, key, inferenceHistory, remotePrompt,
+                                                    url, key, remoteInferenceHistory, remotePrompt,
                                                     hybrid && mode != NexusMode.AUTO, remoteAgent, emptyList(),
                                                     toolsForThisRequest, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
