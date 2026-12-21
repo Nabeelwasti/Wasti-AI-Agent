@@ -32,7 +32,7 @@ class NexusDeviceContextTest {
         )
         assertTrue(result.contains("Example Manufacturer"))
         assertTrue(result.contains("Example Phone"))
-        assertTrue(result.contains("Android 16"))
+        assertTrue(result.contains("Android version: 16"))
         assertTrue(result.contains("arm64-v8a"))
         assertTrue(result.contains("0.5.62"))
         assertFalse(result.contains("owner identity"))
