@@ -107,6 +107,28 @@ class NexusRuntimePolicyTest {
         assertFalse(NexusRuntimePolicy.mayFallbackFromNativeLocalToTermux(NexusMode.OFFLINE, false))
     }
 
+    @Test fun localTermuxUsesLocalHistoryAndNeverInheritsRemoteHistory() {
+        val local = listOf("private local question" to "private local answer")
+        val remote = listOf("remote question" to "remote answer")
+        assertEquals(
+            local,
+            NexusRuntimePolicy.conversationHistoryForRoute(NexusRoute.TERMUX, local, remote)
+        )
+        assertEquals(
+            local,
+            NexusRuntimePolicy.conversationHistoryForRoute(NexusRoute.LOCAL, local, remote)
+        )
+        assertEquals(
+            remote,
+            NexusRuntimePolicy.conversationHistoryForRoute(NexusRoute.REMOTE, local, remote)
+        )
+        assertTrue(
+            NexusRuntimePolicy.conversationHistoryForRoute(
+                NexusRoute.TERMUX, local, remote, storageAnalysisRequest = true
+            ).isEmpty()
+        )
+    }
+
     @Test fun modalityTasksAreNotPretendedToBeSupportedByTextOnlyLocalModel() {
         val decision = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(internet = false), false, prompt = "Generate image of a red car")
         assertEquals(NexusTask.IMAGE_GENERATION, decision.task)
