@@ -1559,13 +1559,6 @@ private fun NexusScreen(
         activityStatus = message
         activityEvents = NexusActivityLog.append(activityEvents, message)
     }
-    fun receiveStreamToken(token: String) {
-        if (!firstTokenSeen) {
-            firstTokenSeen = true
-            recordActivity("Model started responding · receiving answer tokens…")
-        }
-        queueStreamToken(token)
-    }
     var agentId by remember { mutableStateOf("nexus-gemma-4-26b-a4b") }
     var remoteModels by remember { mutableStateOf(emptyList<String>()) }
     var termuxModels by remember { mutableStateOf(emptyList<String>()) }
@@ -1676,6 +1669,13 @@ private fun NexusScreen(
     fun queueStreamToken(token: String) {
         synchronized(pendingStreamTokens) { pendingStreamTokens.append(token) }
         streamTokens.trySend(Unit)
+    }
+    fun receiveStreamToken(token: String) {
+        if (!firstTokenSeen) {
+            firstTokenSeen = true
+            recordActivity("Model started responding · receiving answer tokens…")
+        }
+        queueStreamToken(token)
     }
     fun startNewChat() {
         activeGenerationJob?.cancel()
