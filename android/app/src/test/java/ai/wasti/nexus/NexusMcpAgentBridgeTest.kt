@@ -39,6 +39,20 @@ class NexusMcpAgentBridgeTest {
         assertThrows(IllegalArgumentException::class.java) { NexusMcpAgentBridge.parse(call, emptyList()) }
     }
 
+    @Test fun rejectsExternalReferencesAndUnboundedToolSchemas() {
+        val referenced = JSONObject("""{"type":"object","$ref":"https://example.invalid/schema"}""")
+        assertThrows(IllegalArgumentException::class.java) {
+            NexusMcpAgentBridge.expose(listOf(McpTool("referenced", "", referenced)))
+        }
+        val oversizedProperties = JSONObject().apply {
+            put("type", "object")
+            put("properties", JSONObject().apply { repeat(65) { put("field_$it", JSONObject().put("type", "string")) } })
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            NexusMcpAgentBridge.expose(listOf(McpTool("oversized", "", oversizedProperties)))
+        }
+    }
+
     @Test fun rejectsDuplicateServerToolNames() {
         val schema = JSONObject("""{"type":"object","properties":{}}""")
         assertThrows(IllegalArgumentException::class.java) {

@@ -12,8 +12,21 @@ internal object NexusMcpAgentBridge {
     private const val MAX_ARGUMENT_CHARS = 32 * 1024
 
     fun expose(tools: List<McpTool>): List<NexusMcpExposedTool> {
-        require(tools.size <= 128) { "MCP server exposes more tools than NEXUS allows." }
+        require(tools.size <= 32) { "MCP server exposes more than the 32 external tools NEXUS can safely combine with its native tools." }
         require(tools.map { it.name }.distinct().size == tools.size) { "MCP tool names must be unique." }
+        tools.forEach { tool ->
+            val schema = tool.inputSchema
+            require(schema.optString("type") == "object" && !schema.has("\\$ref")) {
+                "MCP tools must use a bounded object input schema without external references."
+            }
+            val properties = schema.optJSONObject("properties") ?: JSONObject()
+            require(properties.length() <= 64) { "MCP tool schema defines too many input properties." }
+            val required = schema.optJSONArray("required") ?: JSONArray()
+            require(required.length() <= 64) { "MCP tool schema defines too many required inputs." }
+            for (index in 0 until required.length()) {
+                require(properties.has(required.getString(index))) { "MCP tool schema requires an input that is not defined." }
+            }
+        }
         return tools.mapIndexed { index, tool -> NexusMcpExposedTool(PREFIX + (index + 1), tool) }
     }
 

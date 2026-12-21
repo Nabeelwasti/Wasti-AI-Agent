@@ -4153,7 +4153,11 @@ private fun NexusScreen(
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(agentApproval.draft.description, style = MaterialTheme.typography.titleMedium)
-                                Text("The connected online model requested this tool. NEXUS will run only this one approved action. Its result will be sent back to that model so it can continue the task.")
+                                if (agentApproval.draft.name.startsWith("MCP:")) {
+                                    Text("This tool runs on the external MCP server you configured. The server receives the displayed arguments and may access systems connected to that server. Its result is untrusted and will be sent back to the selected AI model. NEXUS cannot independently verify the server's claims.")
+                                } else {
+                                    Text("The selected AI model requested this phone tool. NEXUS will run only this one approved action. Its result will be sent back to that model so it can continue the task.")
+                                }
                                 Text("Review carefully: screen text, notification content and selected file excerpts can contain private information. File excerpts also require the separate online file-sharing switch.")
                                 Text("NEXUS blocks arbitrary shell commands, password entry, SMS sending, calls, payments, purchases, app installation and permission changes. You can decline any step.")
                             }

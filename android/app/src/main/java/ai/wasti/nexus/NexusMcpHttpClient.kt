@@ -12,7 +12,6 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
-import java.net.InetAddress
 import java.net.URI
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -58,7 +57,7 @@ internal class NexusMcpHttpClient(
                     .put("capabilities", JSONObject())
                     .put("clientInfo", JSONObject()
                         .put("name", "WASTI NEXUS")
-                        .put("version", "0.5.60")))
+                        .put("version", "0.5.61")))
         )
         val result = response.getJSONObject("result")
         val negotiated = result.optString("protocolVersion")
@@ -234,8 +233,10 @@ internal class NexusMcpHttpClient(
         }
     }
 
-    fun cancelActiveCall() {
-        activeCall?.cancel()
+    fun cancelActiveCall(): Boolean {
+        val call = activeCall ?: return false
+        call.cancel()
+        return true
     }
 
     private fun parseSse(source: String, expectedId: Any?): JSONObject {
@@ -370,8 +371,10 @@ internal class NexusMcpHttpClient(
         }
 
         private fun isLoopback(host: String?): Boolean {
-            if (host.isNullOrBlank()) return false
-            return runCatching { InetAddress.getByName(host).isLoopbackAddress }.getOrDefault(false)
+            val normalized = host?.trim()?.removePrefix("[")?.removeSuffix("]")?.lowercase() ?: return false
+            // Do not resolve arbitrary hostnames here: DNS rebinding could turn a host
+            // that resolves to loopback during validation into a remote target later.
+            return normalized in setOf("localhost", "127.0.0.1", "::1")
         }
     }
 }

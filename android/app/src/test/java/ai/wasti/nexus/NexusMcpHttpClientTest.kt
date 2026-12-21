@@ -166,7 +166,7 @@ class NexusMcpHttpClientTest {
         server.enqueue(MockResponse().setResponseCode(202))
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
             .setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"slow","inputSchema":{"type":"object","properties":{}}}]}}"""))
-        server.enqueue(MockResponse().setBodyDelay(30, TimeUnit.SECONDS)
+        server.enqueue(MockResponse().setHeadersDelay(30, TimeUnit.SECONDS)
             .setHeader("Content-Type", "application/json")
             .setBody("""{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"late"}]}}"""))
 
@@ -181,7 +181,7 @@ class NexusMcpHttpClientTest {
         worker.start()
         val request = server.takeRequest(5, TimeUnit.SECONDS)
         assertNotNull("MCP tool request should reach the server", request)
-        client.cancelActiveCall()
+        assertTrue("An MCP request must be active before cancellation", client.cancelActiveCall())
         worker.join(5_000)
         assertFalse("Cancelling the MCP call should release the blocked worker", worker.isAlive)
         assertNotNull("Cancelled request should report an I/O failure", failure.get())
