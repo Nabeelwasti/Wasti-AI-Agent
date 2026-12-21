@@ -151,6 +151,12 @@ internal object NexusRuntimePolicy {
         else -> 512
     }
 
+    fun liteRtContextTokenBudget(availableRamBytes: Long): Int = when {
+        availableRamBytes < 1536L * 1024 * 1024 -> 2048
+        availableRamBytes < 2560L * 1024 * 1024 -> 4096
+        else -> 8192
+    }
+
     fun estimatedLocalWorkingSet(modelPath: String): Long {
         val modelBytes = runCatching { File(modelPath).takeIf { it.isFile }?.length() ?: 0L }.getOrDefault(0L)
         if (modelBytes <= 0L) return Long.MAX_VALUE
