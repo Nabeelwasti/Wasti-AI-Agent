@@ -2193,6 +2193,19 @@ private fun NexusScreen(
                                                 append(attachment.textContent.orEmpty())
                                             }
                                         }
+                                        val offlineImageEvidence = submittedAttachments.any {
+                                            it.imageDataUrl != null && !it.textContent.isNullOrBlank()
+                                        }
+                                        val offlineAudioEvidence = submittedAttachments.any {
+                                            (it.mimeType.startsWith("audio/") || it.mimeType.startsWith("video/")) &&
+                                                !it.textContent.isNullOrBlank()
+                                        }
+                                        if (offlineMode && offlineImageEvidence) {
+                                            textContextPrompt += "\n\n[OFFLINE IMAGE EVIDENCE LIMIT] The local model receives only on-device OCR and coarse image labels extracted above, not the original image pixels. Answer only from that extracted evidence. Do not claim full visual understanding or invent objects, colors, layouts, people, or details that were not extracted."
+                                        }
+                                        if (offlineMode && offlineAudioEvidence) {
+                                            textContextPrompt += "\n\n[OFFLINE AUDIO/VIDEO EVIDENCE LIMIT] The local model receives only the on-device transcript and/or sampled frame OCR/coarse labels included above. Do not claim full audio-video understanding, exact speaker identity, emotion, or events that the extracted evidence does not establish."
+                                        }
                                         // Device/system facts are read from Android APIs only when requested.
                                         // They are separate from shared-storage permission and file-search evidence.
                                         if (NexusDeviceContext.isDeviceInfoRequest(submittedPrompt)) {
@@ -2362,12 +2375,18 @@ private fun NexusScreen(
                                             localAppAwarePrompt, localDocumentEvidence
                                         )
                                         val appAwarePrompt = if (allowPersonalMemoryOnline) localAppAwarePrompt else baseAppAwarePrompt
+                                        val localTextEvidenceAvailable = offlineMode && (offlineImageEvidence || offlineAudioEvidence)
                                         val task = NexusRuntimePolicy.classify(
                                             submittedPrompt,
                                             fileSearchRequest = fileSearchRequest,
-                                            deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
+                                            deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt),
+                                            localTextEvidenceAvailable = localTextEvidenceAvailable
                                         )
-                                        recordActivity("Task: ${task.name.lowercase()} · selecting the best available route...")
+                                        if (localTextEvidenceAvailable) {
+                                            recordActivity("Using on-device OCR/transcript evidence · local text model will analyze extracted evidence only.")
+                                        } else {
+                                            recordActivity("Task: ${task.name.lowercase()} · selecting the best available route...")
+                                        }
                                         val termuxLoopback = NexusRuntimePolicy.isLoopbackHttp(termuxUrl)
                                         if (mode == NexusMode.AUTO && key.length >= 32 && url.startsWith("https://")) {
                                             // Probe the PC/gateway before choosing it so a powered-off host
@@ -2417,7 +2436,8 @@ private fun NexusScreen(
                                                     localServerAvailable = false,
                                                     prompt = submittedPrompt,
                                                     fileSearchRequest = fileSearchRequest,
-                                                    deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
+                                                    deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt),
+                                                    localTextEvidenceAvailable = localTextEvidenceAvailable
                                                 )
                                                 if (mode != NexusMode.ONLINE &&
                                                     (agentToolsEnabled || localDecision.route != NexusRoute.LOCAL)
@@ -2466,7 +2486,8 @@ private fun NexusScreen(
                                         val preferredLocalPath = NexusRuntimePolicy.selectLocalModelPath(
                                             mode, task, installedModels,
                                             beforeSelection.availableRamBytes + reclaimableBytes,
-                                            localModelPath
+                                            localModelPath,
+                                            localTextEvidenceAvailable = localTextEvidenceAvailable
                                         )
                                         if (shouldSelectLocal && preferredLocalPath.isNotBlank() && preferredLocalPath != loadedModelPath) {
                                             if (localReady) onUnloadLocal()
@@ -2488,7 +2509,8 @@ private fun NexusScreen(
                                             localServerAvailable = localServerAvailable,
                                             prompt = submittedPrompt,
                                             fileSearchRequest = fileSearchRequest,
-                                            deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
+                                            deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt),
+                                            localTextEvidenceAvailable = localTextEvidenceAvailable
                                         )
                                         // The Arm/llama.cpp bridge remains text-only. A selected LiteRT-LM
                                         // model can expose structured tools through the approval-gated NEXUS loop;
