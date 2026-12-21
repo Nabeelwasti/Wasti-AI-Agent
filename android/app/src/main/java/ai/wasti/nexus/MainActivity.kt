@@ -1607,6 +1607,31 @@ private fun NexusScreen(
         }
     }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(url, key) {
+        // A saved HTTPS endpoint should be ready for Auto/Online routing without
+        // requiring the user to discover and press the manual catalogue-refresh button.
+        if (!url.startsWith("https://") || key.length < 32) {
+            remoteModels = emptyList()
+        } else {
+            delay(700)
+            try {
+                val fetchedModels = onFetchModels(url, key)
+                val eligibleModels = NexusRuntimePolicy.filterKnownProviderFreeModels(url, fetchedModels)
+                remoteModels = eligibleModels
+                if (agentId !in eligibleModels) agentId = eligibleModels.firstOrNull().orEmpty()
+                activityStatus = if (eligibleModels.isEmpty()) {
+                    "Gateway is reachable, but no approved online inference models are configured."
+                } else {
+                    "Online catalogue ready · ${eligibleModels.size} compatible model entries loaded."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                remoteModels = emptyList()
+                activityStatus = "Online catalogue unavailable · ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+    }
     BackHandler(enabled = settingsExpanded || drawerState.isOpen) {
         if (drawerState.isOpen) {
             scope.launch { drawerState.close() }
