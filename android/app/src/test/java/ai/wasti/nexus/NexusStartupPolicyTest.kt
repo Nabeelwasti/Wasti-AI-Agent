@@ -45,6 +45,7 @@ class NexusStartupPolicyTest {
             autoMode = false,
             hasInstalledLocalModel = false,
             localModelReady = false,
+            localServerReady = false,
             onlineReady = false
         )
         assertTrue(message.contains("no local model is installed"))
@@ -58,6 +59,7 @@ class NexusStartupPolicyTest {
             autoMode = false,
             hasInstalledLocalModel = true,
             localModelReady = false,
+            localServerReady = false,
             onlineReady = false
         )
         assertTrue(message.contains("loaded when you send"))
@@ -70,6 +72,7 @@ class NexusStartupPolicyTest {
             autoMode = true,
             hasInstalledLocalModel = false,
             localModelReady = false,
+            localServerReady = false,
             onlineReady = false
         )
         assertTrue(message.contains("no installed local model"))
