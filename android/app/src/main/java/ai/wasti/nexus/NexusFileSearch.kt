@@ -56,7 +56,7 @@ internal object NexusFileSearch {
         return listOf(
             "owner of this phone", "owner of the phone", "who owns this phone",
             "who owns the phone", "who is the owner", "tell me about the owner",
-            "about the owner", "phone owner", "my biography", "my bio",
+            "about the owner", "phone owner", "my biography", "my complete biography", "my full biography", "biography of me", "my bio",
             "my personal background", "my background", "my life story",
             "my profile", "who am i", "describe me", "میرے بارے میں",
             "میرا تعارف", "میری سوانح", "فون کا مالک", "مالک کون ہے"
