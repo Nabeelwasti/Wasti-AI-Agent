@@ -1043,9 +1043,12 @@ class MainActivity : ComponentActivity() {
             if (NexusModelFormatPolicy.detect(selectedPath) == NexusModelFormat.LITERTLM) {
                 try {
                     return@withContext kotlinx.coroutines.withTimeout(10 * 60_000L) {
-                        liteRtRuntime.send(prompt, toolsEnabled, approveTool) { token ->
-                            withContext(Dispatchers.Main.immediate) { onToken(token) }
-                        }
+                        NexusResponseSanitizer.requireVisibleResponse(
+                            liteRtRuntime.send(prompt, toolsEnabled, approveTool) { token ->
+                                withContext(Dispatchers.Main.immediate) { onToken(token) }
+                            },
+                            "Offline LiteRT-LM model"
+                        )
                     }
                 } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
                     runCatching { liteRtRuntime.unload() }
@@ -1075,7 +1078,7 @@ class MainActivity : ComponentActivity() {
                 check(localEngine.state.value is InferenceEngine.State.ModelReady) {
                     "The inference engine did not return to its ready state. Reload the model before sending another message."
                 }
-                output.toString().ifBlank { "The local model returned an empty response." }
+                NexusResponseSanitizer.requireVisibleResponse(output.toString(), "Offline GGUF model")
             } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
                 runCatching { localEngine.cleanUp() }
                 throw IllegalStateException(
@@ -2227,8 +2230,9 @@ private fun NexusScreen(
                                             NexusPersonalMemoryStore.relevant(context, imageAnalysisContext)
                                         } else emptyList()
                                         val appAwarePrompt = NexusAppKnowledge.withPersonalMemory(baseImagePrompt, imageMemories)
-                                        val result = NexusResponseSanitizer.sanitize(
-                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, requireNotNull(targetAgent), submittedAttachments, false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> receiveStreamToken(token) })
+                                        val result = NexusResponseSanitizer.requireVisibleResponse(
+                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, requireNotNull(targetAgent), submittedAttachments, false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> receiveStreamToken(token) }),
+                                            "Online vision runtime"
                                         )
                                             val displayPrompt = (submittedPrompt.ifBlank { "Analyze attached image(s)." }) +
                                                 submittedAttachments.joinToString(prefix = "\n\n[Attached: ", postfix = "]") { it.name }
@@ -2747,7 +2751,7 @@ private fun NexusScreen(
                                             }
                                             NexusRoute.BLOCKED -> throw IllegalStateException(decision.reason)
                                             }
-                                            return NexusResponseSanitizer.sanitize(rawResponse)
+                                            return NexusResponseSanitizer.requireVisibleResponse(rawResponse, "${decision.route.name.lowercase()} runtime")
                                         }
 
                                         val result = if (storageAnalysisRequest) {
