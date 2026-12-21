@@ -53,6 +53,19 @@ class NexusFileSearchTest {
         assertFalse(NexusFileSearch.isSearchRequest("Find a better way to study photosynthesis"))
     }
 
+    @Test fun ownerSearchEvidenceAsksTheModelToWriteACitedBiographyNotAFileList() {
+        val prompt = "Tell me about the owner of this phone"
+        val hit = NexusFileHit(
+            "profile.txt", "/storage/emulated/0/Documents/profile.txt", "text/plain",
+            100L, 1L, "I am studying instructional design and technology."
+        )
+        val result = NexusFileSearch.formatForModel(prompt, listOf(hit))
+        assertTrue(result.contains("coherent, informative profile"))
+        assertTrue(result.contains("natural biography"))
+        assertTrue(result.contains("source filename"))
+        assertTrue(result.contains("Do not infer sensitive attributes"))
+    }
+
     @Test fun identifiesDeepAnalysisIntentsSeparatelyFromSimpleFileLookup() {
         assertTrue(NexusFileSearch.wantsDeepAnalysis("Analyze my CV"))
         assertTrue(NexusFileSearch.wantsDeepAnalysis("Analyze this PDF"))
