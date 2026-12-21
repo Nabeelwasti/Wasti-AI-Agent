@@ -66,7 +66,8 @@ internal object NexusRuntimePolicy {
             listOf("transcribe", "speech to text", "voice note", "audio transcription").any(value::contains) ->
                 if (localTextEvidenceAvailable) NexusTask.GENERAL else NexusTask.SPEECH_TO_TEXT
             listOf("read aloud", "text to speech", "speak this", "voice output").any(value::contains) -> NexusTask.TEXT_TO_SPEECH
-            visionIntent && !localTextEvidenceAvailable -> NexusTask.VISION
+            visionIntent && localTextEvidenceAvailable -> NexusTask.GENERAL
+            visionIntent -> NexusTask.VISION
             listOf("fine tune", "fine-tune", "lora", "qlora", "train an adapter", "training dataset").any(value::contains) -> NexusTask.TRAINING
             listOf("debug", "write code", "show code", "program", "programming", "python", "kotlin", "javascript", "stack trace", "compile", "fix this bug").any(value::contains) -> NexusTask.CODING
             listOf(
