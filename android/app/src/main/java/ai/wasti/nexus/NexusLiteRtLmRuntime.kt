@@ -1,5 +1,6 @@
 package ai.wasti.nexus
 
+import android.app.ActivityManager
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -50,6 +51,15 @@ internal class NexusLiteRtLmRuntime(
         require(model.length() > 1024L * 1024L) { "The selected LiteRT-LM model file is too small." }
 
         closeResources()
+        val memoryInfo = ActivityManager.MemoryInfo()
+        appContext.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memoryInfo)
+        val availableRamBytes = memoryInfo.availMem.takeIf { it > 0L } ?: 1024L * 1024 * 1024
+        val contextTokenBudget = NexusRuntimePolicy.liteRtContextTokenBudget(availableRamBytes)
+        val outputTokenBudget = NexusRuntimePolicy.localPredictionBudget(availableRamBytes)
+        android.util.Log.i(
+            "NexusLiteRtLm",
+            "Applying offline memory budget: context=$contextTokenBudget tokens, output=$outputTokenBudget tokens, availableRAM=${availableRamBytes / (1024L * 1024)} MB."
+        )
         val failures = mutableListOf<String>()
         for (kind in NexusLiteRtBackendPolicy.candidates(preference)) {
             var candidate: Engine? = null
@@ -66,6 +76,7 @@ internal class NexusLiteRtLmRuntime(
                     EngineConfig(
                         modelPath = model.absolutePath,
                         backend = backend,
+                        maxNumTokens = contextTokenBudget,
                         cacheDir = cacheDir.absolutePath
                     )
                 )
@@ -89,7 +100,8 @@ internal class NexusLiteRtLmRuntime(
                                 "Never claim a phone action succeeded unless its tool result confirms it."
                         ),
                         tools = NexusLiteRtLmToolProvider.create(),
-                        automaticToolCalling = false
+                        automaticToolCalling = false,
+                        maxOutputToken = outputTokenBudget
                     )
                 )
                 engine = attemptEngine
