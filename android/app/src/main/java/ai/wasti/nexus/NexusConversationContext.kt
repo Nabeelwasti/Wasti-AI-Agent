@@ -67,15 +67,12 @@ Be clear about uncertainty. Separate verified facts from assumptions. Avoid gene
         val headBudget = (contentBudget * 2) / 3
         val tailBudget = contentBudget - headBudget
         val tailStart = (currentPrompt.length - tailBudget).coerceAtLeast(headBudget)
-        val precedingLineStart = currentPrompt.lastIndexOf('\n', tailStart).let {
-            if (it >= headBudget) it + 1 else -1
-        }
-        val evidenceHeading = if (
-            precedingLineStart >= 0 && currentPrompt.startsWith("[", precedingLineStart)
-        ) {
-            val lineEnd = currentPrompt.indexOf('\n', precedingLineStart)
+        val headingMarker = currentPrompt.lastIndexOf("\\n[", tailStart)
+        val evidenceHeading = if (headingMarker >= 0 && headingMarker + 1 >= headBudget) {
+            val headingStart = headingMarker + 1
+            val lineEnd = currentPrompt.indexOf('\n', headingStart)
                 .takeIf { it >= 0 } ?: currentPrompt.length
-            currentPrompt.substring(precedingLineStart, lineEnd).take(256)
+            currentPrompt.substring(headingStart, lineEnd).take(256)
         } else ""
         val remainingTailBudget = (tailBudget - evidenceHeading.length - if (evidenceHeading.isNotEmpty()) 1 else 0)
             .coerceAtLeast(0)
