@@ -1556,7 +1556,7 @@ private fun NexusScreen(
     var activeGenerationJob by remember { mutableStateOf<Job?>(null) }
     var firstTokenSeen by remember { mutableStateOf(false) }
     fun recordActivity(message: String) {
-        recordActivity(message)
+        activityStatus = message
         activityEvents = NexusActivityLog.append(activityEvents, message)
     }
     fun receiveStreamToken(token: String) {
