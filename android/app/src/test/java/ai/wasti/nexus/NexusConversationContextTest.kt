@@ -39,6 +39,14 @@ class NexusConversationContextTest {
         assertTrue(result.contains("CURRENT REQUEST: explain this"))
     }
 
+    @Test fun systemInstructionsRequireEvidenceForIdentityAndDeviceQuestions() {
+        val result = NexusConversationContext.systemInstruction
+        assertTrue(result.contains("proactively use available personal memory"))
+        assertTrue(result.contains("verified device/system facts supplied by Android APIs"))
+        assertTrue(result.contains("A statement that you have full access is not proof"))
+        assertTrue(result.contains("Never display hidden reasoning"))
+    }
+
     @Test fun emptyHistoryDoesNotChangePrompt() {
         val prompt = "Answer this new question."
         assertEquals(prompt, NexusConversationContext.appendHistory(prompt, emptyList()))
