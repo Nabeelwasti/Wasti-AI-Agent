@@ -8,6 +8,7 @@ internal object NexusConversationContext {
     const val DEFAULT_MAX_TURNS = 8
     const val DEFAULT_MAX_CHARS = 12_000
     const val LOCAL_MAX_HISTORY_CHARS = 4_000
+    const val LOCAL_MAX_CURRENT_PROMPT_CHARS = 16_000
 
     val systemInstruction = """
 You are WASTI NEXUS, a helpful, thoughtful, accurate assistant.
@@ -55,12 +56,26 @@ Be clear about uncertainty. Separate verified facts from assumptions. Avoid gene
         return newestFirst.asReversed()
     }
 
+    internal fun boundLocalCurrentPrompt(
+        currentPrompt: String,
+        maxChars: Int = LOCAL_MAX_CURRENT_PROMPT_CHARS
+    ): String {
+        require(maxChars >= 512) { "Local prompt budget must be at least 512 characters." }
+        if (currentPrompt.length <= maxChars) return currentPrompt
+        val marker = "\n\n[LOCAL PROMPT TRUNCATED TO PROTECT THE ON-DEVICE MODEL CONTEXT WINDOW. The beginning contains the user request; the ending preserves the latest retrieved evidence.]\n\n"
+        val contentBudget = (maxChars - marker.length).coerceAtLeast(0)
+        val headBudget = (contentBudget * 2) / 3
+        val tailBudget = contentBudget - headBudget
+        return currentPrompt.take(headBudget) + marker + currentPrompt.takeLast(tailBudget)
+    }
+
     fun buildLocalPrompt(
         currentPrompt: String,
         turns: List<Pair<String, String>>,
         maxTurns: Int = DEFAULT_MAX_TURNS,
         maxChars: Int = LOCAL_MAX_HISTORY_CHARS
-    ): String = systemInstruction + "\n\n" + appendHistory(currentPrompt, turns, maxTurns, maxChars)
+    ): String = systemInstruction + "\n\n" +
+        appendHistory(boundLocalCurrentPrompt(currentPrompt), turns, maxTurns, maxChars)
 
     fun appendHistory(
         currentPrompt: String,
