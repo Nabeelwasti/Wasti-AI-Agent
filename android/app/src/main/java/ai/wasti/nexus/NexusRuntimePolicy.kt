@@ -203,6 +203,9 @@ internal object NexusRuntimePolicy {
     fun mayFallbackFromTermux(mode: NexusMode, internetValidated: Boolean, remoteConfigured: Boolean): Boolean =
         mode == NexusMode.AUTO && internetValidated && remoteConfigured
 
+    fun mayFallbackFromNativeLocalToTermux(mode: NexusMode, localServerAvailable: Boolean): Boolean =
+        mode != NexusMode.ONLINE && localServerAvailable
+
     fun selectRemoteModelId(
         task: NexusTask,
         modelIds: List<String>,
