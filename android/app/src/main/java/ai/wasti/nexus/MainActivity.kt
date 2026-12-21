@@ -62,6 +62,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -267,6 +268,9 @@ class MainActivity : ComponentActivity() {
                     initialPrompt = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(12000),
                     initialKey = if (legacyTermuxEndpoint) "" else decryptSecret(),
                     initialTermuxKey = decryptTermuxSecret().ifBlank { if (legacyTermuxEndpoint) decryptSecret() else "" },
+                    initialMcpEndpoint = prefs.getString("mcp_endpoint", "") ?: "",
+                    initialMcpToken = decryptMcpSecret(),
+                    initialMcpEnabled = prefs.getBoolean("mcp_enabled", false),
                     initialModelPath = prefs.getString("local_model_path", "") ?: "",
                     initialModels = installedModels(),
                     initialWorkspaceModels = DriveModelWorkspace.loadCatalog(this),
@@ -287,6 +291,10 @@ class MainActivity : ComponentActivity() {
                         encryptSecret(key)
                     },
                     onSaveTermuxKey = { token -> encryptTermuxSecret(token) },
+                    onSaveMcpConfig = { endpoint, token, enabled ->
+                        prefs.edit().putString("mcp_endpoint", endpoint.trim()).putBoolean("mcp_enabled", enabled).apply()
+                        encryptMcpSecret(token)
+                    },
                     onImportModel = { uri -> importModel(uri) },
                     onConnectDriveWorkspace = { uri ->
                         DriveModelWorkspace.persistWorkspaceAccess(this, uri)
@@ -385,6 +393,25 @@ class MainActivity : ComponentActivity() {
     } catch (_: Exception) {
         ""
     }
+
+    private fun encryptMcpSecret(value: String) {
+        if (value.isBlank()) {
+            prefs.edit().remove("mcp_token_iv").remove("mcp_token_ciphertext").apply()
+            return
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
+        prefs.edit().putString("mcp_token_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("mcp_token_ciphertext", Base64.encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)).apply()
+    }
+
+    private fun decryptMcpSecret(): String = try {
+        val iv = Base64.decode(prefs.getString("mcp_token_iv", null), Base64.NO_WRAP)
+        val ciphertext = Base64.decode(prefs.getString("mcp_token_ciphertext", null), Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+    } catch (_: Exception) { "" }
 
     private fun createEncryptedMemorySnapshot(
         turns: List<Pair<String, String>>,
@@ -1171,7 +1198,23 @@ class MainActivity : ComponentActivity() {
         val durableTasksEnabled = prefs.getBoolean("durable_tasks_enabled", false)
         val stream = !durableTasksEnabled && !hybrid && !automatic && !allowAgentTools
         val apiRoot = NexusRuntimePolicy.normalizeApiRoot(root)
-        val tools = if (allowAgentTools) NexusAgentToolRuntime.definitions() else null
+        val mcpEnabled = allowAgentTools && prefs.getBoolean("mcp_enabled", false)
+        val mcpEndpoint = prefs.getString("mcp_endpoint", "").orEmpty().trim()
+        val mcpClient = if (mcpEnabled) {
+            require(mcpEndpoint.isNotBlank()) { "MCP is enabled but no server endpoint is configured. Open Settings and save a valid endpoint." }
+            NexusMcpHttpClient(mcpEndpoint, decryptMcpSecret()).also { it.initialize() }
+        } else null
+        val mcpExposedTools = if (mcpClient != null) NexusMcpAgentBridge.expose(mcpClient.listTools()) else emptyList()
+        currentCoroutineContext().job.invokeOnCompletion { mcpClient?.close() }
+        val tools = if (allowAgentTools) JSONArray().apply {
+            val native = NexusAgentToolRuntime.definitions()
+            for (index in 0 until native.length()) put(native.getJSONObject(index))
+            val external = NexusMcpAgentBridge.definitions(mcpExposedTools)
+            for (index in 0 until external.length()) put(external.getJSONObject(index))
+        } else null
+        if (mcpClient != null) withContext(Dispatchers.Main.immediate) {
+            onCollaboration("MCP connected: ${mcpExposedTools.size} tools discovered. External tools require individual approval.")
+        }
         var totalToolCalls = 0
         var toolRounds = 0
         var hybridSynthesisAgent = ""
@@ -1293,7 +1336,8 @@ class MainActivity : ComponentActivity() {
                 toolRounds++
                 for (index in 0 until calls.length()) {
                     val call = calls.getJSONObject(index)
-                    val draft = NexusAgentToolRuntime.parse(call)
+                    val mcpCall = NexusMcpAgentBridge.parse(call, mcpExposedTools)
+                    val draft = mcpCall?.draft ?: NexusAgentToolRuntime.parse(call)
                     val approved = approveTool(draft)
                     val toolResult = if (!approved) {
                         runCatching {
@@ -1308,7 +1352,12 @@ class MainActivity : ComponentActivity() {
                             "The action was blocked because the encrypted security audit could not record approval."
                         } else {
                             try {
-                                val result = NexusAgentToolRuntime.execute(applicationContext, draft, allowFileContextOnline)
+                                val result = if (mcpCall != null) {
+                                    val activeClient = mcpClient ?: error("MCP connection is no longer available.")
+                                    val mcpResult = activeClient.callTool(mcpCall.toolName, mcpCall.arguments, approved = true)
+                                    require(!mcpResult.optBoolean("isError", false)) { "MCP server reported that the tool execution failed." }
+                                    mcpResult.toString().take(6000)
+                                } else NexusAgentToolRuntime.execute(applicationContext, draft, allowFileContextOnline)
                                 runCatching {
                                     NexusActionAuditStore.append(applicationContext, draft.name, "COMPLETED", "Tool returned a bounded result; sensitive result content was not stored.")
                                 }
@@ -1381,6 +1430,9 @@ private fun NexusScreen(
     initialPrompt: String,
     initialKey: String,
     initialTermuxKey: String,
+    initialMcpEndpoint: String,
+    initialMcpToken: String,
+    initialMcpEnabled: Boolean,
     initialModelPath: String,
     initialModels: List<String>,
     initialWorkspaceModels: List<WorkspaceModel>,
@@ -1398,6 +1450,7 @@ private fun NexusScreen(
     onFreeStorage: () -> Long,
     onSave: (String, String) -> Unit,
     onSaveTermuxKey: (String) -> Unit,
+    onSaveMcpConfig: (String, String, Boolean) -> Unit,
     onImportModel: suspend (Uri) -> String,
     onConnectDriveWorkspace: (Uri) -> String,
     onInstallDriveModel: suspend (Uri, WorkspaceModel, (Long, Long) -> Unit) -> String,
@@ -1420,6 +1473,9 @@ private fun NexusScreen(
     var key by remember { mutableStateOf(initialKey) }
     val termuxUrl = "http://localhost:8088"
     var termuxKey by remember { mutableStateOf(initialTermuxKey) }
+    var mcpEndpoint by remember { mutableStateOf(initialMcpEndpoint) }
+    var mcpToken by remember { mutableStateOf(initialMcpToken) }
+    var mcpEnabled by remember { mutableStateOf(initialMcpEnabled) }
     var localModelPath by remember {
         mutableStateOf(initialModelPath.takeIf { it in initialModels } ?: initialModels.minByOrNull { File(it).length() }.orEmpty())
     }
@@ -2845,6 +2901,27 @@ private fun NexusScreen(
                         Text("Enable AI-requested phone tools", style = MaterialTheme.typography.bodyMedium)
                         Text("Optional, off by default. With a compatible .litertlm model, NEXUS can request local tools through its approval-gated executor. GGUF uses a compatible local Termux tool server; online mode can use a selected remote brain. Every proposed phone action needs your approval. Local tool results stay in the local conversation; remote tool results are shared with the selected remote runtime.", style = MaterialTheme.typography.bodySmall)
                     }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = mcpEnabled, onCheckedChange = { mcpEnabled = it })
+                        Column(Modifier.weight(1f)) {
+                            Text("Enable external MCP tools", style = MaterialTheme.typography.bodyMedium)
+                            Text("Optional and off by default. The selected remote or Termux agent can discover tools from this one server. Every external call requires your approval. Server output is untrusted.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    OutlinedTextField(value = mcpEndpoint, onValueChange = { mcpEndpoint = it.take(2048) }, label = { Text("MCP Streamable HTTP endpoint") }, placeholder = { Text("https://your-server.example/mcp") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = mcpToken, onValueChange = { mcpToken = it.take(4096) }, label = { Text("MCP bearer token (optional)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(onClick = {
+                        val endpoint = mcpEndpoint.trim()
+                        val loopback = runCatching { NexusRuntimePolicy.isLoopbackHttp(endpoint) }.getOrDefault(false)
+                        if (mcpEnabled && endpoint.isBlank()) answer = "Enter an MCP endpoint before enabling MCP tools."
+                        else if (endpoint.isNotBlank() && !(endpoint.startsWith("https://") || loopback)) answer = "MCP requires HTTPS; plain HTTP is allowed only for loopback development servers."
+                        else {
+                            onSaveMcpConfig(endpoint, mcpToken, mcpEnabled)
+                            answer = if (mcpEnabled) "MCP settings saved. NEXUS will initialize the server and discover its tools when you send a request with AI-requested phone tools enabled." else "MCP disabled. The endpoint remains saved, but no connection will be opened."
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Save MCP settings") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(

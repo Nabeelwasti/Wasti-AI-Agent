@@ -34,8 +34,8 @@ android {
         applicationId = "ai.wasti.nexus"
         minSdk = 33
         targetSdk = 36
-        versionCode = 64
-        versionName = "0.5.59"
+        versionCode = 65
+        versionName = "0.5.60"
     }
     buildTypes {
         getByName("release") {
