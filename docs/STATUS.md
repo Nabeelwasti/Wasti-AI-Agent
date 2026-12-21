@@ -1,6 +1,6 @@
 # Current mainline snapshot — 2026-12-22
 
-**Main HEAD:** `c49912dbed2784e9d1d83cb124c356937d9dd111`  
+**Main HEAD:** `c0efa6e37ad587ae221fbe498f96743cc1abb683`  
 **Android candidate:** WASTI NEXUS 0.5.63 (versionCode 68)  
 **Latest verified signed Android release:** WASTI NEXUS 0.5.62 (versionCode 67)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
@@ -25,9 +25,10 @@ Offline AI is the primary product path. A remote provider, online API key or Clo
 
 ## Verification status
 
-- Current CI run: [50897672546](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50897672546) — Python tests, Cloudflare Worker checks and gateway policy smoke test passed; Android debug assembly and JVM tests are still running.
-- Security analysis: [50897672294](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50897672294) — in progress.
-- Signed Android release: [50897672412](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50897672412) — in progress.
+- Current CI run: [50898941240](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50898941240) — Python tests, Cloudflare Worker checks and gateway policy smoke test passed; Android debug assembly is running, with JVM tests and signing checks still pending.
+- The previous source-candidate test run exposed two prompt-truncation assertions. The implementation was corrected to preserve the nearest evidence-section heading and latest evidence; the new run must pass before this is considered verified.
+- Security analysis: [50898941066](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50898941066) — in progress.
+- Signed Android release: [50898941425](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50898941425) — in progress.
 - Do not distribute 0.5.63 until signed artifact, metadata, upgrade/cold-start, ZIP integrity and publication checks complete.
 - Latest published and verified signed release remains [v0.5.62](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.62).
 - Hosted emulator checks do not replace physical Redmi Note 14 Pro / HyperOS acceptance.
