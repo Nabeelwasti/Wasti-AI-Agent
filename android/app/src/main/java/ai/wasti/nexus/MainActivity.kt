@@ -216,7 +216,7 @@ internal fun shouldFallbackToLocal(error: Exception): Boolean {
 class MainActivity : ComponentActivity() {
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.MINUTES)
         .build()
     private val alias = "wasti.nexus.gateway.key"
     private suspend fun executeCancellable(request: Request): okhttp3.Response = suspendCancellableCoroutine { continuation ->
