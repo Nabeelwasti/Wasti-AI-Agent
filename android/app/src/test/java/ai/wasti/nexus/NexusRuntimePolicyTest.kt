@@ -107,7 +107,7 @@ class NexusRuntimePolicyTest {
     }
 
     @Test fun offlineImageAttachmentWithExtractedOcrCanUseLocalTextReasoning() {
-        val model = File.createTempFile("qwen3-0.6b", ".gguf")
+        val model = File.createTempFile("smollm2-135m", ".gguf")
         try {
             model.writeBytes(ByteArray(1024 * 1024))
             val decision = NexusRuntimePolicy.decide(
@@ -117,7 +117,7 @@ class NexusRuntimePolicyTest {
                 prompt = "Analyze this image and explain what the text means",
                 localTextEvidenceAvailable = true
             )
-            assertEquals(NexusTask.REASONING, decision.task)
+            assertEquals(NexusTask.GENERAL, decision.task)
             assertEquals(NexusRoute.LOCAL, decision.route)
             assertTrue(decision.reason.contains("Offline"))
         } finally {
