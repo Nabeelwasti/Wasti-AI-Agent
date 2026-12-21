@@ -1550,7 +1550,7 @@ private fun NexusScreen(
     var autoLoadAttemptedPath by remember { mutableStateOf(localModelPath) }
     var modelLoadError by remember { mutableStateOf("") }
     var activityStatus by remember { mutableStateOf("Ready") }
-    var activityEvents by remember { mutableStateOf(listOf("Ready")) }
+    var activityEvents by remember { mutableStateOf(emptyList<String>()) }
     var collaborationTrace by remember { mutableStateOf("") }
     var collaborationExpanded by remember { mutableStateOf(false) }
     var activeGenerationJob by remember { mutableStateOf<Job?>(null) }
@@ -1684,6 +1684,7 @@ private fun NexusScreen(
         while (streamTokens.tryReceive().isSuccess) Unit
         streamBuffer.setLength(0)
         streamingResponse = ""
+        activityEvents = emptyList()
         conversation = emptyList()
         remoteConversation = emptyList()
         collaborationTrace = ""
@@ -4035,7 +4036,7 @@ private fun NexusScreen(
                         }
                     }
                 }
-                if (busy && activityEvents.isNotEmpty()) {
+                if (activityEvents.isNotEmpty()) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(
                             Modifier.fillMaxWidth().padding(12.dp),
@@ -4043,7 +4044,7 @@ private fun NexusScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                                Text("LIVE ACTIVITY", style = MaterialTheme.typography.labelLarge)
+                                Text(if (busy) "LIVE ACTIVITY" else "ACTIVITY LOG", style = MaterialTheme.typography.labelLarge)
                             }
                             activityEvents.takeLast(6).forEachIndexed { index, event ->
                                 Text(
