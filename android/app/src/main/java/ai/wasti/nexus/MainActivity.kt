@@ -2195,6 +2195,7 @@ private fun NexusScreen(
                                 busy = true
                                 activeGenerationJob = scope.launch {
                                     var usedRemote = false
+                                    var usedTermux = false
                                     var attemptedLocalInference = false
                                     try {
                                         val mode = when {
@@ -2605,7 +2606,7 @@ private fun NexusScreen(
                                                     { collaborationTrace = it },
                                                     { token -> receiveStreamToken(token) }
                                                 )
-                                                usedRemote = true
+                                                usedTermux = true
                                                 return response
                                             } catch (cancelled: CancellationException) {
                                                 throw cancelled
@@ -2676,13 +2677,15 @@ private fun NexusScreen(
                                                 } catch (localError: Exception) {
                                                     localReady = false
                                                     loadedModelPath = ""
-                                                    if (!localServerAvailable &&
-                                                        !NexusFileSearch.maySendFileContextRemotely(fileContextRequest, allowFileContextOnline)
-                                                    ) throw localError
-                                                    if (mode != NexusMode.AUTO) throw localError
-                                                    when {
-                                                        localServerAvailable -> sendTermuxWithAutoFallback(remotePrompt)
-                                                        snapshot.internetValidated && remoteConfigured -> {
+                                                    if (NexusRuntimePolicy.mayFallbackFromNativeLocalToTermux(mode, localServerAvailable)) {
+                                                        recordActivity("Native Android inference failed · switching to the paired local Termux runtime without internet…")
+                                                        sendTermuxWithAutoFallback(remotePrompt)
+                                                    } else {
+                                                        if (!NexusFileSearch.maySendFileContextRemotely(fileContextRequest, allowFileContextOnline)) {
+                                                            throw localError
+                                                        }
+                                                        if (mode != NexusMode.AUTO) throw localError
+                                                        if (snapshot.internetValidated && remoteConfigured) {
                                                             onSave(url, key)
                                                             usedRemote = true
                                                             val fallbackRemoteModel = NexusRuntimePolicy.selectRemoteModelId(
@@ -2695,8 +2698,9 @@ private fun NexusScreen(
                                                                 { collaborationTrace = it },
                                                                 { token -> receiveStreamToken(token) }
                                                             )
+                                                        } else {
+                                                            throw localError
                                                         }
-                                                        else -> throw localError
                                                     }
                                                 }
                                             }
@@ -2861,8 +2865,13 @@ private fun NexusScreen(
                                         streamingResponse = ""
                                         prompt = ""
                                         attachments = emptyList()
-                                        recordActivity("Completed · ${if (usedRemote) "online" else "on-device"} inference")
-                                        answer = "Completed via ${if (usedRemote) "self-hosted inference server" else "on-device inference"}. ${decision.reason}"
+                                        val completedVia = when {
+                                            usedRemote -> "online self-hosted inference"
+                                            usedTermux -> "local Termux inference"
+                                            else -> "native on-device inference"
+                                        }
+                                        recordActivity("Completed · $completedVia")
+                                        answer = "Completed via $completedVia. ${decision.reason}"
                                     } catch (cancelled: CancellationException) {
                                         streamingResponse = ""
                                         recordActivity("Stopped by user")
