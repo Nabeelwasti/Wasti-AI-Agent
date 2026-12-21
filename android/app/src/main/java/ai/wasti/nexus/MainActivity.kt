@@ -1607,6 +1607,37 @@ private fun NexusScreen(
         }
     }
     val scope = rememberCoroutineScope()
+    fun startOfflineSpeechInput() {
+        if (busy) return
+        busy = true
+        recordActivity("Starting Android on-device speech recognition · no network recognizer will be used…")
+        activeGenerationJob = scope.launch {
+            try {
+                val spoken = NexusOfflineSpeechInput.recognize(context)
+                prompt = listOf(prompt.trim(), spoken).filter(String::isNotBlank).joinToString(" ")
+                recordActivity("Speech captured locally · ready to send to the offline model.")
+            } catch (cancelled: CancellationException) {
+                recordActivity("On-device speech input cancelled.")
+                throw cancelled
+            } catch (error: Exception) {
+                answer = "Offline voice input unavailable: ${error.message ?: error.javaClass.simpleName}"
+                recordActivity("On-device speech input failed · check microphone permission and offline language pack.")
+            } finally {
+                activeGenerationJob = null
+                busy = false
+            }
+        }
+    }
+    val speechPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startOfflineSpeechInput()
+        } else {
+            answer = "Microphone permission was not granted. No audio was recorded."
+            recordActivity("Speech input not started · microphone permission denied.")
+        }
+    }
     LaunchedEffect(offlineMode, url, key) {
         // Offline mode must not contact the gateway, even for a model-catalogue probe.
         if (offlineMode) return@LaunchedEffect
@@ -1836,12 +1867,6 @@ private fun NexusScreen(
             } catch (error: Exception) {
                 answer = "Could not connect Google Drive folder: ${error.message}"
             }
-        }
-    }
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) prompt = listOf(prompt.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ")
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
@@ -2098,13 +2123,12 @@ private fun NexusScreen(
                             enabled = !busy
                         )
                         IconButton(enabled = !busy, onClick = {
-                            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to WASTI NEXUS")
+                            if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                startOfflineSpeechInput()
+                            } else {
+                                speechPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
                             }
-                            runCatching { speechLauncher.launch(speechIntent) }
-                                .onFailure { answer = "Speech recognition is not available on this device." }
-                        }) { Icon(Icons.Default.Mic, contentDescription = "Voice input") }
+                        }) { Icon(Icons.Default.Mic, contentDescription = "Offline voice input") }
                         if (activeGenerationJob != null) {
                             IconButton(onClick = { activeGenerationJob?.cancel() }) {
                                 Icon(Icons.Default.Stop, contentDescription = "Stop generation")
