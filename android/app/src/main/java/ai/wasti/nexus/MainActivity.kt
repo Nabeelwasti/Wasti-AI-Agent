@@ -1725,10 +1725,15 @@ private fun NexusScreen(
     suspend fun requestAgentToolApproval(draft: NexusAgentToolDraft): Boolean {
         val completion = CompletableDeferred<Boolean>()
         withContext(Dispatchers.Main.immediate) {
+            recordActivity("Waiting for your approval · ${draft.name}")
             pendingAgentToolApproval = PendingNexusAgentApproval(draft, completion)
         }
         return try {
-            completion.await()
+            val approved = completion.await()
+            withContext(Dispatchers.Main.immediate) {
+                recordActivity(if (approved) "Tool approved · ${draft.name} · executing with audit" else "Tool declined · ${draft.name} · no action executed")
+            }
+            approved
         } finally {
             withContext(Dispatchers.Main.immediate) {
                 if (pendingAgentToolApproval?.completion === completion) pendingAgentToolApproval = null
