@@ -2162,7 +2162,9 @@ private fun NexusScreen(
                                             }
                                         }
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
-                                        val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
+                                        val storageAnalysisIntent = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
+                                        val sharedStorageAvailable = NexusFileSearch.hasAccess()
+                                        val storageAnalysisRequest = storageAnalysisIntent && sharedStorageAvailable
                                         var storageAnalysisEmptyEvidenceMessage: String? = null
                                         val storageAnalysisStageReports = mutableListOf<String>()
                                         var storageAnalysisReportsHierarchical = false
@@ -2172,17 +2174,25 @@ private fun NexusScreen(
                                             lastAnalysisSourceFiles = emptyList()
                                             lastAnalysisCoverage = ""
                                         }
-                                        val fileContextRequest = fileSearchRequest || storageAnalysisRequest
-                                        if (NexusRuntimePolicy.shouldRequestSharedStorageAccess(
-                                                fileContextRequest, NexusFileSearch.hasAccess()
-                                            )
-                                        ) {
-                                            showSharedStorageAccessDialog = true
-                                            activityStatus = "Waiting for shared-storage permission"
-                                            answer = "Android needs your approval before NEXUS can inspect shared phone storage. No files are accessed until you grant it."
-                                            return@launch
+                                        val fileContextIntent = fileSearchRequest || storageAnalysisIntent
+                                        val fileContextRequest = fileContextIntent && sharedStorageAvailable
+                                        val sharedStoragePermissionMissing = NexusRuntimePolicy.shouldRequestSharedStorageAccess(
+                                            fileContextIntent, sharedStorageAvailable
+                                        )
+                                        if (sharedStoragePermissionMissing) {
+                                            if (NexusFileSearch.isPersonalIdentityRequest(submittedPrompt)) {
+                                                // Do not block a useful profile answer when saved memory is available.
+                                                // The model must explicitly disclose that shared files were not searched.
+                                                textContextPrompt += "\n\n[SHARED STORAGE NOT SEARCHED] Android has not granted NEXUS all-files access. Use only saved personal memory and other evidence actually supplied. Do not claim to have inspected phone files."
+                                                activityStatus = "Using saved personal memory · shared-storage permission not granted"
+                                            } else {
+                                                showSharedStorageAccessDialog = true
+                                                activityStatus = "Waiting for shared-storage permission"
+                                                answer = "Android needs your approval before NEXUS can inspect shared phone storage. No files are accessed until you grant it."
+                                                return@launch
+                                            }
                                         }
-                                        if (fileSearchRequest) {
+                                        if (fileSearchRequest && sharedStorageAvailable) {
                                             activityStatus = "Searching shared storage locally…"
                                             val searchProgressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             val deepFileAnalysis = NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
