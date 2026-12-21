@@ -2272,8 +2272,12 @@ private fun NexusScreen(
                                             }
                                         }
                                         if (NexusModelIdentityContext.isCreatorQuestion(submittedPrompt)) {
-                                            val activeModelId = agentId.ifBlank {
+                                            val activeModelId = if (offlineMode) {
                                                 localModelPath.substringAfterLast('/').substringBeforeLast('.')
+                                            } else {
+                                                agentId.ifBlank {
+                                                    localModelPath.substringAfterLast('/').substringBeforeLast('.')
+                                                }
                                             }
                                             textContextPrompt += "\n\n" + withContext(Dispatchers.IO) {
                                                 NexusModelIdentityContext.capture(context, activeModelId)
