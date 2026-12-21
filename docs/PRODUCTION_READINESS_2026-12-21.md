@@ -1,7 +1,8 @@
 # WASTI NEXUS production-readiness review — 2026-12-21
 
 Repository: https://github.com/Nabeelwasti/Wasti-AI-Agent  
-Reviewed main source commit: `8d0ce02e262ad216c653925e944482f1908373e1`  
+Main HEAD: `609d68ca2f4eef618c2edb863df9c058646223c5`  
+Reviewed Android application source commit: `8d0ce02e262ad216c653925e944482f1908373e1`  
 Mainline app version: 0.5.61 (versionCode 66)  
 Latest verified signed release at review time: [v0.5.59](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.59)
 
@@ -14,7 +15,7 @@ The 0.5.61 mainline source passes Android debug assembly, all 240 Android JVM te
 ## Verified evidence
 
 - Main CI [run 50839008713](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008713) — success. Android debug APK build, 240 JVM tests, ephemeral signing validation, Python tests, Worker tests and deployed gateway policy smoke test passed.
-- Security analysis [run 50839008719](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008719) — success. Java/Kotlin, JavaScript/TypeScript and Python CodeQL jobs and alert inventory job completed. The artifact must be reviewed for the exact open-alert count.
+- Security analysis [run 50840937654](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50840937654) — success. Java/Kotlin, JavaScript/TypeScript and Python CodeQL jobs completed. The downloaded alert inventory artifact reports **0 open alerts, 0 critical and 0 high** for main HEAD `609d68ca2f4eef618c2edb863df9c058646223c5`.
 - Signed release [run 50839008727](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008727) — signed APK assembled; emulator upgrade/launch and subsequent signature, metadata, alignment, ABI, ZIP and publication steps were still running at the time this report was written.
 - Latest previously verified signed release remains [v0.5.59](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.59). Do not distribute 0.5.61 until the release workflow publishes it and its verification evidence is checked.
 

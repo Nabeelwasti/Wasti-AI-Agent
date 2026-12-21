@@ -1,6 +1,7 @@
 # Current mainline snapshot — 2026-12-21
 
-**Reviewed application source baseline:** `8d0ce02e262ad216c653925e944482f1908373e1`  
+**Main HEAD:** `609d68ca2f4eef618c2edb863df9c058646223c5`  
+**Reviewed Android application source baseline:** `8d0ce02e262ad216c653925e944482f1908373e1`  
 **Mainline app version:** WASTI NEXUS 0.5.61 (versionCode 66)  
 **Latest verified signed Android release at report time:** WASTI NEXUS 0.5.59 (versionCode 64)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)  
@@ -11,7 +12,7 @@
 - Latest signed release: [v0.5.59](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.59). APK: 156,784,630 bytes; distribution ZIP: 156,786,659 bytes.
 - Mainline source commit: `8d0ce02e262ad216c653925e944482f1908373e1` (0.5.61 / versionCode 66).
 - Main CI [run 50839008713](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008713) — **success**: Android debug build, all 240 Android JVM tests, ephemeral release-signing validation, Python/orchestrator checks, Worker tests and deployed gateway policy smoke test.
-- CodeQL/security workflow [run 50839008719](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008719) — **success**: Java/Kotlin, JavaScript/TypeScript and Python scans plus open-alert inventory artifact. The job succeeded; review the inventory artifact contents before stating an alert count.
+- CodeQL/security workflow [run 50840937654](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50840937654) — **success**: Java/Kotlin, JavaScript/TypeScript and Python scans plus alert inventory. The downloaded inventory artifact reports **0 open alerts, 0 critical and 0 high** for main commit `609d68ca2f4eef618c2edb863df9c058646223c5`.
 - Signed 0.5.61 release workflow [run 50839008727](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008727) — signed APK assembled; hosted-emulator upgrade/launch check and subsequent signature/metadata/distribution/publication steps are still in progress at this report snapshot.
 - Emulator evidence is not physical-device acceptance. Gateway policy health is not a live authenticated model inference round-trip.
 
