@@ -22,19 +22,20 @@ internal object NexusStartupPolicy {
         autoMode: Boolean,
         hasInstalledLocalModel: Boolean,
         localModelReady: Boolean,
+        localServerReady: Boolean,
         onlineReady: Boolean
     ): String = when {
-        offlineMode && !hasInstalledLocalModel ->
-            "Offline mode is selected, but no local model is installed. Install a model in Models, or switch to Online/Auto and configure a working inference provider."
-        offlineMode && !localModelReady ->
+        offlineMode && !hasInstalledLocalModel && !localServerReady ->
+            "Offline mode is selected, but no local model or paired Termux inference server is ready. Install a model or start/configure the local server."
+        offlineMode && !localModelReady && !localServerReady ->
             "Offline mode is selected. Your installed local model will be loaded when you send a message."
-        autoMode && !hasInstalledLocalModel && !onlineReady ->
-            "Auto mode has no installed local model or ready online provider. Install a local model or configure and refresh a working gateway."
+        autoMode && !hasInstalledLocalModel && !localServerReady && !onlineReady ->
+            "Auto mode has no installed local model, paired Termux server or ready online provider. Install a model or configure a working gateway."
         autoMode ->
-            "Auto mode will try a compatible local model first, then a configured online provider."
-        !offlineMode && !onlineReady ->
+            "Auto mode will try a compatible local model first, then a ready Termux or online inference route."
+        !offlineMode && !onlineReady && !localServerReady ->
             "Online mode needs a reachable HTTPS gateway, a valid key and at least one compatible model from the refreshed catalogue."
         else ->
-            "Your selected online brain is ready when connected."
+            "Your selected inference route is ready when connected."
     }
 }
