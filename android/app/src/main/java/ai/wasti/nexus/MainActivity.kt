@@ -2664,12 +2664,20 @@ private fun NexusScreen(
                                                     recordActivity("Local model ready · generating your response…")
                                                     streamingResponse = ""
                                                     attemptedLocalInference = true
+                                                    val isLiteRtLocal = NexusModelFormatPolicy.detect(effectiveLocalPath) == NexusModelFormat.LITERTLM
+                                                    val localCurrentPromptBudget = if (isLiteRtLocal) {
+                                                        (NexusRuntimePolicy.liteRtContextTokenBudget(snapshot.availableRamBytes) * 2)
+                                                            .coerceAtMost(NexusConversationContext.LOCAL_MAX_CURRENT_PROMPT_CHARS)
+                                                    } else NexusConversationContext.LOCAL_MAX_CURRENT_PROMPT_CHARS
+                                                    val localHistoryBudget = if (isLiteRtLocal) 1_500 else NexusConversationContext.LOCAL_MAX_HISTORY_CHARS
                                                     onSendLocal(
                                                         NexusConversationContext.buildLocalPrompt(
                                                             localPrompt,
-                                                            if (storageAnalysisRequest) emptyList() else conversation
+                                                            if (storageAnalysisRequest) emptyList() else conversation,
+                                                            maxChars = localHistoryBudget,
+                                                            maxCurrentPromptChars = localCurrentPromptBudget
                                                         ),
-                                                        toolsForInference && NexusModelFormatPolicy.detect(effectiveLocalPath) == NexusModelFormat.LITERTLM,
+                                                        toolsForInference && isLiteRtLocal,
                                                         { draft -> requestAgentToolApproval(draft) }
                                                     ) { token -> receiveStreamToken(token) }
                                                 } catch (cancelled: CancellationException) {
