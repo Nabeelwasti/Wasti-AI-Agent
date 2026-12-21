@@ -249,6 +249,21 @@ class NexusRuntimePolicyTest {
         assertFalse(NexusRuntimePolicy.localCanHandle(NexusTask.CODING, "SmolLM2-135M-Instruct-Q3_K_M.gguf"))
     }
 
+    @Test fun liteRtContextBudgetScalesWithAvailableRam() {
+        assertEquals(
+            2048,
+            NexusRuntimePolicy.liteRtContextTokenBudget(1024L * 1024 * 1024)
+        )
+        assertEquals(
+            4096,
+            NexusRuntimePolicy.liteRtContextTokenBudget(2L * 1024 * 1024 * 1024)
+        )
+        assertEquals(
+            8192,
+            NexusRuntimePolicy.liteRtContextTokenBudget(3L * 1024 * 1024 * 1024)
+        )
+    }
+
     @Test fun lowRamAutoSelectionChoosesBestRankedModelThatFitsTheMeasuredBudget() {
         val qwen = File.createTempFile("qwen2.5-0.5b", ".gguf")
         val smallest = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
