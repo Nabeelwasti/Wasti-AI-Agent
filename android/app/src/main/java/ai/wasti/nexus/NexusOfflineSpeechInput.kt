@@ -50,7 +50,7 @@ internal object NexusOfflineSpeechInput {
             override fun onEndOfSpeech() = Unit
             override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
             override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
-            override fun onSegmentResults(segmentResults: android.os.Bundle?) = Unit
+            override fun onSegmentResults(segmentResults: android.os.Bundle) = Unit
             override fun onEndOfSegmentedSession() = Unit
 
             override fun onResults(results: android.os.Bundle?) {
