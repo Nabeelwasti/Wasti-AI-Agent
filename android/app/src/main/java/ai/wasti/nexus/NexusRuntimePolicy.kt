@@ -49,7 +49,8 @@ internal object NexusRuntimePolicy {
     fun classify(
         prompt: String,
         fileSearchRequest: Boolean = false,
-        deepFileAnalysis: Boolean = false
+        deepFileAnalysis: Boolean = false,
+        localTextEvidenceAvailable: Boolean = false
     ): NexusTask {
         if (fileSearchRequest) return if (deepFileAnalysis) NexusTask.REASONING else NexusTask.GENERAL
         val value = prompt.lowercase()
@@ -62,9 +63,10 @@ internal object NexusRuntimePolicy {
                 .containsMatchIn(value)
         return when {
             listOf("generate image", "create an image", "create image", "draw ", "draw me", "image generation", "flux").any(value::contains) -> NexusTask.IMAGE_GENERATION
-            listOf("transcribe", "speech to text", "voice note", "audio transcription").any(value::contains) -> NexusTask.SPEECH_TO_TEXT
+            listOf("transcribe", "speech to text", "voice note", "audio transcription").any(value::contains) ->
+                if (localTextEvidenceAvailable) NexusTask.GENERAL else NexusTask.SPEECH_TO_TEXT
             listOf("read aloud", "text to speech", "speak this", "voice output").any(value::contains) -> NexusTask.TEXT_TO_SPEECH
-            visionIntent -> NexusTask.VISION
+            visionIntent && !localTextEvidenceAvailable -> NexusTask.VISION
             listOf("fine tune", "fine-tune", "lora", "qlora", "train an adapter", "training dataset").any(value::contains) -> NexusTask.TRAINING
             listOf("debug", "write code", "show code", "program", "programming", "python", "kotlin", "javascript", "stack trace", "compile", "fix this bug").any(value::contains) -> NexusTask.CODING
             listOf(
@@ -130,9 +132,13 @@ internal object NexusRuntimePolicy {
         task: NexusTask,
         installedPaths: List<String>,
         availableRamBytes: Long,
-        selectedPath: String
+        selectedPath: String,
+        localTextEvidenceAvailable: Boolean = false
     ): String = if (shouldSelectLocalModel(mode)) {
-        chooseLocalModelPath(task, installedPaths, availableRamBytes, selectedPath)
+        val effectiveTask = if (localTextEvidenceAvailable &&
+            task in setOf(NexusTask.VISION, NexusTask.SPEECH_TO_TEXT)
+        ) NexusTask.GENERAL else task
+        chooseLocalModelPath(effectiveTask, installedPaths, availableRamBytes, selectedPath)
     } else {
         selectedPath
     }
@@ -321,9 +327,10 @@ internal object NexusRuntimePolicy {
         localServerAvailable: Boolean = false,
         prompt: String,
         fileSearchRequest: Boolean = false,
-        deepFileAnalysis: Boolean = false
+        deepFileAnalysis: Boolean = false,
+        localTextEvidenceAvailable: Boolean = false
     ): NexusRouteDecision {
-        val task = classify(prompt, fileSearchRequest, deepFileAnalysis)
+        val task = classify(prompt, fileSearchRequest, deepFileAnalysis, localTextEvidenceAvailable)
         val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
         val memoryEnough = modelExists && snapshot.availableRamBytes >= minimumLocalAdmissionBytes(snapshot.localModelPath)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
