@@ -63,6 +63,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -1202,10 +1203,12 @@ class MainActivity : ComponentActivity() {
         val mcpEndpoint = prefs.getString("mcp_endpoint", "").orEmpty().trim()
         val mcpClient = if (mcpEnabled) {
             require(mcpEndpoint.isNotBlank()) { "MCP is enabled but no server endpoint is configured. Open Settings and save a valid endpoint." }
-            NexusMcpHttpClient(mcpEndpoint, decryptMcpSecret()).also { it.initialize() }
+            NexusMcpHttpClient(mcpEndpoint, decryptMcpSecret()).also { client ->
+                currentCoroutineContext().job.invokeOnCompletion { client.close() }
+                client.initialize()
+            }
         } else null
         val mcpExposedTools = if (mcpClient != null) NexusMcpAgentBridge.expose(mcpClient.listTools()) else emptyList()
-        currentCoroutineContext().job.invokeOnCompletion { mcpClient?.close() }
         val tools = if (allowAgentTools) JSONArray().apply {
             val native = NexusAgentToolRuntime.definitions()
             for (index in 0 until native.length()) put(native.getJSONObject(index))

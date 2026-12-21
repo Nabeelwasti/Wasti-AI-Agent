@@ -38,7 +38,7 @@ internal object NexusMcpAgentBridge {
         val rawArguments = function.optString("arguments")
         require(rawArguments.length <= MAX_ARGUMENT_CHARS) { "MCP tool arguments are too large." }
         val arguments = JSONObject(rawArguments)
-        val description = "External MCP server requested tool " + entry.tool.name.take(128) + ". Server description: " + entry.tool.description.take(500) + "\\nArguments requiring your approval: " + arguments.toString().take(1500)
+        val description = "External MCP server requested tool " + entry.tool.name.take(128) + ". Server description: " + entry.tool.description.take(500) + "\nArguments requiring your approval: " + arguments.toString().take(1500)
         val draft = NexusAgentToolDraft(id, "MCP: " + entry.tool.name.take(128), description.take(2200), arguments)
         return NexusMcpAgentCall(draft, entry.tool.name, arguments)
     }

@@ -19,7 +19,8 @@ class NexusMcpAgentBridgeTest {
     @Test fun parsesDiscoveredCallAndPreservesArgumentsForApproval() {
         val schema = JSONObject("""{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}""")
         val exposed = NexusMcpAgentBridge.expose(listOf(McpTool("search", "Search project data", schema)))
-        val call = JSONObject("""{"id":"call_1","type":"function","function":{"name":"nexus_mcp_1","arguments":"{\\"query\\":\\"release notes\\"}"}}""")
+        val function = JSONObject().put("name", "nexus_mcp_1").put("arguments", JSONObject().put("query", "release notes").toString())
+        val call = JSONObject().put("id", "call_1").put("type", "function").put("function", function)
         val parsed = NexusMcpAgentBridge.parse(call, exposed)
         assertNotNull(parsed)
         assertEquals("search", parsed!!.toolName)
