@@ -11,7 +11,9 @@
 - **Live activity:** a bounded activity timeline reports request preparation, task classification, route selection, local file retrieval, model loading, provider connection, first-token arrival, tool approval/decline and completion/failure. It remains visible as an activity log after the answer completes. It reports operational progress only; private model chain-of-thought is never exposed.
 - **Readiness guidance:** the home screen explains when Offline mode has no local model/Termux route, when Online mode has no compatible catalogue, and when Auto has no usable route. A saved online catalogue is refreshed automatically after switching to Online/Auto; Offline mode never performs an automatic gateway probe.
 - **Response safety:** streamed and final output is filtered for hidden `<think>` and `<analysis>` blocks.
-- **Attachments:** bounded text/document and image workflows, subject to the selected runtime's supported formats and online/offline policy.
+- **Attachments:** bounded text/document, image OCR/coarse labels, audio transcription and sampled video evidence. Offline media evidence is passed to the local text model only; it is not represented as full visual or temporal understanding.
+- **Offline microphone:** uses Android's explicit on-device SpeechRecognizer, requests microphone permission, and requires an installed offline language pack. It does not launch the general recognition activity or fall back to cloud speech.
+- **Local failure handling:** model loading and local generation have bounded timeouts; native out-of-memory failures are converted into recoverable messages and trigger best-effort runtime cleanup.
 
 ## Storage and privacy boundaries
 
@@ -37,6 +39,6 @@
 - Native GGUF structured function calling is not verified; do not equate the remote tool loop or LiteRT-LM tool interface with native GGUF function calling.
 - No private chain-of-thought display. Only operational activity and user-visible answer tokens are shown.
 - No cross-device encrypted chat-session sync/restore.
-- Offline speech quality and language coverage depend on Android's installed offline speech services; a dedicated bundled neural STT/TTS suite is not included.
+- Offline speech quality and language coverage depend on Android's installed offline speech services and TTS voices; a dedicated bundled neural STT/TTS suite is not included.
 - Video processing is bounded frame sampling with optional soundtrack transcription, not full temporal multimodal understanding.
 - Legacy binary Office formats DOC/XLS/PPT remain unsupported.
