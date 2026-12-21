@@ -73,9 +73,15 @@ Be clear about uncertainty. Separate verified facts from assumptions. Avoid gene
         currentPrompt: String,
         turns: List<Pair<String, String>>,
         maxTurns: Int = DEFAULT_MAX_TURNS,
-        maxChars: Int = LOCAL_MAX_HISTORY_CHARS
+        maxChars: Int = LOCAL_MAX_HISTORY_CHARS,
+        maxCurrentPromptChars: Int = LOCAL_MAX_CURRENT_PROMPT_CHARS
     ): String = systemInstruction + "\n\n" +
-        appendHistory(boundLocalCurrentPrompt(currentPrompt), turns, maxTurns, maxChars)
+        appendHistory(
+            boundLocalCurrentPrompt(currentPrompt, maxCurrentPromptChars),
+            turns,
+            maxTurns,
+            maxChars
+        )
 
     fun appendHistory(
         currentPrompt: String,
