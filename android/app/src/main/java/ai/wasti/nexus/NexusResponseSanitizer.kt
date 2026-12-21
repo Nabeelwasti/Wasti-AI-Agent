@@ -6,12 +6,12 @@ package ai.wasti.nexus
  */
 internal object NexusResponseSanitizer {
     private val reasoningBlocks = Regex(
-        "(?is)<think\\b[^>]*>.*?(?:</think\\s*>|$)|<analysis\\b[^>]*>.*?(?:</analysis\\s*>|$)"
+        "(?is)[ \\t]*<think\\b[^>]*>.*?(?:</think\\s*>|$)[ \\t]*|[ \\t]*<analysis\\b[^>]*>.*?(?:</analysis\\s*>|$)[ \\t]*"
     )
     private val strayClosingTags = Regex("(?i)</(?:think|analysis)\\s*>")
 
     fun sanitize(response: String): String =
-        response.replace(reasoningBlocks, "")
+        response.replace(reasoningBlocks, " ")
             .replace(strayClosingTags, "")
             .trim()
 }
