@@ -2,7 +2,7 @@
 
 ## What is implemented
 
-The Python orchestrator includes a SQLite-backed task journal in `orchestrator/app/durable_tasks.py` and authenticated task endpoints in `orchestrator/app/main.py`. The Android chat screen is not yet wired to submit/poll these endpoints automatically; this remains a server-side durable task API and recovery foundation, not end-to-end Android task recovery.
+The Python orchestrator includes a SQLite-backed task journal in `orchestrator/app/durable_tasks.py` and authenticated task endpoints in `orchestrator/app/main.py`. The Android app now has an opt-in remote durable-task path: the chat coordinator enqueues work through the authenticated task API, persists the task handle in its encrypted app-private journal, and uses WorkManager to resume status polling and cancellation after ordinary process recreation. This is an implemented client/server path, but it is not yet certified across force-stop, reboot, network interruption, app upgrade, or real production deployment; those recovery drills remain open.
 
 - Idempotent enqueue scoped by tenant and task ID.
 - Persistent task state, bounded JSON payload, checkpoints, result and error code.

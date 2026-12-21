@@ -44,7 +44,7 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Bounded model-generated tool calls for explicitly selected online models, Auto fallback and Hybrid synthesis: sequential approval, four rounds, eight calls per turn, cancellation and tool-result feedback.
 - [x] Termux tool-call path with llama-server `--jinja` feature detection; tool-enabled local requests prefer Termux rather than claiming the native Arm wrapper can call tools.
 - [ ] Native Android GGUF function calling (the current Arm wrapper exposes text generation only).
-- [ ] MCP client/server transport, server discovery, capability negotiation, trust isolation and per-tool consent. Native LiteRT-LM function calling is not itself MCP support.
+- [x] External MCP Streamable HTTP client integrated into the remote/Termux agent tool loop: endpoint configuration, Android-Keystore-encrypted bearer token, initialization/session negotiation, tool discovery, bounded JSON-schema validation, namespaced function definitions, per-call approval, encrypted audit, result return and active-call cancellation. The configured external MCP server is user-supplied; no in-app MCP server or independent real-server deployment certification is included. Native GGUF function calling remains separate.
 - [ ] Formal postcondition verification for each action; accepted clicks/scrolls and system handoffs must not be reported as completed business outcomes.
 - [x] Local persistent reminder manager with notification permission, inexact alarms, reboot/time-change restoration and delete/cancel.
 - [x] Deterministic, strict natural-language reminder intents (relative minutes/hours/days; today/tomorrow with AM/PM) with an explicit confirmation dialog and local persistence.

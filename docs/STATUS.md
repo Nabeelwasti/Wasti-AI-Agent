@@ -1,25 +1,26 @@
-# Current mainline snapshot — 2026-12-19
+# Current mainline snapshot — 2026-12-21
 
-**Reviewed application source baseline:** `9fe43569d8c7e76fe72ddd97d11e238e7071c9ab` (the later commits in this continuation refresh documentation only)  
-**Latest signed Android release:** WASTI NEXUS 0.5.58 (versionCode 63)  
+**Reviewed application source baseline:** `8d0ce02e262ad216c653925e944482f1908373e1`  
+**Mainline app version:** WASTI NEXUS 0.5.61 (versionCode 66)  
+**Latest verified signed Android release at report time:** WASTI NEXUS 0.5.59 (versionCode 64)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)  
-**Detailed gate report:** [Production readiness review — 2026-12-19](PRODUCTION_READINESS_2026-12-19.md)
+**Detailed gate report:** [Production readiness review — 2026-12-21](PRODUCTION_READINESS_2026-12-21.md)
 
 ## Latest verified release and CI
 
-- Signed release: [v0.5.58](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.58).
-- APK: 156,779,918 bytes. Distribution ZIP: 156,781,947 bytes.
-- Signed release workflow [run 50494569064](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50494569064) — **success**, including hosted-emulator upgrade/launch, signature, metadata, ABI/alignment and distribution archive checks.
-- Main CI [run 50494569054](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50494569054) — **success**: Android JVM tests/build, Python/orchestrator tests, registry/schema validation, Worker tests and deployed gateway policy smoke test.
-- CodeQL/security workflow [run 50494569100](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50494569100) — **success**: Java/Kotlin, JavaScript/TypeScript and Python scans plus open-alert inventory artifact upload. Review the artifact contents before making a zero-alert claim.
-- Hosted emulator evidence is not physical Redmi Note 14 Pro / HyperOS acceptance. Gateway policy health is not a live authenticated model inference round-trip.
+- Latest signed release: [v0.5.59](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.59). APK: 156,784,630 bytes; distribution ZIP: 156,786,659 bytes.
+- Mainline source commit: `8d0ce02e262ad216c653925e944482f1908373e1` (0.5.61 / versionCode 66).
+- Main CI [run 50839008713](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008713) — **success**: Android debug build, all 240 Android JVM tests, ephemeral release-signing validation, Python/orchestrator checks, Worker tests and deployed gateway policy smoke test.
+- CodeQL/security workflow [run 50839008719](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008719) — **success**: Java/Kotlin, JavaScript/TypeScript and Python scans plus open-alert inventory artifact. The job succeeded; review the inventory artifact contents before stating an alert count.
+- Signed 0.5.61 release workflow [run 50839008727](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008727) — signed APK assembled; hosted-emulator upgrade/launch check and subsequent signature/metadata/distribution/publication steps are still in progress at this report snapshot.
+- Emulator evidence is not physical-device acceptance. Gateway policy health is not a live authenticated model inference round-trip.
 
 ## Implemented capabilities and explicit boundaries
 
 - Native Android GGUF inference, optional LiteRT-LM runtime and same-phone Termux llama.cpp route.
 - LiteRT-LM approval-gated tools, bounded execution, encrypted local audit and accelerator selection/fallback policy. Model-backed device E2E qualification remains open.
 - Bounded durable-task infrastructure: encrypted app-private journal, WorkManager worker, coordinator/API client and enqueue/status/cancel tests. Full process-death/reboot acceptance remains open.
-- A bounded MCP Streamable HTTP JSON-mode client and unit tests now exist, but MainActivity's agent flow does not reference/invoke it; MCP is not yet an integrated user-facing feature.
+- External MCP Streamable HTTP client is now integrated into the agent tool loop on main: configurable endpoint, Android-Keystore-encrypted optional bearer token, discovery, bounded schema bridge, per-call approval, encrypted action audit and cancellation. It is an external-server client; real server credentials/compatibility and production deployment still require operator verification.
 - Native GGUF structured function calling remains unsupported/unverified. The separate remote compatible-provider agent loop is not equivalent.
 - Offline Android system TTS voice selection is implemented. Speech recognition depends on the installed on-device Android speech service and offline packs; dedicated bundled neural STT/TTS packs are absent.
 - Bounded video keyframe sampling and optional soundtrack transcription exist; full temporal multimodal reasoning is not implemented.
@@ -31,7 +32,7 @@
 ## Remaining production gates
 
 1. Complete and physically verify Android durable task recovery across process death, force-stop, reboot, network interruption and upgrade.
-2. Integrate MCP into the agent UI with per-call consent, encrypted audit, cancellation and independent real-server tests.
+2. Configure and test the MCP client against the actual external server, credentials, server-side authorization and error/cancellation semantics; the app-side bridge and approval flow are implemented.
 3. Implement or explicitly keep unsupported native GGUF structured tool calling.
 4. Qualify LiteRT-LM model-backed tool execution and accelerator behavior on device.
 5. Bundle and qualify licensed offline neural STT/TTS runtimes if those are product requirements.
@@ -44,7 +45,7 @@
 12. Complete Redmi Note 14 Pro / HyperOS acceptance and model-by-model checksum/licence/device qualification.
 13. Complete privacy/terms/support, accessibility, SBOM, vulnerability response, staged rollout and rollback governance.
 
-**Release decision:** 0.5.58 is signed and its latest CI, security workflow and hosted-emulator release checks passed. WASTI NEXUS is **not yet certified as a fully production-ready app/service ecosystem** while the gates above remain open.
+**Release decision:** 0.5.59 is the latest verified signed release at this snapshot. Mainline 0.5.61 passes CI and CodeQL; its signed release workflow has not yet completed all hosted-emulator and artifact-publication steps. WASTI NEXUS is **not yet certified as a fully production-ready app/service ecosystem** while the physical-device, live-service, recovery and advanced-runtime gates above remain open.
 
 ---
 

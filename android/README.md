@@ -54,7 +54,7 @@ The file size is a storage requirement, not the model's complete runtime memory 
 ## Not yet certified / not implemented
 
 - Native Android GGUF function calling and configurable native KV-cache/context controls.
-- A formal MCP client/server ecosystem.
+- External MCP Streamable HTTP client integrated into the agent tool loop. Configure one HTTPS endpoint in Settings; optional bearer token is encrypted with Android Keystore. Tools are discovered for a turn, limited to 32 exposed tools, schema/argument bounded, and each call requires explicit approval. Approval shows the requested arguments and warns that the configured server receives them and may return untrusted content. MCP sessions are closed with the chat coroutine and in-flight calls can be cancelled. This is an MCP client, not an in-app MCP server; test against the actual external server and credentials before production use.
 - A bundled, pinned offline STT model/runtime with guaranteed language coverage, full-duplex voice assistant, wake-word/VAD pipeline and verified offline neural TTS. Audio-file transcription is available only when Android's on-device SpeechRecognizer accepts audio-source streaming and a compatible offline language pack is installed.
 - Full semantic video understanding or audio/video alignment. Existing bounded video keyframe analysis is not equivalent to that.
 - Offline semantic vision/VLM, image generation and on-device model training.
