@@ -8,7 +8,8 @@
 - **Markdown display:** safe text rendering for headings, emphasis, code, quotes, lists and separators. HTML is not executed.
 - **Message controls:** copy assistant output and copy/edit user prompts.
 - **Generation controls:** Stop/cancellation, local token streaming, and remote single-model server-sent events (SSE).
-- **Live activity:** a bounded user-visible activity feed reports request preparation, task classification, runtime selection, local file retrieval, model readiness, provider connection, first-token arrival, tool approval and completion/failure. It reports operational progress only; private model chain-of-thought is never exposed.
+- **Live activity:** a bounded activity timeline reports request preparation, task classification, route selection, local file retrieval, model loading, provider connection, first-token arrival, tool approval/decline and completion/failure. It remains visible as an activity log after the answer completes. It reports operational progress only; private model chain-of-thought is never exposed.
+- **Readiness guidance:** the home screen explains when Offline mode has no local model/Termux route, when Online mode has no compatible catalogue, and when Auto has no usable route. A saved online catalogue is refreshed automatically after switching to Online/Auto; Offline mode never performs an automatic gateway probe.
 - **Response safety:** streamed and final output is filtered for hidden `<think>` and `<analysis>` blocks.
 - **Attachments:** bounded text/document and image workflows, subject to the selected runtime's supported formats and online/offline policy.
 
