@@ -173,6 +173,9 @@ class NexusMcpHttpClientTest {
         val client = NexusMcpHttpClient(server.url("/mcp").toString())
         client.initialize()
         client.listTools()
+        assertEquals("initialize", JSONObject(server.takeRequest().body.readUtf8()).getString("method"))
+        server.takeRequest() // notifications/initialized
+        assertEquals("tools/list", JSONObject(server.takeRequest().body.readUtf8()).getString("method"))
         val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
         val worker = Thread {
             runCatching { client.callTool("slow", JSONObject(), approved = true) }
