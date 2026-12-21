@@ -221,6 +221,9 @@ class MainActivity : ComponentActivity() {
     private val alias = "wasti.nexus.gateway.key"
     private suspend fun executeCancellable(request: Request): okhttp3.Response = suspendCancellableCoroutine { continuation ->
         val call = http.newCall(request)
+        // Bound a single remote generation so a server that never closes its stream
+        // cannot leave the chat spinner active forever. Cancellation still aborts immediately.
+        call.timeout().timeout(5, TimeUnit.MINUTES)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, error: java.io.IOException) {
@@ -1282,14 +1285,9 @@ class MainActivity : ComponentActivity() {
                             if (!line.startsWith("data:")) continue
                             val data = line.removePrefix("data:").trim()
                             if (data == "[DONE]" || data.isBlank()) continue
-                            val delta = runCatching {
-                                JSONObject(data).optJSONArray("choices")?.optJSONObject(0)
-                                    ?.optJSONObject("delta")?.optString("content").orEmpty()
-                            }.getOrDefault("")
-                            if (delta.isNotEmpty()) {
-                                output.append(delta)
-                                withContext(Dispatchers.Main.immediate) { onToken(delta) }
-                            }
+                            val delta = NexusSseEventParser.contentDelta(data) ?: continue
+                            output.append(delta)
+                            withContext(Dispatchers.Main.immediate) { onToken(delta) }
                         }
                     }
                     val streamedAnswer = output.toString()
@@ -1552,9 +1550,22 @@ private fun NexusScreen(
     var autoLoadAttemptedPath by remember { mutableStateOf(localModelPath) }
     var modelLoadError by remember { mutableStateOf("") }
     var activityStatus by remember { mutableStateOf("Ready") }
+    var activityEvents by remember { mutableStateOf(listOf("Ready")) }
     var collaborationTrace by remember { mutableStateOf("") }
     var collaborationExpanded by remember { mutableStateOf(false) }
     var activeGenerationJob by remember { mutableStateOf<Job?>(null) }
+    var firstTokenSeen by remember { mutableStateOf(false) }
+    fun recordActivity(message: String) {
+        recordActivity(message)
+        activityEvents = NexusActivityLog.append(activityEvents, message)
+    }
+    fun receiveStreamToken(token: String) {
+        if (!firstTokenSeen) {
+            firstTokenSeen = true
+            recordActivity("Model started responding · receiving answer tokens…")
+        }
+        queueStreamToken(token)
+    }
     var agentId by remember { mutableStateOf("nexus-gemma-4-26b-a4b") }
     var remoteModels by remember { mutableStateOf(emptyList<String>()) }
     var termuxModels by remember { mutableStateOf(emptyList<String>()) }
@@ -1682,7 +1693,7 @@ private fun NexusScreen(
         val resetPath = localModelPath
         if (localReady && resetPath.isNotBlank()) {
             busy = true
-            activityStatus = "Resetting local model context in background…"
+            recordActivity("Resetting local model context in background…")
             scope.launch {
                 try {
                     onUnloadLocal()
@@ -1691,7 +1702,7 @@ private fun NexusScreen(
                     onLoadLocal(resetPath)
                     localReady = true
                     loadedModelPath = resetPath
-                    activityStatus = "Ready · local model loaded"
+                    recordActivity("Ready · local model loaded")
                 } catch (error: Exception) {
                     localReady = false
                     loadedModelPath = ""
@@ -1736,16 +1747,16 @@ private fun NexusScreen(
     fun exportReport(format: String, report: NexusReportDocument) {
         if (exportInProgress) return
         exportInProgress = true
-        activityStatus = "Creating $format report and saving it to Downloads…"
+        recordActivity("Creating $format report and saving it to Downloads…")
         scope.launch {
             try {
                 val exported = withContext(Dispatchers.IO) {
                     NexusReportExporter.saveToDownloads(context, format, report)
                 }
                 exportedFiles = (listOf(exported) + exportedFiles.filterNot { it.uri == exported.uri }).take(10)
-                activityStatus = "Saved ${exported.fileName} · Downloads/WASTI NEXUS"
+                recordActivity("Saved ${exported.fileName} · Downloads/WASTI NEXUS")
             } catch (error: Exception) {
-                activityStatus = "Report export failed: ${error.message ?: error.javaClass.simpleName}"
+                recordActivity("Report export failed: ${error.message ?: error.javaClass.simpleName}")
             } finally {
                 exportInProgress = false
             }
@@ -2087,6 +2098,9 @@ private fun NexusScreen(
                                 collaborationExpanded = false
                                 streamBuffer.clear()
                                 streamingResponse = ""
+                                firstTokenSeen = false
+                                activityEvents = emptyList()
+                                recordActivity("Request received · classifying task and checking available AI runtimes…")
                                 busy = true
                                 activeGenerationJob = scope.launch {
                                     var usedRemote = false
@@ -2097,7 +2111,7 @@ private fun NexusScreen(
                                             autoMode -> NexusMode.AUTO
                                             else -> NexusMode.ONLINE
                                         }
-                                        activityStatus = "Understanding your request and classifying the task..."
+                                        recordActivity("Understanding your request and classifying the task...")
                                         if (imageAttachments && !offlineMode) {
                                             require(!offlineMode) { "Image understanding requires Online or Auto mode and a configured vision-capable self-hosted model." }
                                             val root = url.trim().trimEnd('/')
@@ -2122,7 +2136,7 @@ private fun NexusScreen(
                                         } else emptyList()
                                         val appAwarePrompt = NexusAppKnowledge.withPersonalMemory(baseImagePrompt, imageMemories)
                                         val result = NexusResponseSanitizer.sanitize(
-                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, requireNotNull(targetAgent), submittedAttachments, false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, requireNotNull(targetAgent), submittedAttachments, false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> receiveStreamToken(token) })
                                         )
                                             val displayPrompt = (submittedPrompt.ifBlank { "Analyze attached image(s)." }) +
                                                 submittedAttachments.joinToString(prefix = "\n\n[Attached: ", postfix = "]") { it.name }
@@ -2135,7 +2149,7 @@ private fun NexusScreen(
                                             streamingResponse = ""
                                             prompt = ""
                                             attachments = emptyList()
-                                            activityStatus = "Completed · online vision inference"
+                                            recordActivity("Completed · online vision inference")
                                             answer = "Completed via configured self-hosted vision model."
                                             return@launch
                                         }
@@ -2184,26 +2198,26 @@ private fun NexusScreen(
                                                 // Do not block a useful profile answer when saved memory is available.
                                                 // The model must explicitly disclose that shared files were not searched.
                                                 textContextPrompt += "\n\n[SHARED STORAGE NOT SEARCHED] Android has not granted NEXUS all-files access. Use only saved personal memory and other evidence actually supplied. Do not claim to have inspected phone files."
-                                                activityStatus = "Using saved personal memory · shared-storage permission not granted"
+                                                recordActivity("Using saved personal memory · shared-storage permission not granted")
                                             } else {
                                                 showSharedStorageAccessDialog = true
-                                                activityStatus = "Waiting for shared-storage permission"
+                                                recordActivity("Waiting for shared-storage permission")
                                                 answer = "Android needs your approval before NEXUS can inspect shared phone storage. No files are accessed until you grant it."
                                                 return@launch
                                             }
                                         }
                                         if (fileSearchRequest && sharedStorageAvailable) {
-                                            activityStatus = "Searching shared storage locally…"
+                                            recordActivity("Searching shared storage locally…")
                                             val searchProgressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             val deepFileAnalysis = NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
                                             if (deepFileAnalysis) {
-                                                activityStatus = "Extracting deeper content from the strongest file matches…"
+                                                recordActivity("Extracting deeper content from the strongest file matches…")
                                             }
                                             searchedFileHits = withContext(Dispatchers.IO) {
                                                 val candidates = NexusFileSearch.search(context, submittedPrompt) { visited, textScanned, richScanned, matches ->
                                                     if (visited % 500 == 1) {
                                                         searchProgressHandler.post {
-                                                            activityStatus = "Searching storage · $visited entries · $textScanned text files · $richScanned documents/images inspected · $matches matches"
+                                                            recordActivity("Searching storage · $visited entries · $textScanned text files · $richScanned documents/images inspected · $matches matches")
                                                         }
                                                     }
                                                 }
@@ -2213,10 +2227,10 @@ private fun NexusScreen(
                                             // Feed source-attributed local results into the selected model so it can
                                             // explain relevance and distinguish metadata from actual extracted evidence.
                                             textContextPrompt += "\n\n" + NexusFileSearch.formatForModel(submittedPrompt, searchedFileHits)
-                                            activityStatus = "Found ${searchedFileHits.size} candidate files · asking the selected brain to evaluate relevance…"
+                                            recordActivity("Found ${searchedFileHits.size} candidate files · asking the selected brain to evaluate relevance…")
                                         } else if (storageAnalysisRequest) {
                                             NexusStorageIndexWork.cancel(context)
-                                            activityStatus = "Finishing any background index page, then scanning shared storage locally…"
+                                            recordActivity("Finishing any background index page, then scanning shared storage locally…")
                                             val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                             val sourcePaths = linkedSetOf<String>()
                                             val unsupportedTypes = linkedMapOf<String, Int>()
@@ -2239,7 +2253,7 @@ private fun NexusScreen(
                                                     NexusStorageKnowledgeScanner.scan(context, startOffset = scanOffset, onProgress = { visited, extracted ->
                                                         if (visited % 20 == 0 || (extracted > 0 && extracted % 10 == 0)) {
                                                             progressHandler.post {
-                                                                activityStatus = "Inspecting storage page ${scanPages + 1} · $visited entries · $extracted files extracted"
+                                                                recordActivity("Inspecting storage page ${scanPages + 1} · $visited entries · $extracted files extracted")
                                                             }
                                                         }
                                                     })
@@ -2266,7 +2280,7 @@ private fun NexusScreen(
                                                 check(scanOffset > previousOffset) {
                                                     "The shared-storage scan could not advance its cursor. Stop and retry rather than looping forever."
                                                 }
-                                                activityStatus = "Continuing complete storage scan · page $scanPages · $entriesVisited entries visited · $filesExtracted files extracted"
+                                                recordActivity("Continuing complete storage scan · page $scanPages · $entriesVisited entries visited · $filesExtracted files extracted")
                                             }
                                             lastAnalysisSourceFiles = sourcePaths.toList()
                                             val completeScan = NexusStorageScanResult(
@@ -2289,7 +2303,7 @@ private fun NexusScreen(
                                             )
                                             storageAnalysisEmptyEvidenceMessage = NexusStorageScanDiagnostics.emptyEvidenceMessage(completeScan)
                                             lastAnalysisCoverage = "Completed $scanPages bounded scan pages across $entriesVisited accessible shared-storage entries; extracted $filesExtracted supported files ($filesReused reused from the encrypted on-device index, $filesAddedOrUpdated added/updated, $filesRemoved missing or changed entries pruned); $filesUnsupported unsupported; $filesTooLarge skipped by format or page input budgets; $filesInaccessible unreadable files skipped; $extractionErrors extraction errors; $extractedCharacters characters extracted; truncated=$contentTruncated. Extracted text is stored only in the AES-256-GCM encrypted local index. Evidence is streamed from encrypted shards into bounded model stages. Unsupported formats, Android-inaccessible folders, and extractor-reported truncation remain explicit coverage limitations."
-                                            activityStatus = "Storage scan complete · $filesExtracted files indexed across $scanPages pages. Preparing streamed evidence analysis…"
+                                            recordActivity("Storage scan complete · $filesExtracted files indexed across $scanPages pages. Preparing streamed evidence analysis…")
                                         }
                                         // Retrieval and routing must use the user's query, not extracted file contents.
                                         // Otherwise arbitrary document text can trigger unrelated app knowledge,
@@ -2320,7 +2334,7 @@ private fun NexusScreen(
                                             fileSearchRequest = fileSearchRequest,
                                             deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt)
                                         )
-                                        activityStatus = "Task: ${task.name.lowercase()} · selecting the best available route..."
+                                        recordActivity("Task: ${task.name.lowercase()} · selecting the best available route...")
                                         val termuxLoopback = NexusRuntimePolicy.isLoopbackHttp(termuxUrl)
                                         if (mode == NexusMode.AUTO && key.length >= 32 && url.startsWith("https://")) {
                                             // Probe the PC/gateway before choosing it so a powered-off host
@@ -2375,7 +2389,7 @@ private fun NexusScreen(
                                                 if (mode != NexusMode.ONLINE &&
                                                     (agentToolsEnabled || localDecision.route != NexusRoute.LOCAL)
                                                 ) {
-                                                    activityStatus = "Starting your approved Termux local inference server…"
+                                                    recordActivity("Starting your approved Termux local inference server…")
                                                     val started = runCatching {
                                                         NexusTermuxBridge.startConfiguredServer(context)
                                                     }.isSuccess
@@ -2400,7 +2414,7 @@ private fun NexusScreen(
                                                         // Keep going: Auto may still use a safe native model or
                                                         // a configured online provider. Offline mode will fail closed.
                                                         termuxModels = emptyList()
-                                                        activityStatus = "Termux is unavailable; checking the next safe route…"
+                                                        recordActivity("Termux is unavailable; checking the next safe route…")
                                                     }
                                                 }
                                             }
@@ -2472,7 +2486,7 @@ private fun NexusScreen(
                                                     termuxModel, emptyList(), toolsForInference, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
-                                                    { token -> queueStreamToken(token) }
+                                                    { token -> receiveStreamToken(token) }
                                                 )
                                                 usedRemote = true
                                                 return response
@@ -2499,14 +2513,14 @@ private fun NexusScreen(
                                                     "Termux failed and no compatible online fallback model is available.",
                                                     termuxError
                                                 )
-                                                activityStatus = "Termux failed; trying the configured online provider…"
+                                                recordActivity("Termux failed; trying the configured online provider…")
                                                 onSave(url, key)
                                                 val response = onSendRemote(
                                                     url, key, inferenceHistory, requestPrompt, false,
                                                     fallbackModel, emptyList(), false, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
-                                                    { token -> queueStreamToken(token) }
+                                                    { token -> receiveStreamToken(token) }
                                                 )
                                                 usedRemote = true
                                                 return response
@@ -2517,8 +2531,10 @@ private fun NexusScreen(
                                             remotePrompt: String,
                                             localPrompt: String
                                         ): String {
+                                            recordActivity("Route selected · ${decision.route.name.lowercase()} · ${decision.reason.take(140)}")
                                             val rawResponse = when (decision.route) {
                                             NexusRoute.LOCAL -> {
+                                                recordActivity("Preparing on-device inference · checking selected model readiness…")
                                                 try {
                                                     if (!localReady || loadedModelPath != effectiveLocalPath) {
                                                         if (localReady) onUnloadLocal()
@@ -2535,7 +2551,7 @@ private fun NexusScreen(
                                                         ),
                                                         toolsForInference && NexusModelFormatPolicy.detect(effectiveLocalPath) == NexusModelFormat.LITERTLM,
                                                         { draft -> requestAgentToolApproval(draft) }
-                                                    ) { token -> queueStreamToken(token) }
+                                                    ) { token -> receiveStreamToken(token) }
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
                                                 } catch (localError: Exception) {
@@ -2558,7 +2574,7 @@ private fun NexusScreen(
                                                                 fallbackRemoteModel, emptyList(), false, allowFileContextOnline,
                                                                 { draft -> requestAgentToolApproval(draft) },
                                                                 { collaborationTrace = it },
-                                                                { token -> queueStreamToken(token) }
+                                                                { token -> receiveStreamToken(token) }
                                                             )
                                                         }
                                                         else -> throw localError
@@ -2569,6 +2585,7 @@ private fun NexusScreen(
                                                 if (localReady) onUnloadLocal()
                                                 localReady = false
                                                 loadedModelPath = ""
+                                                recordActivity("Connecting to the local Termux inference server…")
                                                 sendTermuxWithAutoFallback(remotePrompt)
                                             }
                                             NexusRoute.REMOTE -> {
@@ -2577,6 +2594,7 @@ private fun NexusScreen(
                                                 loadedModelPath = ""
                                                 onSave(url, key)
                                                 usedRemote = true
+                                                recordActivity("Connecting to the configured AI gateway · waiting for the selected model…")
                                                 val toolsForThisRequest = toolsForInference
                                                 val remoteAgent = NexusRuntimePolicy.selectRemoteModelId(
                                                     task, remoteModels, agentId,
@@ -2588,7 +2606,7 @@ private fun NexusScreen(
                                                     toolsForThisRequest, allowFileContextOnline,
                                                     { draft -> requestAgentToolApproval(draft) },
                                                     { collaborationTrace = it },
-                                                    { token -> queueStreamToken(token) }
+                                                    { token -> receiveStreamToken(token) }
                                                 )
                                             }
                                             NexusRoute.BLOCKED -> throw IllegalStateException(decision.reason)
@@ -2606,7 +2624,7 @@ private fun NexusScreen(
 
                                             suspend fun analyzeStreamingStage(chunks: List<NexusAnalysisChunk>) {
                                                 stageNumber++
-                                                activityStatus = "Analyzing complete collection · evidence stage $stageNumber · ${chunks.size} chunks"
+                                                recordActivity("Analyzing complete collection · evidence stage $stageNumber · ${chunks.size} chunks")
                                                 streamingResponse = ""
                                                 val stagePrompt = NexusAnalysisPlan.buildStreamingStagePrompt(
                                                     submittedPrompt, stageNumber, chunks, lastAnalysisCoverage
@@ -2631,7 +2649,7 @@ private fun NexusScreen(
                                                     )
                                                     val reducedReports = mutableListOf<String>()
                                                     batches.forEachIndexed { batchIndex, batch ->
-                                                        activityStatus = "Reconciling evidence · synthesis round $storageAnalysisSynthesisRound · batch ${batchIndex + 1} of ${batches.size}"
+                                                        recordActivity("Reconciling evidence · synthesis round $storageAnalysisSynthesisRound · batch ${batchIndex + 1} of ${batches.size}")
                                                         streamingResponse = ""
                                                         val promptForBatch = NexusAnalysisPlan.buildIntermediateSynthesisPrompt(
                                                             submittedPrompt, storageAnalysisSynthesisRound,
@@ -2679,7 +2697,7 @@ private fun NexusScreen(
                                                     )
                                                     val reducedReports = mutableListOf<String>()
                                                     batches.forEachIndexed { batchIndex, batch ->
-                                                        activityStatus = "Final cross-document reconciliation · round $storageAnalysisSynthesisRound · batch ${batchIndex + 1} of ${batches.size}"
+                                                        recordActivity("Final cross-document reconciliation · round $storageAnalysisSynthesisRound · batch ${batchIndex + 1} of ${batches.size}")
                                                         streamingResponse = ""
                                                         val promptForBatch = NexusAnalysisPlan.buildIntermediateSynthesisPrompt(
                                                             submittedPrompt, storageAnalysisSynthesisRound,
@@ -2696,7 +2714,7 @@ private fun NexusScreen(
                                                     storageAnalysisReportsHierarchical = true
                                                     storageAnalysisSynthesisRound++
                                                 }
-                                                activityStatus = "Synthesizing $stageNumber completed document-analysis stages…"
+                                                recordActivity("Synthesizing $stageNumber completed document-analysis stages…")
                                                 streamingResponse = ""
                                                 val synthesisPrompt = NexusAnalysisPlan.buildSynthesisPrompt(
                                                     submittedPrompt, stageNumber, storageAnalysisStageReports,
@@ -2724,11 +2742,11 @@ private fun NexusScreen(
                                         streamingResponse = ""
                                         prompt = ""
                                         attachments = emptyList()
-                                        activityStatus = "Completed · ${if (usedRemote) "online" else "on-device"} inference"
+                                        recordActivity("Completed · ${if (usedRemote) "online" else "on-device"} inference")
                                         answer = "Completed via ${if (usedRemote) "self-hosted inference server" else "on-device inference"}. ${decision.reason}"
                                     } catch (cancelled: CancellationException) {
                                         streamingResponse = ""
-                                        activityStatus = "Stopped by user"
+                                        recordActivity("Stopped by user")
                                         answer = "Generation stopped by user."
                                         throw cancelled
                                     } catch (error: Exception) {
@@ -2737,7 +2755,7 @@ private fun NexusScreen(
                                             localReady = false
                                             loadedModelPath = ""
                                         }
-                                        activityStatus = "Failed · ${error.message ?: "unknown error"}"
+                                        recordActivity("Failed · ${error.message ?: "unknown error"}")
                                         answer = "Request failed: ${error.message}"
                                     } finally {
                                         activeGenerationJob = null
@@ -3830,7 +3848,7 @@ private fun NexusScreen(
                             IconButton(
                                 onClick = {
                                     clipboardManager.setText(AnnotatedString(user))
-                                    activityStatus = "Message copied to clipboard"
+                                    recordActivity("Message copied to clipboard")
                                 },
                                 modifier = Modifier.size(40.dp)
                             ) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy message") }
@@ -3845,7 +3863,7 @@ private fun NexusScreen(
                                         runCatching { persistConversation(editedTurns, emptyList()) }
                                             .onFailure { historyNotice = "Edited conversation could not be saved: ${it.message}" }
                                     }
-                                    activityStatus = "Message ready to edit. Review it and send again."
+                                    recordActivity("Message ready to edit. Review it and send again.")
                                 },
                                 modifier = Modifier.size(40.dp)
                             ) { Icon(Icons.Filled.Edit, contentDescription = "Edit and resend message") }
@@ -3882,7 +3900,7 @@ private fun NexusScreen(
                                                 runCatching {
                                                     context.startActivity(Intent.createChooser(viewIntent, "Open ${targetFile.name}"))
                                                 }.onFailure {
-                                                    activityStatus = "Could not open ${targetFile.name}: ${it.message}"
+                                                    recordActivity("Could not open ${targetFile.name}: ${it.message}")
                                                 }
                                             }) { Text("Open") }
                                             TextButton(onClick = {
@@ -3895,7 +3913,7 @@ private fun NexusScreen(
                                                 runCatching {
                                                     context.startActivity(Intent.createChooser(shareIntent, "Share ${targetFile.name}"))
                                                 }.onFailure {
-                                                    activityStatus = "Could not share ${targetFile.name}: ${it.message}"
+                                                    recordActivity("Could not share ${targetFile.name}: ${it.message}")
                                                 }
                                             }) { Text("Share") }
                                         }
@@ -3908,19 +3926,19 @@ private fun NexusScreen(
                                     if (speakingResponseIndex == conversationIndex) {
                                         scope.launch {
                                             NexusOfflineSpeechSynthesizer.stop()
-                                            activityStatus = "Offline speech stopped"
+                                            recordActivity("Offline speech stopped")
                                         }
                                     } else {
                                         scope.launch {
                                             speakingResponseIndex = conversationIndex
-                                            activityStatus = "Preparing an installed offline voice…"
+                                            recordActivity("Preparing an installed offline voice…")
                                             try {
                                                 NexusOfflineSpeechSynthesizer.speak(context, assistant)
-                                                activityStatus = "Offline speech finished"
+                                                recordActivity("Offline speech finished")
                                             } catch (cancelled: CancellationException) {
-                                                activityStatus = "Offline speech stopped"
+                                                recordActivity("Offline speech stopped")
                                             } catch (error: Exception) {
-                                                activityStatus = error.message ?: "Offline speech could not be played"
+                                                recordActivity(error.message ?: "Offline speech could not be played")
                                             } finally {
                                                 speakingResponseIndex = null
                                             }
@@ -3938,7 +3956,7 @@ private fun NexusScreen(
                             IconButton(
                                 onClick = {
                                     clipboardManager.setText(AnnotatedString(assistant))
-                                    activityStatus = "Response copied to clipboard"
+                                    recordActivity("Response copied to clipboard")
                                 },
                                 modifier = Modifier.size(40.dp)
                             ) {
@@ -3996,12 +4014,37 @@ private fun NexusScreen(
                             IconButton(
                                 onClick = {
                                     clipboardManager.setText(AnnotatedString(streamingResponse))
-                                    activityStatus = "Response copied to clipboard"
+                                    recordActivity("Response copied to clipboard")
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Filled.ContentCopy, contentDescription = "Copy response")
                             }
+                        }
+                    }
+                }
+                if (busy && activityEvents.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                Text("LIVE ACTIVITY", style = MaterialTheme.typography.labelLarge)
+                            }
+                            activityEvents.takeLast(6).forEachIndexed { index, event ->
+                                Text(
+                                    "${index + 1}. $event",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                "Progress details only · private model reasoning is not displayed.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -4043,7 +4086,7 @@ private fun NexusScreen(
                                         }) { Text("Share") }
                                         TextButton(onClick = {
                                             clipboardManager.setText(AnnotatedString("${file.relativePath}/${file.fileName}"))
-                                            activityStatus = "File path copied."
+                                            recordActivity("File path copied.")
                                         }) { Text("Copy path") }
                                     }
                                 }
@@ -4234,7 +4277,7 @@ private fun NexusScreen(
                                 }
                                 if (approvalRecorded.isFailure) {
                                     answer = "Action was not executed because the encrypted security audit could not record approval."
-                                    activityStatus = "Action blocked · audit unavailable"
+                                    recordActivity("Action blocked · audit unavailable")
                                     return@TextButton
                                 }
                                 val originalPrompt = prompt.trim()
@@ -4253,7 +4296,7 @@ private fun NexusScreen(
                                 conversation = updatedTurns
                                 prompt = ""
                                 answer = reply
-                                activityStatus = "Device action returned"
+                                recordActivity("Device action returned")
                                 scope.launch {
                                     runCatching { persistConversation(updatedTurns, remoteConversation) }
                                         .onFailure { historyNotice = "Action completed, but chat history could not be updated: ${it.message}" }
@@ -4290,7 +4333,7 @@ private fun NexusScreen(
                                     pendingReminderDraft = null
                                 } else {
                                     busy = true
-                                    activityStatus = "Saving your reminder…"
+                                    recordActivity("Saving your reminder…")
                                     val originalPrompt = prompt.trim()
                                     scope.launch {
                                         try {
@@ -4320,10 +4363,10 @@ private fun NexusScreen(
                                             ) {
                                                 notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                             }
-                                            activityStatus = "Reminder saved"
+                                            recordActivity("Reminder saved")
                                         } catch (failure: Exception) {
                                             answer = "Could not save reminder: ${failure.message}"
-                                            activityStatus = "Reminder failed"
+                                            recordActivity("Reminder failed")
                                         } finally {
                                             pendingReminderDraft = null
                                             busy = false
