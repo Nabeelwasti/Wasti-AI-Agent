@@ -51,8 +51,21 @@ internal object NexusFileSearch {
     internal fun maySendFileContextRemotely(isFileSearchRequest: Boolean, sharingEnabled: Boolean): Boolean =
         !isFileSearchRequest || sharingEnabled
 
+    internal fun isPersonalIdentityRequest(prompt: String): Boolean {
+        val value = prompt.lowercase(Locale.ROOT)
+        return listOf(
+            "owner of this phone", "owner of the phone", "who owns this phone",
+            "who owns the phone", "who is the owner", "tell me about the owner",
+            "about the owner", "phone owner", "my biography", "my bio",
+            "my personal background", "my background", "my life story",
+            "my profile", "who am i", "describe me", "میرے بارے میں",
+            "میرا تعارف", "میری سوانح", "فون کا مالک", "مالک کون ہے"
+        ).any(value::contains)
+    }
+
     fun isSearchRequest(prompt: String): Boolean {
         val value = prompt.lowercase(Locale.ROOT)
+        if (isPersonalIdentityRequest(prompt)) return true
         val searchVerb = listOf(
             "find", "search", "locate", "look for", "show me", "show my", "where is", "open my",
             "read my", "analyze my", "analyse my", "review my", "inspect my", "compare my",
@@ -80,7 +93,7 @@ internal object NexusFileSearch {
 
     internal fun wantsDeepAnalysis(prompt: String): Boolean {
         val value = prompt.lowercase(Locale.ROOT)
-        return listOf(
+        return isPersonalIdentityRequest(prompt) || listOf(
             "analyze", "analyse", "read my", "review my", "inspect my", "compare",
             "summarize", "summarise", "explain my", "understand my", "extract",
             "analyze this", "analyse this", "read the", "review the", "inspect the",
@@ -443,7 +456,12 @@ internal object NexusFileSearch {
             "lecture" to listOf("class", "lesson", "notes", "course"),
             "contract" to listOf("agreement", "terms", "legal"),
             "bank" to listOf("statement", "account", "transaction"),
-            "meeting" to listOf("minutes", "agenda", "notes")
+            "meeting" to listOf("minutes", "agenda", "notes"),
+            "owner" to listOf("profile", "biography", "bio", "resume", "cv", "personal", "identity", "background", "experience", "career", "education", "student", "employment"),
+            "profile" to listOf("biography", "bio", "resume", "cv", "personal", "identity", "background", "experience", "career"),
+            "biography" to listOf("bio", "profile", "personal", "background", "life", "story", "experience"),
+            "background" to listOf("profile", "biography", "bio", "education", "career", "experience", "employment"),
+            "مالک" to listOf("profile", "biography", "personal", "identity")
         )
         return (terms + terms.flatMap { semanticAliases[it].orEmpty() }).distinct().take(20)
     }
