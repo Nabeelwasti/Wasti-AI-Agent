@@ -8,9 +8,9 @@
 ## Current verification
 
 - Current source candidate is `97195dcc20095f6fb4a955aa227e5ace975187e5`; the following commit updates documentation only.
-- Android debug APK assembly and Android JVM unit tests passed on the current source candidate; ephemeral CI signing validation is still running ([CI run 50891316878](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50891316878)).
+- Android debug APK assembly, all Android JVM unit tests and ephemeral CI signing validation passed ([CI run 50891316878](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50891316878)).
 - Python/orchestrator tests, registry/schema validation, Termux script validation, JSON checks, Cloudflare Worker syntax/unit tests and deployed gateway policy smoke test passed in that CI run.
-- JavaScript/TypeScript and Python CodeQL jobs passed; Java/Kotlin CodeQL is still running ([security run 50891317284](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50891317284)).
+- Java/Kotlin, JavaScript/TypeScript and Python CodeQL jobs passed, and the alert-inventory artifact was uploaded ([security run 50891317284](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50891317284)). The inventory artifact itself has not been inspected here, so no zero-open-alert claim is made.
 - The signed 0.5.63 release build is still running ([release run 50891316766](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50891316766)). Do not distribute 0.5.63 until hosted-emulator upgrade, signing, metadata, ZIP integrity and publication checks complete.
 - Latest verified signed release remains [v0.5.62](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.62). The prior 0.5.62 upgrade test exposed an equal-version-code collision (67 vs 67); candidate 0.5.63 increments to 68.
 - Hosted emulator evidence is not physical Redmi Note 14 Pro / HyperOS acceptance.
