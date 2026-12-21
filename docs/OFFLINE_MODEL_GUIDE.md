@@ -66,7 +66,7 @@ The server binds to loopback only and requires its local pairing token. Do not e
 
 The offline path is intentionally composed of local specialist components rather than pretending one small language model can perform every modality:
 
-- **Private text chat and reasoning:** one selected GGUF model through Arm's Android inference binding, or one selected `.litertlm` model through LiteRT-LM. NEXUS loads one large model at a time.
+- **Private text chat and reasoning:** one selected GGUF model through Arm's Android inference binding, or one selected `.litertlm` model through LiteRT-LM. NEXUS loads one large model at a time. LiteRT-LM's KV-cache/context and output-token budgets are reduced according to live available RAM; local prompts and history are bounded to protect the model context.
 - **Local document retrieval:** the encrypted on-device document index supplies bounded, relevant excerpts to the local model. Files stay on-device unless the user explicitly enables a separate online-sharing option.
 - **Image attachments:** on-device OCR and coarse ML Kit labels are extracted locally. The local text model can answer questions about the extracted evidence, but does not receive image pixels in the GGUF text path and must not claim full visual understanding.
 - **Audio attachments:** Android's on-device speech recognizer can transcribe audio files when an offline recognition service/language pack is installed and microphone permission is granted. The transcript is then analyzed by the local text model.
