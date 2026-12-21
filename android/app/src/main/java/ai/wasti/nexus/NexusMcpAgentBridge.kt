@@ -16,7 +16,7 @@ internal object NexusMcpAgentBridge {
         require(tools.map { it.name }.distinct().size == tools.size) { "MCP tool names must be unique." }
         tools.forEach { tool ->
             val schema = tool.inputSchema
-            require(schema.optString("type") == "object" && !schema.has("\\$ref")) {
+            require(schema.optString("type") == "object" && !schema.has("\$ref")) {
                 "MCP tools must use a bounded object input schema without external references."
             }
             val properties = schema.optJSONObject("properties") ?: JSONObject()

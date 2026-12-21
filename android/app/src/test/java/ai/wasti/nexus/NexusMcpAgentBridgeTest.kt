@@ -40,7 +40,7 @@ class NexusMcpAgentBridgeTest {
     }
 
     @Test fun rejectsExternalReferencesAndUnboundedToolSchemas() {
-        val referenced = JSONObject("""{"type":"object","$ref":"https://example.invalid/schema"}""")
+        val referenced = JSONObject().put("type", "object").put("$" + "ref", "https://example.invalid/schema")
         assertThrows(IllegalArgumentException::class.java) {
             NexusMcpAgentBridge.expose(listOf(McpTool("referenced", "", referenced)))
         }
