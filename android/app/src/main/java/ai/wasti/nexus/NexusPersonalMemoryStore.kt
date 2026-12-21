@@ -79,7 +79,7 @@ internal object NexusPersonalMemoryStore {
             .toSet()
         val identityQuestion = NexusFileSearch.isPersonalIdentityRequest(prompt)
         val profileSignals = setOf(
-            "profile", "biography", "bio", "background", "student", "education",
+            "profile", "biography", "bio", "background", "student", "study", "education",
             "career", "work", "experience", "goal", "family", "born", "name",
             "resume", "cv", "employment", "personal", "identity", "زندگی", "تعلیم"
         )
