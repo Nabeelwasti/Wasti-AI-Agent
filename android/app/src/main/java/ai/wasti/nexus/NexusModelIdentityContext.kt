@@ -25,10 +25,24 @@ internal object NexusModelIdentityContext {
         ).any(value::contains)
     }
 
+    internal fun matchesActiveModel(activeModelId: String, registryId: String): Boolean {
+        val normalizedModel = activeModelId
+            .substringAfterLast('/')
+            .substringBeforeLast('.')
+            .lowercase(Locale.ROOT)
+        val normalizedId = registryId.trim().lowercase(Locale.ROOT)
+        if (normalizedModel.isBlank() || normalizedId.isBlank()) return false
+        if (normalizedModel == normalizedId) return true
+        val idTokens = normalizedId.split(Regex("[^a-z0-9.]+")).filter { it.length >= 2 }
+        return idTokens.isNotEmpty() && idTokens.all(normalizedModel::contains)
+    }
+
     fun capture(context: Context, activeModelId: String): String {
         val registry = runCatching { NexusModelRegistry.load(context.applicationContext) }
             .getOrDefault(emptyList())
-        val match = registry.firstOrNull { it.id.equals(activeModelId.trim(), ignoreCase = true) }
+        val match = registry.firstOrNull {
+            matchesActiveModel(activeModelId, it.id) || matchesActiveModel(activeModelId, it.name)
+        }
         return format(activeModelId, match?.let {
             NexusModelIdentity(it.id, it.name, it.creator, it.sourceUrl)
         })
