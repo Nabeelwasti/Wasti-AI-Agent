@@ -389,12 +389,21 @@ internal object NexusFileSearch {
                 }
                 appendLine()
             }
-            appendLine("RESPONSE FORMAT:")
-            appendLine("1. Best matches, ranked, with one clear reason per file.")
-            appendLine("2. What the available extracted content actually says, if any.")
-            appendLine("3. Which result to open first and why.")
-            appendLine("4. Search coverage and limitations, including metadata-only or unsupported formats.")
-            appendLine("Do not claim semantic understanding of content that was not extracted. If no candidate is defensible, say no reliable match was found.")
+            if (isPersonalIdentityRequest(prompt)) {
+                appendLine("IDENTITY PROFILE RESPONSE:")
+                appendLine("Write a coherent, informative profile of the phone owner from the supplied excerpts; do not merely list candidate files or give a generic privacy disclaimer.")
+                appendLine("Organize supported details into a natural biography: name/identity when explicitly established, education, work and career, skills, interests/projects, and goals. Include only sections supported by evidence.")
+                appendLine("Cite the source filename beside important facts. Distinguish explicit first-person/self-identification from third-party mentions and uncertain matches.")
+                appendLine("Do not infer sensitive attributes, relationships, dates, or personal history from weak clues. State what remains unknown.")
+                appendLine("If the user also asks who created the AI, answer that separately using only the verified model/provider context supplied in this request.")
+            } else {
+                appendLine("RESPONSE FORMAT:")
+                appendLine("1. Best matches, ranked, with one clear reason per file.")
+                appendLine("2. What the available extracted content actually says, if any.")
+                appendLine("3. Which result to open first and why.")
+                appendLine("4. Search coverage and limitations, including metadata-only or unsupported formats.")
+                appendLine("Do not claim semantic understanding of content that was not extracted. If no candidate is defensible, say no reliable match was found.")
+            }
         }
     }
 
