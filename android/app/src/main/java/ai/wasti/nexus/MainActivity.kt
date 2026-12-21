@@ -2153,6 +2153,14 @@ private fun NexusScreen(
                                                 NexusDeviceContext.capture(context)
                                             }
                                         }
+                                        if (NexusModelIdentityContext.isCreatorQuestion(submittedPrompt)) {
+                                            val activeModelId = agentId.ifBlank {
+                                                localModelPath.substringAfterLast('/').substringBeforeLast('.')
+                                            }
+                                            textContextPrompt += "\n\n" + withContext(Dispatchers.IO) {
+                                                NexusModelIdentityContext.capture(context, activeModelId)
+                                            }
+                                        }
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
                                         val storageAnalysisRequest = NexusAnalysisPlan.isWorkspaceAnalysisRequest(submittedPrompt)
                                         var storageAnalysisEmptyEvidenceMessage: String? = null
