@@ -106,6 +106,61 @@ class NexusRuntimePolicyTest {
         assertEquals(NexusRoute.BLOCKED, decision.route)
     }
 
+    @Test fun offlineImageAttachmentWithExtractedOcrCanUseLocalTextReasoning() {
+        val model = File.createTempFile("qwen3-0.6b", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024 * 1024))
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, loaded = true),
+                remoteConfigured = false,
+                prompt = "Analyze this image and explain what the text means",
+                localTextEvidenceAvailable = true
+            )
+            assertEquals(NexusTask.REASONING, decision.task)
+            assertEquals(NexusRoute.LOCAL, decision.route)
+            assertTrue(decision.reason.contains("Offline"))
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun offlineAudioAttachmentWithExtractedTranscriptCanUseLocalChat() {
+        val model = File.createTempFile("smollm2-360m", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024 * 1024))
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, loaded = true),
+                remoteConfigured = false,
+                prompt = "Transcribe this audio and summarize it",
+                localTextEvidenceAvailable = true
+            )
+            assertEquals(NexusTask.GENERAL, decision.task)
+            assertEquals(NexusRoute.LOCAL, decision.route)
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun offlineImageGenerationStillRequiresADedicatedImageModel() {
+        val model = File.createTempFile("qwen3-0.6b", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024 * 1024))
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE,
+                snapshot(path = model.absolutePath, loaded = true),
+                remoteConfigured = false,
+                prompt = "Generate image of a red car",
+                localTextEvidenceAvailable = true
+            )
+            assertEquals(NexusTask.IMAGE_GENERATION, decision.task)
+            assertEquals(NexusRoute.BLOCKED, decision.route)
+        } finally {
+            model.delete()
+        }
+    }
+
     @Test fun thermalAndBatteryGuardsApplyEvenWhenModelIsLoaded() {
         val model = File.createTempFile("nexus-policy", ".gguf")
         try {
