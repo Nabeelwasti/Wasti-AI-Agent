@@ -3352,7 +3352,7 @@ private fun NexusScreen(
                                     )
                                 }
                                 if (model.downloadable) {
-                                    Text("Pinned source · ${model.sizeBytes?.div(1_000_000)} MB · minimum free RAM ~${model.minimumAvailableRamGb} GB · device runtime test pending", style = MaterialTheme.typography.bodySmall)
+                                    Text("Pinned source · ${model.sizeBytes?.div(1_000_000)} MB · catalogue RAM estimate ~${model.minimumAvailableRamGb} GB · live free-RAM preflight before loading · device runtime test pending", style = MaterialTheme.typography.bodySmall)
                                     Button(
                                         enabled = !busy,
                                         onClick = {
