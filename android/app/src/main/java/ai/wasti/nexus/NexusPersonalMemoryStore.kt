@@ -62,6 +62,14 @@ internal object NexusPersonalMemoryStore {
 
     fun relevant(context: Context, prompt: String, limit: Int = 4): List<String> {
         val notes = runCatching { readAll(context) }.getOrDefault(emptyList())
+        return selectRelevantNotes(notes, prompt, limit)
+    }
+
+    internal fun selectRelevantNotes(
+        notes: List<NexusPersonalMemoryNote>,
+        prompt: String,
+        limit: Int = 4
+    ): List<String> {
         if (notes.isEmpty()) return emptyList()
         val stopWords = setOf("the", "and", "for", "with", "that", "this", "from", "what", "why", "how", "can", "you", "your", "please", "about", "have", "want")
         val terms = Regex("[\\p{L}\\p{N}_]{3,}")
@@ -69,15 +77,31 @@ internal object NexusPersonalMemoryStore {
             .map { it.value }
             .filterNot { it in stopWords }
             .toSet()
-        if (terms.isEmpty()) return emptyList()
-        return notes.map { note ->
+        val identityQuestion = NexusFileSearch.isPersonalIdentityRequest(prompt)
+        val profileSignals = setOf(
+            "profile", "biography", "bio", "background", "student", "education",
+            "career", "work", "experience", "goal", "family", "born", "name",
+            "resume", "cv", "employment", "personal", "identity", "زندگی", "تعلیم"
+        )
+        val ranked = notes.map { note ->
             val body = note.text.lowercase()
-            val score = terms.sumOf { term -> if (body.contains(term)) 1 else 0 }
-            note to score
-        }.filter { it.second > 0 }
-            .sortedWith(compareByDescending<Pair<NexusPersonalMemoryNote, Int>> { it.second }.thenByDescending { it.first.createdAt })
-            .take(limit.coerceIn(1, 8))
-            .map { it.first.text }
+            val lexicalScore = terms.sumOf { term -> if (body.contains(term)) 1 else 0 }
+            val profileScore = if (identityQuestion) profileSignals.count(body::contains) * 3 else 0
+            note to (lexicalScore + profileScore)
+        }
+        val matched = ranked.filter { it.second > 0 }
+        val selected = if (identityQuestion && matched.isEmpty()) {
+            // Identity questions may not repeat the vocabulary used in saved notes.
+            // The user explicitly requested their own profile, so provide a small,
+            // bounded sample of user-managed notes and let the model qualify them.
+            notes.sortedByDescending { it.createdAt }.take(limit.coerceIn(1, 8))
+        } else {
+            matched.sortedWith(
+                compareByDescending<Pair<NexusPersonalMemoryNote, Int>> { it.second }
+                    .thenByDescending { it.first.createdAt }
+            ).take(limit.coerceIn(1, 8)).map { it.first }
+        }
+        return selected.map { it.text }
     }
 
     @Synchronized
