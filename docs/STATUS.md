@@ -1,6 +1,6 @@
 # Current mainline snapshot — 2026-12-22
 
-**Main HEAD:** `34d7e995f01f779ddc66232637a7d8f1356e7063`  
+**Main HEAD:** `c49912dbed2784e9d1d83cb124c356937d9dd111`  
 **Android candidate:** WASTI NEXUS 0.5.63 (versionCode 68)  
 **Latest verified signed Android release:** WASTI NEXUS 0.5.62 (versionCode 67)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
@@ -11,22 +11,24 @@ Offline AI is the primary product path. A remote provider, online API key or Clo
 
 ## Offline reliability changes in the current candidate
 
-- Local GGUF and LiteRT-LM model loading is bounded by a five-minute timeout. Local generation is bounded by ten minutes. Native out-of-memory and timeout failures are converted into actionable errors with best-effort runtime cleanup.
-- Local prompt construction now caps the current request/evidence at 16,000 characters while preserving the beginning (user request) and ending (latest retrieved evidence). This reduces context-window overflow from large attachments and document retrieval.
-- Offline image attachments can use on-device OCR/coarse labels as text evidence with a local text model. The app explicitly tells the model that image pixels are not supplied and prohibits claims of full visual understanding.
-- Offline audio attachments can use an on-device transcript as text evidence with the local text model. Requests without a real extracted transcript remain blocked rather than inventing transcription.
-- Chat microphone input now creates Android's explicit on-device SpeechRecognizer. It requests microphone permission, requires an installed offline language pack, and does not launch the general recognition activity or silently fall back to cloud speech.
-- Offline native inference can fall back to a paired, compatible loopback Termux server when native inference fails. Offline mode never falls through to an online provider.
-- Successful Termux responses are tracked as local inference, not online inference, and are not copied into the remote conversation history.
-- Offline model-creator questions now use the selected local artifact name rather than the default online model ID; creator attribution is returned only for a trusted registry match.
-- The model catalogue UI now labels its RAM number as a catalogue estimate and distinguishes it from the live free-RAM preflight.
+- Local GGUF and LiteRT-LM model loading is bounded by five minutes. Local generation is bounded by ten minutes. Native out-of-memory and timeout failures become actionable errors with best-effort runtime cleanup.
+- Empty or hidden-reasoning-only model outputs are rejected as failures rather than reported as successful blank answers. This allows Offline/Auto to attempt the next eligible local route.
+- Local prompt construction bounds the current request/evidence at 16,000 characters while preserving the request beginning and latest retrieved evidence. LiteRT-LM uses a smaller prompt/history budget matched to its RAM-based context limit.
+- LiteRT-LM KV-cache/context size and maximum output tokens are set from live available RAM rather than relying on an unbounded model default.
+- Offline image attachments can use on-device OCR/coarse labels as text evidence with a local text model. The model is told that image pixels are not supplied and must not claim full visual understanding.
+- Offline audio attachments can use an on-device transcript as text evidence. Requests without extracted transcript evidence remain blocked instead of inventing transcription.
+- Chat microphone input uses Android's explicit on-device SpeechRecognizer, requests microphone permission, requires an installed offline language pack and does not launch the general recognizer activity or silently fall back to cloud speech.
+- Offline native inference can fall back to a paired, compatible loopback Termux server after native failure. Offline mode never falls through to an online provider.
+- Termux inference now uses local conversation history. Successful Termux replies are tracked as local inference and are not copied into remote conversation history.
+- Offline model-creator questions use the selected local artifact name rather than the default online model ID. Creator attribution is returned only for a trusted registry match.
+- The model catalogue UI labels its RAM number as a catalogue estimate and distinguishes it from live free-RAM preflight.
 
 ## Verification status
 
-- Current CI run: [50896248641](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50896248641) — Android debug build and unit tests are running; Python and Cloudflare checks are included.
-- Security analysis: [50896248696](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50896248696) — pending.
-- Signed Android release: [50896248803](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50896248803) — in progress.
-- Do not distribute 0.5.63 until the signed artifact, metadata, upgrade/cold-start, ZIP integrity and publication checks complete.
+- Current CI run: [50897672546](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50897672546) — Python tests, Cloudflare Worker checks and gateway policy smoke test passed; Android debug assembly and JVM tests are still running.
+- Security analysis: [50897672294](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50897672294) — in progress.
+- Signed Android release: [50897672412](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50897672412) — in progress.
+- Do not distribute 0.5.63 until signed artifact, metadata, upgrade/cold-start, ZIP integrity and publication checks complete.
 - Latest published and verified signed release remains [v0.5.62](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.62).
 - Hosted emulator checks do not replace physical Redmi Note 14 Pro / HyperOS acceptance.
 
@@ -41,7 +43,7 @@ Offline AI is the primary product path. A remote provider, online API key or Clo
 - One large model is loaded at a time. RAM, thermal state, battery, context length, CPU speed and Android background restrictions remain finite.
 - Actual Redmi Note 14 Pro / HyperOS model-load, generation, thermal, process-death, reinstall and offline acceptance tests remain outstanding.
 
-**Release decision:** 0.5.62 remains the latest verified signed release. 0.5.63 is a candidate pending CI, security and release verification. The offline core is being improved independently of online provider configuration; the product is not yet physically certified as production-ready.
+**Release decision:** 0.5.62 remains the latest verified signed release. 0.5.63 is a candidate pending CI, security and release verification. Offline core functionality does not depend on online provider configuration; physical production certification is still open.
 
 ---
 
