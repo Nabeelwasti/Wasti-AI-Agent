@@ -62,6 +62,21 @@ The server binds to loopback only and requires its local pairing token. Do not e
 - Online inference is remote compute, not virtual RAM. Free quotas and model availability change, so no online free tier is guaranteed to be unlimited or permanently available.
 - A PC is an optional future remote host only.
 
+## Offline capabilities inside NEXUS
+
+The offline path is intentionally composed of local specialist components rather than pretending one small language model can perform every modality:
+
+- **Private text chat and reasoning:** one selected GGUF model through Arm's Android inference binding, or one selected `.litertlm` model through LiteRT-LM. NEXUS loads one large model at a time.
+- **Local document retrieval:** the encrypted on-device document index supplies bounded, relevant excerpts to the local model. Files stay on-device unless the user explicitly enables a separate online-sharing option.
+- **Image attachments:** on-device OCR and coarse ML Kit labels are extracted locally. The local text model can answer questions about the extracted evidence, but does not receive image pixels in the GGUF text path and must not claim full visual understanding.
+- **Audio attachments:** Android's on-device speech recognizer can transcribe audio files when an offline recognition service/language pack is installed and microphone permission is granted. The transcript is then analyzed by the local text model.
+- **Video attachments:** bounded keyframe OCR/coarse labels and an optional on-device soundtrack transcript are supplied as text evidence. This is not full continuous video understanding.
+- **Live microphone input:** the chat microphone uses Android's explicit on-device speech-recognition service. It does not launch the general recognizer activity or silently fall back to cloud recognition. An offline language pack and microphone permission are required.
+- **Read-aloud:** NEXUS selects only an installed Android TTS voice marked as not requiring a network connection. Install an offline voice package in Android TTS settings if no suitable voice is available.
+- **Phone tools:** deterministic local actions and LiteRT-LM tool proposals remain behind per-action approval and encrypted audit. The Arm GGUF binding remains text-only and does not provide native structured function calling.
+
+Offline image generation, full visual perception, bundled neural STT/TTS, full temporal video reasoning, model fine-tuning and native GGUF tool calling are not delivered by the current phone runtime. These require separate models, runtime integrations and device benchmarks; they must not be reported as completed merely because OCR, transcription, or text chat works.
+
 ## Current verification boundary
 
 GitHub CI can verify catalogue schema, pinned download metadata, Android compilation, unit tests, Worker tests and Termux shell syntax. Only the actual Redmi device can establish model load success, tokens/second, peak memory, temperature, battery use, background survival, and whether HyperOS kills the Termux server. Those physical acceptance tests remain outstanding until run on the phone.
