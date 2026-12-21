@@ -39,6 +39,22 @@ class NexusConversationContextTest {
         assertTrue(result.contains("CURRENT REQUEST: explain this"))
     }
 
+    @Test fun localPromptBoundsLargeAttachmentsButPreservesTheQuestionAndTrailingEvidence() {
+        val oversized = "USER QUESTION: explain this attachment\n" +
+            "A".repeat(24_000) +
+            "\n[LOCAL PRIVATE DOCUMENT EVIDENCE]\n" +
+            "Z".repeat(24_000)
+        val result = NexusConversationContext.buildLocalPrompt(oversized, emptyList())
+        assertTrue(result.contains("USER QUESTION: explain this attachment"))
+        assertTrue(result.contains("[LOCAL PRIVATE DOCUMENT EVIDENCE]"))
+        assertTrue(result.contains("Z".repeat(100)))
+        assertTrue(result.contains("LOCAL PROMPT TRUNCATED"))
+        assertTrue(
+            result.length <= NexusConversationContext.systemInstruction.length +
+                NexusConversationContext.LOCAL_MAX_CURRENT_PROMPT_CHARS + 2
+        )
+    }
+
     @Test fun systemInstructionsRequireEvidenceForIdentityAndDeviceQuestions() {
         val result = NexusConversationContext.systemInstruction
         assertTrue(result.contains("proactively use available personal memory"))
