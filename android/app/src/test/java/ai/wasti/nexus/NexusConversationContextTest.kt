@@ -55,6 +55,18 @@ class NexusConversationContextTest {
         )
     }
 
+    @Test fun litertCanUseASmallerPromptBudgetForLowMemoryContextWindows() {
+        val oversized = "QUESTION: " + "A".repeat(20_000) + "\n[LAST EVIDENCE] " + "Z".repeat(2_000)
+        val result = NexusConversationContext.buildLocalPrompt(
+            oversized,
+            emptyList(),
+            maxCurrentPromptChars = 4_096
+        )
+        assertTrue(result.contains("QUESTION:"))
+        assertTrue(result.contains("[LAST EVIDENCE]"))
+        assertTrue(result.length <= NexusConversationContext.systemInstruction.length + 4_098)
+    }
+
     @Test fun systemInstructionsRequireEvidenceForIdentityAndDeviceQuestions() {
         val result = NexusConversationContext.systemInstruction
         assertTrue(result.contains("proactively use available personal memory"))
