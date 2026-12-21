@@ -1,56 +1,47 @@
 # Current mainline snapshot — 2026-12-22
 
-**Main HEAD at this report:** `1af09849abba69a2f3a574e2177646739fa847f2`  
-**Android app candidate:** WASTI NEXUS 0.5.63 (versionCode 68)  
+**Main HEAD:** `34d7e995f01f779ddc66232637a7d8f1356e7063`  
+**Android candidate:** WASTI NEXUS 0.5.63 (versionCode 68)  
 **Latest verified signed Android release:** WASTI NEXUS 0.5.62 (versionCode 67)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Current verification
+## Product priority
 
-- Current source candidate is `97195dcc20095f6fb4a955aa227e5ace975187e5`; the following commit updates documentation only.
-- Android debug APK assembly, all Android JVM unit tests and ephemeral CI signing validation passed ([CI run 50891316878](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50891316878)).
-- Python/orchestrator tests, registry/schema validation, Termux script validation, JSON checks, Cloudflare Worker syntax/unit tests and deployed gateway policy smoke test passed in that CI run.
-- Java/Kotlin, JavaScript/TypeScript and Python CodeQL jobs passed, and the alert-inventory artifact was uploaded ([security run 50891317284](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50891317284)). The inventory artifact itself has not been inspected here, so no zero-open-alert claim is made.
-- The signed 0.5.63 release build is still running ([release run 50891316766](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50891316766)). Do not distribute 0.5.63 until hosted-emulator upgrade, signing, metadata, ZIP integrity and publication checks complete.
-- Latest verified signed release remains [v0.5.62](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.62). The prior 0.5.62 upgrade test exposed an equal-version-code collision (67 vs 67); candidate 0.5.63 increments to 68.
-- Hosted emulator evidence is not physical Redmi Note 14 Pro / HyperOS acceptance.
+Offline AI is the primary product path. A remote provider, online API key or Cloudflare inference secret is **not required** for local chat, local document retrieval, local memory, on-device OCR, supported audio transcription, local TTS or local Termux inference. Downloading model files may require an internet connection; inference after installation is local.
 
-## Chat reliability and UX changes in 0.5.63 candidate
+## Offline reliability changes in the current candidate
 
-- Added a bounded live activity timeline for request receipt, task classification, route selection, local file retrieval, local model loading, provider connection, first token, tool approval/decline, completion and failure.
-- The activity timeline remains visible after the answer completes; its spinner stops and it changes to an activity log. It exposes operational progress only, never private model chain-of-thought.
-- Added an OpenAI-compatible SSE parser for string and text-part-array deltas. Provider error events and malformed payloads now become explicit errors instead of being silently discarded.
-- Aligned HTTP read timeout with the five-minute bounded generation timeout and retained cancellation propagation.
-- Added tests for SSE parsing, bounded activity history and inference-readiness messaging.
-- Home-screen readiness guidance explains missing local models, unavailable Termux routes and missing online model catalogues, rather than leaving users with an unexplained disabled send action.
-- Saved online model catalogues refresh automatically after switching to Online/Auto. Offline mode does not make automatic network catalogue probes.
-- Local model loading/generation and tool approval/decline are visible as distinct progress stages.
-- Local token streaming and explicitly selected single-model remote SSE are supported. Auto/Hybrid/durable-task/tool-enabled remote turns remain answer-token non-streaming; the activity timeline still reports high-level stages.
+- Local GGUF and LiteRT-LM model loading is bounded by a five-minute timeout. Local generation is bounded by ten minutes. Native out-of-memory and timeout failures are converted into actionable errors with best-effort runtime cleanup.
+- Local prompt construction now caps the current request/evidence at 16,000 characters while preserving the beginning (user request) and ending (latest retrieved evidence). This reduces context-window overflow from large attachments and document retrieval.
+- Offline image attachments can use on-device OCR/coarse labels as text evidence with a local text model. The app explicitly tells the model that image pixels are not supplied and prohibits claims of full visual understanding.
+- Offline audio attachments can use an on-device transcript as text evidence with the local text model. Requests without a real extracted transcript remain blocked rather than inventing transcription.
+- Chat microphone input now creates Android's explicit on-device SpeechRecognizer. It requests microphone permission, requires an installed offline language pack, and does not launch the general recognition activity or silently fall back to cloud speech.
+- Offline native inference can fall back to a paired, compatible loopback Termux server when native inference fails. Offline mode never falls through to an online provider.
+- Successful Termux responses are tracked as local inference, not online inference, and are not copied into the remote conversation history.
+- Offline model-creator questions now use the selected local artifact name rather than the default online model ID; creator attribution is returned only for a trusted registry match.
+- The model catalogue UI now labels its RAM number as a catalogue estimate and distinguishes it from the live free-RAM preflight.
 
-## Verified deployed inference configuration — critical blocker
+## Verification status
 
-A read-only inspection of the actual Cloudflare Worker `wasti-nexus-gateway` settings found:
+- Current CI run: [50896248641](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50896248641) — Android debug build and unit tests are running; Python and Cloudflare checks are included.
+- Security analysis: [50896248696](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50896248696) — pending.
+- Signed Android release: [50896248803](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50896248803) — in progress.
+- Do not distribute 0.5.63 until the signed artifact, metadata, upgrade/cold-start, ZIP integrity and publication checks complete.
+- Latest published and verified signed release remains [v0.5.62](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.62).
+- Hosted emulator checks do not replace physical Redmi Note 14 Pro / HyperOS acceptance.
 
-- `NEXUS_PROVIDERS_JSON` is not configured.
-- `NEXUS_TENANT_PROVIDERS_JSON` is not configured.
-- `NEXUS_WORKERS_AI_ENABLED` is not configured.
-- No Workers AI binding is attached.
-- The only Worker secrets listed are `NEXUS_API_KEY` and `NEXUS_GITHUB_TOKEN`; neither is an upstream model-provider credential.
+## Offline capability boundaries — do not overclaim
 
-The gateway's `NEXUS_API_KEY` authenticates the app to the gateway; it does not provide an AI model. The Worker can be deployed and pass its policy/health smoke test while exposing zero inference models. **Online chat cannot return an AI answer until an approved provider catalogue and its required provider credential are configured, or an explicitly approved Workers AI binding is enabled.** Do not enable a potentially billable provider without owner approval.
+- Native GGUF and LiteRT-LM provide local text inference. The Arm GGUF bridge does not currently provide native structured function calling.
+- Offline image support is OCR and coarse ML Kit labels, not a full vision-language model receiving image pixels.
+- Audio transcription depends on Android's installed on-device recognition service and offline language pack; read-aloud depends on an installed offline TTS voice. Dedicated bundled neural STT/TTS models are not included.
+- Video analysis is bounded keyframe OCR/coarse labels and optional on-device soundtrack transcription, not full temporal audio/video reasoning.
+- Offline image generation, model fine-tuning, and native GGUF structured tool calling are not implemented.
+- Legacy binary Office DOC/XLS/PPT extraction remains unsupported.
+- One large model is loaded at a time. RAM, thermal state, battery, context length, CPU speed and Android background restrictions remain finite.
+- Actual Redmi Note 14 Pro / HyperOS model-load, generation, thermal, process-death, reinstall and offline acceptance tests remain outstanding.
 
-## Remaining production gates
-
-- Install/verify a compatible local model or start the paired Termux inference server on the actual phone; the app cannot inspect the owner's private Android storage from CI.
-- Configure an owner-controlled HTTPS OpenAI-compatible inference endpoint and provider secret, or explicitly authorize a potentially billable hosted inference option.
-- Complete a live authenticated text/vision/tool inference round-trip and provider failure/quota tests.
-- Verify the external MCP server with real endpoint credentials and side-effect controls.
-- Complete physical Redmi Note 14 Pro / HyperOS install/upgrade, permissions, local inference, RAM/thermal/battery, process-death and reboot tests.
-- Complete durable-task recovery, Google Drive restore, tenant-isolation penetration testing, persistent service storage and operational alerts.
-- Native GGUF structured function calling remains unsupported/unverified; dedicated bundled neural STT/TTS and full temporal video reasoning are not complete; legacy binary DOC/XLS/PPT extraction remains unsupported.
-- Complete accessibility, privacy/terms/support, SBOM, vulnerability response, staged rollout and rollback governance.
-
-**Release decision:** 0.5.62 remains the latest verified signed release. 0.5.63 is the current candidate and its CI, CodeQL and signed-release workflow must finish before distribution. WASTI NEXUS is not yet fully production-certified; the live inference provider and physical-device acceptance gates are still open.
+**Release decision:** 0.5.62 remains the latest verified signed release. 0.5.63 is a candidate pending CI, security and release verification. The offline core is being improved independently of online provider configuration; the product is not yet physically certified as production-ready.
 
 ---
 
