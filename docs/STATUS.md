@@ -1,52 +1,43 @@
-# Current mainline snapshot — 2026-12-21
+# Current mainline snapshot — 2026-12-22
 
-**Main HEAD:** `609d68ca2f4eef618c2edb863df9c058646223c5`  
-**Reviewed Android application source baseline:** `8d0ce02e262ad216c653925e944482f1908373e1`  
-**Mainline app version:** WASTI NEXUS 0.5.61 (versionCode 66)  
-**Latest verified signed Android release at report time:** WASTI NEXUS 0.5.59 (versionCode 64)  
-**Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)  
-**Detailed gate report:** [Production readiness review — 2026-12-21](PRODUCTION_READINESS_2026-12-21.md)
+**Main HEAD at this report:** `1fc8fd6d1fbb101fab8a3cd55f04712e4d33472e`  
+**Mainline Android version:** WASTI NEXUS 0.5.63 (versionCode 68)  
+**Latest verified signed Android release:** WASTI NEXUS 0.5.62 (versionCode 67)  
+**Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Latest verified release and CI
+## Current verification
 
-- Latest signed release: [v0.5.59](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.59). APK: 156,784,630 bytes; distribution ZIP: 156,786,659 bytes.
-- Mainline source commit: `8d0ce02e262ad216c653925e944482f1908373e1` (0.5.61 / versionCode 66).
-- Main CI [run 50839008713](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008713) — **success**: Android debug build, all 240 Android JVM tests, ephemeral release-signing validation, Python/orchestrator checks, Worker tests and deployed gateway policy smoke test.
-- CodeQL/security workflow [run 50840937654](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50840937654) — **success**: Java/Kotlin, JavaScript/TypeScript and Python scans plus alert inventory. The downloaded inventory artifact reports **0 open alerts, 0 critical and 0 high** for main commit `609d68ca2f4eef618c2edb863df9c058646223c5`.
-- Signed 0.5.61 release workflow [run 50839008727](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50839008727) — signed APK assembled; hosted-emulator upgrade/launch check and subsequent signature/metadata/distribution/publication steps are still in progress at this report snapshot.
-- Emulator evidence is not physical-device acceptance. Gateway policy health is not a live authenticated model inference round-trip.
+- Mainline code has a successful CI baseline at commit `b81d01411a442a305b2ad5480a0ec2e9fbde3dfe`: Android debug build and JVM tests, Python/source validation, Cloudflare Worker tests and deployed gateway policy smoke test passed ([run 50877263472](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50877263472)).
+- CodeQL passed for Java/Kotlin, Python and JavaScript/TypeScript on the same code baseline ([run 50877263415](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50877263415)).
+- Signed release 0.5.62 was assembled and published successfully ([run 50864603420](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50864603420)).
+- The 0.5.62 follow-up upgrade workflow correctly failed because both the new and previous APK reported versionCode 67. This is a release metadata defect, not a Gradle build or signing failure. Main was advanced to versionCode 68 / versionName 0.5.63 so the next in-place upgrade can be valid.
+- Validation for version 0.5.63 is running: [CI run 50889050978](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50889050978), [CodeQL run 50889050909](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50889050909), [signed release run 50889050811](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50889050811). Do not call 0.5.63 a published signed release until the release workflow completes and its assets are verified.
+- CI and emulator evidence are not physical Redmi Note 14 Pro / HyperOS acceptance. No authenticated production inference round-trip is proven by the gateway policy smoke test.
 
-## Implemented capabilities and explicit boundaries
+## Recent chat reliability changes
 
-- Native Android GGUF inference, optional LiteRT-LM runtime and same-phone Termux llama.cpp route.
-- LiteRT-LM approval-gated tools, bounded execution, encrypted local audit and accelerator selection/fallback policy. Model-backed device E2E qualification remains open.
-- Bounded durable-task infrastructure: encrypted app-private journal, WorkManager worker, coordinator/API client and enqueue/status/cancel tests. Full process-death/reboot acceptance remains open.
-- External MCP Streamable HTTP client is now integrated into the agent tool loop on main: configurable endpoint, Android-Keystore-encrypted optional bearer token, discovery, bounded schema bridge, per-call approval, encrypted action audit and cancellation. It is an external-server client; real server credentials/compatibility and production deployment still require operator verification.
-- Native GGUF structured function calling remains unsupported/unverified. The separate remote compatible-provider agent loop is not equivalent.
-- Offline Android system TTS voice selection is implemented. Speech recognition depends on the installed on-device Android speech service and offline packs; dedicated bundled neural STT/TTS packs are absent.
-- Bounded video keyframe sampling and optional soundtrack transcription exist; full temporal multimodal reasoning is not implemented.
-- Encrypted local chat/memory and incremental device-local document index are present. Legacy binary DOC/XLS/PPT extraction remains unsupported.
-- Python orchestrator and Cloudflare Worker source include tenant-aware boundaries; live multi-tenant provisioning and cross-tenant deployment tests remain unverified.
-- The deployed gateway policy smoke test passes, but no live authenticated provider inference is proven by that check.
-- The model catalogue is metadata, not proof every model artifact is installed, licensed, one-tap downloadable or compatible with a 3 GB phone.
+- Added a bounded live activity history for request receipt, task classification, route selection, local model preparation, file retrieval, provider connection, first-token arrival and completion/failure.
+- The chat displays high-level operational progress while a response is being prepared. It deliberately does not expose private model chain-of-thought.
+- Added a dedicated OpenAI-compatible SSE event parser. It extracts text deltas, supports text-part arrays, ignores non-text events, and surfaces provider error/malformed-event payloads rather than silently discarding them.
+- Added a five-minute client request timeout and retained cancellation propagation.
+- Added unit tests for streaming event parsing and bounded activity history.
+- Local token streaming and explicitly selected single-model remote SSE are supported. Auto/Hybrid/durable-task/tool-enabled remote turns remain answer-token non-streaming; the live activity feed still reports operational stages.
+- Fixed the release version collision by incrementing to 0.5.63 / versionCode 68.
 
-## Remaining production gates
+## Known inference and production boundaries
 
-1. Complete and physically verify Android durable task recovery across process death, force-stop, reboot, network interruption and upgrade.
-2. Configure and test the MCP client against the actual external server, credentials, server-side authorization and error/cancellation semantics; the app-side bridge and approval flow are implemented.
-3. Implement or explicitly keep unsupported native GGUF structured tool calling.
-4. Qualify LiteRT-LM model-backed tool execution and accelerator behavior on device.
-5. Bundle and qualify licensed offline neural STT/TTS runtimes if those are product requirements.
-6. Implement full temporal audio/video understanding or retain the current bounded keyframe/transcription capability boundary.
-7. Benchmark actual Redmi CPU/GPU/NPU hardware, sustained thermals, latency, memory and battery.
-8. Decide/implement legacy binary Office parsing or explicitly document unsupported formats.
-9. Deploy and penetration-test tenant-scoped Worker/orchestrator configuration, quotas, keys, audit, deletion and backup boundaries.
-10. Provision persistent service storage, run kill/restart and encrypted backup/restore drills, and establish alerts/SLOs/key rotation.
-11. Configure and test a live authenticated inference provider with quota and cost controls.
-12. Complete Redmi Note 14 Pro / HyperOS acceptance and model-by-model checksum/licence/device qualification.
-13. Complete privacy/terms/support, accessibility, SBOM, vulnerability response, staged rollout and rollback governance.
+- The Android app defaults to Offline mode. A compatible local model must be installed and loaded for offline chat; otherwise the request is blocked with an explanation. Online mode requires a reachable HTTPS gateway, a valid bearer key and at least one compatible configured provider/model.
+- The Cloudflare Worker policy smoke test only checks that the gateway does not unexpectedly use Cloudflare AI/storage. It is not a provider inference test. The last checked project status reported no configured authenticated inference provider in the deployed gateway; this must be confirmed in the deployment environment before expecting hosted answers.
+- Native GGUF structured function calling remains unsupported/unverified. LiteRT-LM and remote compatible-provider tool loops are separate implementations.
+- External MCP Streamable HTTP client is integrated with endpoint configuration, discovery, schema bridge, per-call approval, encrypted audit and cancellation; actual external server compatibility still requires a live server and credentials.
+- Android durable tasks have an encrypted journal, WorkManager worker and orchestrator client; physical process-death, force-stop, reboot and network-recovery drills remain open.
+- Dedicated bundled neural offline STT/TTS is not complete; speech depends on Android system services and installed offline packs.
+- Video processing is bounded keyframe sampling with optional soundtrack transcription, not full temporal multimodal understanding.
+- Legacy binary DOC/XLS/PPT extraction remains unsupported.
+- Actual Redmi CPU/GPU/NPU, thermals, memory, latency and battery performance remain unmeasured.
+- Live provider, MCP server, Drive restore, tenant isolation, persistent server storage, backup recovery, security operations, privacy/accessibility and staged-release acceptance remain production gates.
 
-**Release decision:** 0.5.59 is the latest verified signed release at this snapshot. Mainline 0.5.61 passes CI and CodeQL; its signed release workflow has not yet completed all hosted-emulator and artifact-publication steps. WASTI NEXUS is **not yet certified as a fully production-ready app/service ecosystem** while the physical-device, live-service, recovery and advanced-runtime gates above remain open.
+**Release decision:** 0.5.62 is the latest verified signed release. 0.5.63 is the current mainline candidate and must pass its CI, CodeQL and signed in-place-upgrade workflow. WASTI NEXUS is not yet certified as a fully production-ready app/service ecosystem until the external-service and physical-device gates above are evidenced.
 
 ---
 
