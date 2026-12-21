@@ -36,7 +36,7 @@ internal object NexusModelIdentityContext {
 
     internal fun format(activeModelId: String, identity: NexusModelIdentity?): String = buildString {
         appendLine("[VERIFIED ACTIVE AI MODEL IDENTITY]")
-        appendLine("Active model identifier: ${activeModelId.ifBlank { "Not exposed by the active runtime" }}")
+        appendLine("Selected model identifier before runtime routing: ${activeModelId.ifBlank { "Not exposed by the app configuration" }}")
         if (identity != null) {
             appendLine("Registry model name: ${identity.name}")
             appendLine("Model creator: ${identity.creator.ifBlank { "Not stated in the trusted model registry" }}")
@@ -45,7 +45,7 @@ internal object NexusModelIdentityContext {
             appendLine("Model creator/provider: Not verified. No exact active-model ID match was found in the bundled trusted registry.")
             appendLine("Do not infer the model creator from the app name, endpoint hostname, or model ID.")
         }
-        appendLine("This identifies the underlying model only when the registry has an exact match; it does not identify the WASTI NEXUS app developer or phone manufacturer.")
+        appendLine("This identifies the selected underlying model only when the registry has an exact match; automatic routing may select a fallback. It does not identify the WASTI NEXUS app developer or phone manufacturer.")
         appendLine("[END VERIFIED ACTIVE AI MODEL IDENTITY]")
     }
 }
