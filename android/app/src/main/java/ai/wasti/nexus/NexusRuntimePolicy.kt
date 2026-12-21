@@ -212,6 +212,20 @@ internal object NexusRuntimePolicy {
     fun mayFallbackFromNativeLocalToTermux(mode: NexusMode, localServerAvailable: Boolean): Boolean =
         mode != NexusMode.ONLINE && localServerAvailable
 
+    fun conversationHistoryForRoute(
+        route: NexusRoute,
+        localTurns: List<Pair<String, String>>,
+        remoteTurns: List<Pair<String, String>>,
+        storageAnalysisRequest: Boolean = false
+    ): List<Pair<String, String>> {
+        if (storageAnalysisRequest) return emptyList()
+        return when (route) {
+            NexusRoute.LOCAL, NexusRoute.TERMUX -> localTurns
+            NexusRoute.REMOTE -> remoteTurns
+            NexusRoute.BLOCKED -> emptyList()
+        }
+    }
+
     fun selectRemoteModelId(
         task: NexusTask,
         modelIds: List<String>,
