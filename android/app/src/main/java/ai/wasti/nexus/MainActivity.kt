@@ -3821,7 +3821,14 @@ private fun NexusScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            if (offlineMode) "Private offline mode is selected." else "Your selected online brain is ready when connected.",
+                            NexusStartupPolicy.chatReadinessMessage(
+                                offlineMode = offlineMode,
+                                autoMode = autoMode,
+                                hasInstalledLocalModel = installedModels.any { File(it).isFile },
+                                localModelReady = localReady && loadedModelPath == localModelPath,
+                                localServerReady = termuxKey.length >= 32 && termuxModels.isNotEmpty(),
+                                onlineReady = key.length >= 32 && url.startsWith("https://") && remoteModels.isNotEmpty()
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
