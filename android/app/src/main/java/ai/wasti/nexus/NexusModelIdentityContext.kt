@@ -20,7 +20,7 @@ internal object NexusModelIdentityContext {
         return listOf(
             "who created you", "who made you", "who developed you",
             "creator of this ai", "creator of this model", "who is your creator",
-            "who is your developer", "who built this ai", "which company made you",
+            "who is your developer", "your creator", "your creators", "who built this ai", "which company made you",
             "آپ کو کس نے بنایا", "آپ کا خالق کون"
         ).any(value::contains)
     }
