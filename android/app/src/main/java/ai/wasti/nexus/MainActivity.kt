@@ -1607,7 +1607,9 @@ private fun NexusScreen(
         }
     }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(url, key) {
+    LaunchedEffect(offlineMode, url, key) {
+        // Offline mode must not contact the gateway, even for a model-catalogue probe.
+        if (offlineMode) return@LaunchedEffect
         // A saved HTTPS endpoint should be ready for Auto/Online routing without
         // requiring the user to discover and press the manual catalogue-refresh button.
         if (!url.startsWith("https://") || key.length < 32) {
