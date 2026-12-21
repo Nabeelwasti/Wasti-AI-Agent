@@ -1658,7 +1658,7 @@ private fun NexusScreen(
             }
             if (batch.isNotEmpty()) {
                 streamBuffer.append(batch)
-                streamingResponse = streamBuffer.toString()
+                streamingResponse = NexusResponseSanitizer.sanitize(streamBuffer.toString())
             }
         }
     }
@@ -2121,7 +2121,9 @@ private fun NexusScreen(
                                             NexusPersonalMemoryStore.relevant(context, imageAnalysisContext)
                                         } else emptyList()
                                         val appAwarePrompt = NexusAppKnowledge.withPersonalMemory(baseImagePrompt, imageMemories)
-                                        val result = onSendRemote(url, key, remoteConversation, appAwarePrompt, false, requireNotNull(targetAgent), submittedAttachments, false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                        val result = NexusResponseSanitizer.sanitize(
+                                            onSendRemote(url, key, remoteConversation, appAwarePrompt, false, requireNotNull(targetAgent), submittedAttachments, false, allowFileContextOnline, { draft -> requestAgentToolApproval(draft) }, { collaborationTrace = it }, { token -> queueStreamToken(token) })
+                                        )
                                             val displayPrompt = (submittedPrompt.ifBlank { "Analyze attached image(s)." }) +
                                                 submittedAttachments.joinToString(prefix = "\n\n[Attached: ", postfix = "]") { it.name }
                                             val updatedConversation = conversation + (displayPrompt to result)
@@ -2142,6 +2144,13 @@ private fun NexusScreen(
                                             submittedAttachments.filter { it.textContent != null }.forEach { attachment ->
                                                 append("\n\n[Attached file: ").append(attachment.name).append("]\n")
                                                 append(attachment.textContent.orEmpty())
+                                            }
+                                        }
+                                        // Device/system facts are read from Android APIs only when requested.
+                                        // They are separate from shared-storage permission and file-search evidence.
+                                        if (NexusDeviceContext.isDeviceInfoRequest(submittedPrompt)) {
+                                            textContextPrompt += "\n\n" + withContext(Dispatchers.IO) {
+                                                NexusDeviceContext.capture(context)
                                             }
                                         }
                                         val fileSearchRequest = NexusFileSearch.isSearchRequest(submittedPrompt)
@@ -2489,7 +2498,8 @@ private fun NexusScreen(
                                         suspend fun inferWithSelectedRoute(
                                             remotePrompt: String,
                                             localPrompt: String
-                                        ): String = when (decision.route) {
+                                        ): String {
+                                            val rawResponse = when (decision.route) {
                                             NexusRoute.LOCAL -> {
                                                 try {
                                                     if (!localReady || loadedModelPath != effectiveLocalPath) {
@@ -2564,6 +2574,8 @@ private fun NexusScreen(
                                                 )
                                             }
                                             NexusRoute.BLOCKED -> throw IllegalStateException(decision.reason)
+                                            }
+                                            return NexusResponseSanitizer.sanitize(rawResponse)
                                         }
 
                                         val result = if (storageAnalysisRequest) {
