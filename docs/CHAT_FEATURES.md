@@ -1,37 +1,41 @@
 # WASTI NEXUS chat workspace
 
-## Available in Android 0.5.5
+## Current Android chat behavior
 
-- **Conversation history:** sessions are saved after each completed assistant turn.
-- **Encryption at rest:** AES-256-GCM with a non-exportable Android Keystore key; writes use AtomicFile.
-- **History actions:** search by title or message, open, rename, delete and export an individual conversation as Markdown.
-- **Markdown display:** headings, bold, italic, inline code, fenced code, quotes, ordered/unordered lists and separators. HTML is not executed; generated links are not automatically opened.
-- **Message controls:** select/copy assistant output and copy/edit user prompts.
-- **Generation controls:** local token streaming, remote single-model SSE, Stop/cancellation and truthful post-response collaboration traces.
-- **Attachments:** bounded text/code files and online-only JPEG/PNG/WebP image attachments.
+- **Conversation history:** encrypted local chat sessions are loaded and saved on the device after completed turns.
+- **Encryption at rest:** AES-256-GCM with a non-exportable Android Keystore key; writes use Android atomic-file handling.
+- **History actions:** search, open, rename, delete and export conversations.
+- **Markdown display:** safe text rendering for headings, emphasis, code, quotes, lists and separators. HTML is not executed.
+- **Message controls:** copy assistant output and copy/edit user prompts.
+- **Generation controls:** Stop/cancellation, local token streaming, and remote single-model server-sent events (SSE).
+- **Live activity:** a bounded user-visible activity feed reports request preparation, task classification, runtime selection, local file retrieval, model readiness, provider connection, first-token arrival, tool approval and completion/failure. It reports operational progress only; private model chain-of-thought is never exposed.
+- **Response safety:** streamed and final output is filtered for hidden `<think>` and `<analysis>` blocks.
+- **Attachments:** bounded text/document and image workflows, subject to the selected runtime's supported formats and online/offline policy.
 
-## Storage boundaries
+## Storage and privacy boundaries
 
-- No application-imposed session count, turn count or 5 MB history cap. History grows until the device's private storage or Android process resources become the real constraint; extremely large histories can still be limited by available storage and memory.
-- History is local-only and is not silently uploaded to GitHub, Cloudflare or an inference provider.
-- The app loads and saves history on an IO dispatcher. AtomicFile backup recovery is attempted before reporting an empty history.
-- Search includes local and remote conversation turns. The complete saved conversation is displayed; remote prompts no longer silently discard turns after the first ten.
+- Chat history is stored locally and is not silently uploaded to GitHub, Cloudflare or an inference provider.
+- File retrieval and device context are added only when the request needs them and Android permissions allow access.
+- File content is not sent to a remote provider unless the user explicitly enables online file-context sharing.
 - Attachments themselves are not retained in the session database; only the prompt and attachment names are saved.
-- Markdown export is readable plaintext written to the destination the user selects. Protect that exported file like any other personal document.
-- Deleting a session removes it from the encrypted local database. It does not delete any separately exported Markdown file.
-- There is no cross-device encrypted history import/restore yet. Do not promise chat-history recovery after uninstall, device loss or Keystore invalidation.
+- Markdown export is readable plaintext at the destination the user selects. Protect exported files like other personal documents.
+- Deleting a session removes it from the encrypted local database. It does not delete separately exported files.
+- The encrypted personal-memory backup/sync workflow is separate from chat-session sync. Do not promise cross-device chat-history restore after uninstall, device loss or Keystore invalidation.
 
-## Streaming boundaries
+## Streaming and progress boundaries
 
-- Local inference streams tokens.
-- Remote SSE is enabled only for an explicitly selected single model.
-- Auto and Hybrid remote requests remain non-streaming. They must complete routing/fallback, independent answers, peer review and synthesis before a final answer and truthful collaboration trace can be shown.
-- Stop cancels the client HTTP request and the Worker propagates cancellation to the upstream fetch. A configured provider must still honor HTTP request cancellation.
+- Native local inference streams generated tokens to the chat view.
+- Remote SSE token streaming is enabled for an explicitly selected single model.
+- Auto, Hybrid, durable-task and tool-enabled remote turns are non-streaming at the answer-token level. The activity feed still shows high-level progress, but it does not imply that hidden model reasoning or intermediate provider output is available.
+- Stop cancels the client HTTP request. The gateway propagates request cancellation to supported upstream streams; upstream providers must honor cancellation.
+- Remote generation has a bounded client request timeout. Provider-side timeout and quota policy still apply.
 
-## Not yet implemented
+## Explicit limitations
 
-- Auto/Hybrid live progress streaming and resumable streams.
-- Biometric/app-lock gate for chat history.
-- Encrypted chat-history sync/restore across devices.
-- PDF extraction, audio input/output, offline vision, image generation, and training.
-- Tool/action execution with permission scopes, user approval, sandboxing and audit logs.
+- Auto/Hybrid live intermediate model output, resumable streams and durable stream replay are not implemented.
+- Native GGUF structured function calling is not verified; do not equate the remote tool loop or LiteRT-LM tool interface with native GGUF function calling.
+- No private chain-of-thought display. Only operational activity and user-visible answer tokens are shown.
+- No cross-device encrypted chat-session sync/restore.
+- Offline speech quality and language coverage depend on Android's installed offline speech services; a dedicated bundled neural STT/TTS suite is not included.
+- Video processing is bounded frame sampling with optional soundtrack transcription, not full temporal multimodal understanding.
+- Legacy binary Office formats DOC/XLS/PPT remain unsupported.
