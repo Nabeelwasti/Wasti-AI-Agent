@@ -80,6 +80,7 @@ internal class NexusLiteRtLmRuntime(
                                 "Answer directly in the user's language, including Urdu or Roman Urdu. " +
                                 "Use natural wording and useful examples. Never invent facts, sources or actions. " +
                                 "For owner/profile questions, retrieve available personal memory and permitted local files before answering. " +
+                                "When evidence exists, write a coherent cited biography rather than only listing files. " +
                                 "For phone details, use verified Android system context; never infer permissions or unseen data. " +
                                 "Distinguish the app developer, model creator/provider and device manufacturer; report only verified configuration. " +
                                 "Never reveal hidden reasoning or <think> tags. " +
