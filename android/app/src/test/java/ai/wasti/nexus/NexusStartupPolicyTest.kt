@@ -37,4 +37,42 @@ class NexusStartupPolicyTest {
         assertFalse(NexusStartupPolicy.shouldAutoLoadSelectedModel(selected, emptyList(), "", ""))
         assertFalse(NexusStartupPolicy.shouldAutoLoadSelectedModel(selected, listOf(selected), selected, ""))
     }
+
+    @Test
+    fun offlineModeExplainsWhenNoModelIsInstalled() {
+        val message = NexusStartupPolicy.chatReadinessMessage(
+            offlineMode = true,
+            autoMode = false,
+            hasInstalledLocalModel = false,
+            localModelReady = false,
+            onlineReady = false
+        )
+        assertTrue(message.contains("no local model is installed"))
+        assertTrue(message.contains("Online/Auto"))
+    }
+
+    @Test
+    fun offlineModeExplainsThatInstalledModelLoadsOnFirstMessage() {
+        val message = NexusStartupPolicy.chatReadinessMessage(
+            offlineMode = true,
+            autoMode = false,
+            hasInstalledLocalModel = true,
+            localModelReady = false,
+            onlineReady = false
+        )
+        assertTrue(message.contains("loaded when you send"))
+    }
+
+    @Test
+    fun autoModeExplainsWhenNoInferenceRouteIsReady() {
+        val message = NexusStartupPolicy.chatReadinessMessage(
+            offlineMode = false,
+            autoMode = true,
+            hasInstalledLocalModel = false,
+            localModelReady = false,
+            onlineReady = false
+        )
+        assertTrue(message.contains("no installed local model"))
+        assertTrue(message.contains("working gateway"))
+    }
 }
