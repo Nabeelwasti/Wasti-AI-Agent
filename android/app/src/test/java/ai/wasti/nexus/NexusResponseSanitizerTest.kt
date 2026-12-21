@@ -28,4 +28,23 @@ class NexusResponseSanitizerTest {
     @Test fun leavesOrdinaryTextUnchanged() {
         assertEquals("A normal answer.", NexusResponseSanitizer.sanitize("A normal answer."))
     }
+
+    @Test fun rejectsResponsesThatContainNoVisibleAnswerAfterSanitizing() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            NexusResponseSanitizer.requireVisibleResponse("", "Local GGUF model")
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            NexusResponseSanitizer.requireVisibleResponse("<think>private reasoning only</think>", "Local LiteRT-LM model")
+        }
+    }
+
+    @Test fun returnsSanitizedVisibleTextFromAValidModelResponse() {
+        assertEquals(
+            "The answer is ready.",
+            NexusResponseSanitizer.requireVisibleResponse(
+                "<think>hidden</think>The answer is ready.",
+                "Local model"
+            )
+        )
+    }
 }
