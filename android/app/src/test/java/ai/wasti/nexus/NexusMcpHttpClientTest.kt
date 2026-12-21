@@ -166,7 +166,7 @@ class NexusMcpHttpClientTest {
         server.enqueue(MockResponse().setResponseCode(202))
         server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
             .setBody("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"slow","inputSchema":{"type":"object","properties":{}}}]}}"""))
-        server.enqueue(MockResponse().setHeadersDelay(30, TimeUnit.SECONDS)
+        server.enqueue(MockResponse().setHeadersDelay(2, TimeUnit.SECONDS)
             .setHeader("Content-Type", "application/json")
             .setBody("""{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"late"}]}}"""))
 
