@@ -4072,7 +4072,11 @@ private fun NexusScreen(
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                if (busy) {
+                                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text("✓", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                }
                                 Text(if (busy) "LIVE ACTIVITY" else "ACTIVITY LOG", style = MaterialTheme.typography.labelLarge)
                             }
                             activityEvents.takeLast(6).forEachIndexed { index, event ->
