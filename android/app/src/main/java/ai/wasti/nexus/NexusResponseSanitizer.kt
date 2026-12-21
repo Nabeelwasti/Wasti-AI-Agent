@@ -14,4 +14,12 @@ internal object NexusResponseSanitizer {
         response.replace(reasoningBlocks, " ")
             .replace(strayClosingTags, "")
             .trim()
+
+    fun requireVisibleResponse(response: String, runtimeLabel: String): String {
+        val visible = sanitize(response)
+        require(visible.isNotBlank()) {
+            "$runtimeLabel returned no visible answer text. Check that the model finished generation and that its prompt fits the local context window."
+        }
+        return visible
+    }
 }
