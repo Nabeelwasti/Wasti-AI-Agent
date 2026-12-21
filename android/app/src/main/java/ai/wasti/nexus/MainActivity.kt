@@ -2570,11 +2570,13 @@ private fun NexusScreen(
                                                 recordActivity("Preparing on-device inference · checking selected model readiness…")
                                                 try {
                                                     if (!localReady || loadedModelPath != effectiveLocalPath) {
+                                                        recordActivity("Loading selected local model into the inference runtime…")
                                                         if (localReady) onUnloadLocal()
                                                         onLoadLocal(effectiveLocalPath)
                                                         localReady = true
                                                         loadedModelPath = effectiveLocalPath
                                                     }
+                                                    recordActivity("Local model ready · generating your response…")
                                                     streamingResponse = ""
                                                     attemptedLocalInference = true
                                                     onSendLocal(
