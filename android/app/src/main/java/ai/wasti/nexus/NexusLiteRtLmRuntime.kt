@@ -234,6 +234,10 @@ internal class NexusLiteRtLmRuntime(
                                         NexusActionAuditStore.append(appContext, draft.name, "COMPLETED", "Local tool returned a bounded result; sensitive result content was not stored.")
                                     }
                                     toolResult
+                                } catch (cancelled: CancellationException) {
+                                    // Cancellation is a control signal, not a tool failure. Propagate it so
+                                    // the coroutine stops immediately and the UI can clear its busy state.
+                                    throw cancelled
                                 } catch (error: Exception) {
                                     runCatching {
                                         NexusActionAuditStore.append(appContext, draft.name, "FAILED", "Local tool execution failed; sensitive details were not stored.")
