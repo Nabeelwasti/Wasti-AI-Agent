@@ -147,6 +147,11 @@ jobs:
         run: |
           mkdir -p android/app/build/outputs/apk/release
           printf '%s\n' "NOT VERIFIED: emulator test has not run." > android/app/build/outputs/apk/release/emulator-upgrade-test.txt
+      - name: Start ADB daemon before emulator boot
+        if: github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
+        run: |
+          adb start-server
+          adb devices -l
       - name: Verify in-place update and launch on Android emulator
         id: emulator_upgrade
         if: github.event_name != 'pull_request' && steps.previous_apk.outputs.available == 'true'
