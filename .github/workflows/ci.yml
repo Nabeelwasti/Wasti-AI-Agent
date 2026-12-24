@@ -128,6 +128,18 @@ jobs:
         run: gradle -p android --no-daemon assembleDebug
       - name: Run Android JVM unit tests
         run: gradle -p android --no-daemon testDebugUnitTest
+      - name: Generate CycloneDX dependency SBOM
+        run: gradle -p android --no-daemon cyclonedxBom
+      - name: Upload dependency SBOM
+        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v7
+        with:
+          name: wasti-nexus-cyclonedx-sbom
+          path: |
+            android/build/reports/cyclonedx/**
+            android/app/build/reports/cyclonedx-direct/**
+          if-no-files-found: warn
+          retention-days: 30
       - name: Validate release signing with an ephemeral CI-only keystore
         env:
           NEXUS_RELEASE_STORE_FILE: ${{ runner.temp }}/nexus-ci-test.jks
