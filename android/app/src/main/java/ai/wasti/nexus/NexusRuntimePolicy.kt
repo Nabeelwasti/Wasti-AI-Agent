@@ -32,8 +32,12 @@ internal data class NexusRouteDecision(val route: NexusRoute, val task: NexusTas
 
 internal object NexusRuntimePolicy {
     fun isLoopbackHttp(root: String): Boolean = runCatching {
-        val uri = java.net.URI(root)
-        uri.scheme == "http" && uri.host?.lowercase() == "localhost"
+        val uri = java.net.URI(root.trim())
+        val host = uri.host?.trim()?.removePrefix("[")?.removeSuffix("]")?.lowercase()
+        uri.scheme.equals("http", ignoreCase = true) &&
+            uri.userInfo == null &&
+            uri.fragment == null &&
+            host in setOf("localhost", "127.0.0.1", "::1")
     }.getOrDefault(false)
 
     // The native Arm/llama.cpp runtime allocates more than the GGUF file itself.
