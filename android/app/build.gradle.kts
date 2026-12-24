@@ -86,7 +86,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.arm:ai-chat:0.1.0")
     // Pinned Google LiteRT-LM Kotlin runtime for optional .litertlm models.
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     testImplementation("junit:junit:4.13.2")
     // Use a real JVM JSON implementation in local unit tests; android.jar ships stubbed org.json methods.
     testImplementation("org.json:json:20240303")
