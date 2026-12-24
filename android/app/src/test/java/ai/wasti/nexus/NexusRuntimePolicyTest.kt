@@ -7,6 +7,18 @@ import org.junit.Test
 import java.io.File
 
 class NexusRuntimePolicyTest {
+    @Test fun loopbackHttpRecognizesOnlyLiteralLoopbackHosts() {
+        assertTrue(NexusRuntimePolicy.isLoopbackHttp("http://localhost:8088"))
+        assertTrue(NexusRuntimePolicy.isLoopbackHttp("http://LOCALHOST:8088"))
+        assertTrue(NexusRuntimePolicy.isLoopbackHttp("http://127.0.0.1:8088"))
+        assertTrue(NexusRuntimePolicy.isLoopbackHttp("http://[::1]:8088"))
+        assertFalse(NexusRuntimePolicy.isLoopbackHttp("https://localhost:8088"))
+        assertFalse(NexusRuntimePolicy.isLoopbackHttp("http://127.0.0.2:8088"))
+        assertFalse(NexusRuntimePolicy.isLoopbackHttp("http://0.0.0.0:8088"))
+        assertFalse(NexusRuntimePolicy.isLoopbackHttp("http://localhost.example:8088"))
+        assertFalse(NexusRuntimePolicy.isLoopbackHttp("http://example.com:8088"))
+        assertFalse(NexusRuntimePolicy.isLoopbackHttp("not a URL"))
+    }
     private fun snapshot(
         path: String = "",
         loaded: Boolean = false,
