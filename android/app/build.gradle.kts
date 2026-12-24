@@ -89,7 +89,7 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.0")
     testImplementation("junit:junit:4.13.2")
     // Use a real JVM JSON implementation in local unit tests; android.jar ships stubbed org.json methods.
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20261213")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
