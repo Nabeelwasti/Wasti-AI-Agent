@@ -60,6 +60,34 @@ if [ "$CURRENT_VERSION_CODE" -le "$OLD_VERSION_CODE" ]; then
   exit 1
 fi
 
+recover_package_manager() {
+  set_stage "recovering emulator package manager after install transport failure"
+  echo "Package manager transport failed; rebooting the emulator before retry." >&2
+  timeout 60s adb reboot || {
+    echo "Could not request emulator reboot after package-manager failure." >&2
+    return 1
+  }
+  timeout 180s adb wait-for-device || {
+    echo "Emulator did not reconnect to ADB after reboot." >&2
+    return 1
+  }
+
+  boot_elapsed=0
+  while [ "$boot_elapsed" -lt 180 ]; do
+    boot_state="$(timeout 15s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+    package_state="$(timeout 15s adb shell service check package 2>/dev/null || true)"
+    if [ "$boot_state" = "1" ] && printf '%s' "$package_state" | grep -F "Service package: found" >/dev/null; then
+      echo "Emulator rebooted; Android package manager is responsive again."
+      return 0
+    fi
+    sleep 5
+    boot_elapsed=$((boot_elapsed + 5))
+  done
+  echo "Android package manager did not recover within 180 seconds after emulator reboot." >&2
+  timeout 30s adb logcat -d -t 1500 -s AndroidRuntime:E ActivityManager:E PackageManager:E >&2 || true
+  return 1
+}
+
 install_apk() {
   label=$1
   apk=$2
@@ -70,17 +98,30 @@ install_apk() {
     # Non-streaming install avoids a long-lived package-manager streaming pipe
     # on software-rendered, TCG-only GitHub-hosted emulators. A full signed APK
     # can exceed five minutes to transfer and scan on a TCG-only runner.
-    if timeout "${INSTALL_TIMEOUT_SECONDS}s" adb install --no-streaming "$@" "$apk"; then
+    install_log="${TMPDIR:-/tmp}/nexus-adb-install-$.log"
+    if timeout "${INSTALL_TIMEOUT_SECONDS}s" adb install --no-streaming "$@" "$apk" >"$install_log" 2>&1; then
+      cat "$install_log"
+      rm -f "$install_log"
       return 0
     else
       install_status=$?
+      cat "$install_log" >&2
       if [ "$install_status" -eq 124 ]; then
         echo "Timed out installing $label after $INSTALL_TIMEOUT_SECONDS seconds; collecting emulator diagnostics." >&2
         timeout 30s adb get-state >&2 || true
         timeout 30s adb shell df -h /data >&2 || true
+        rm -f "$install_log"
         return "$install_status"
       fi
-      echo "adb install failed for $label with exit status $install_status." >&2
+      if grep -E "Failure calling service package: Broken pipe|Can't find service: package|cmd: Failure calling service package" "$install_log" >/dev/null; then
+        rm -f "$install_log"
+        if ! recover_package_manager; then
+          return 1
+        fi
+      else
+        echo "adb install failed for $label with exit status $install_status." >&2
+        rm -f "$install_log"
+      fi
     fi
     if [ "$attempt" -lt 2 ]; then
       echo "Install attempt $attempt failed; waiting for Android package services before retry."
