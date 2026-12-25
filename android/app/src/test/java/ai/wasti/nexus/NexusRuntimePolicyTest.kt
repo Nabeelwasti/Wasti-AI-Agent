@@ -287,8 +287,9 @@ class NexusRuntimePolicyTest {
     }
 
     @Test fun modelSelectionUsesPinnedCatalogueRamFloorsToChooseSmallerInstalledModels() {
-        val large = File.createTempFile("qwen3-1.7b", ".gguf")
-        val small = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        val directory = java.nio.file.Files.createTempDirectory("nexus-model-ram-floor").toFile()
+        val large = File(directory, "qwen3-1.7b-Qwen3-1.7B-Q3_K_M.gguf")
+        val small = File(directory, "SmolLM2-135M-Instruct-Q3_K_M.gguf")
         try {
             large.writeBytes(ByteArray(2 * 1024 * 1024))
             small.writeBytes(ByteArray(2 * 1024 * 1024))
@@ -316,8 +317,7 @@ class NexusRuntimePolicyTest {
                 )
             )
         } finally {
-            large.delete()
-            small.delete()
+            directory.deleteRecursively()
         }
     }
 

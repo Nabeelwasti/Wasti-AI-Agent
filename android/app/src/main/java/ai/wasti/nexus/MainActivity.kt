@@ -935,6 +935,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun loadLocalModel(path: String) = withContext(Dispatchers.Default) {
         val model = File(path).canonicalFile
+        val modelRequirements = DriveModelWorkspace.loadCatalog(this@MainActivity)
         when (NexusModelFormatPolicy.detect(model.name)) {
             NexusModelFormat.LITERTLM -> {
                 require(model.isFile && model.length() > 1024L * 1024L) {
@@ -943,8 +944,7 @@ class MainActivity : ComponentActivity() {
                 val memory = ActivityManager.MemoryInfo()
                 (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
                 val minimumAdmission = NexusRuntimePolicy.minimumLocalAdmissionBytes(
-                    model.absolutePath,
-                    DriveModelWorkspace.loadCatalog(this@MainActivity)
+                    model.absolutePath, modelRequirements
                 )
                 require(!memory.lowMemory && memory.availMem >= minimumAdmission) {
                     val availableMb = memory.availMem / (1024L * 1024L)
@@ -979,14 +979,16 @@ class MainActivity : ComponentActivity() {
                 require(model.isFile) { "Select a valid installed GGUF model first." }
                 val memory = ActivityManager.MemoryInfo()
                 (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-                val estimatedNeed = NexusRuntimePolicy.estimatedLocalWorkingSet(model.absolutePath)
+                val estimatedNeed = NexusRuntimePolicy.minimumLocalAdmissionBytes(
+                    model.absolutePath, modelRequirements
+                )
                 require(!memory.lowMemory && memory.availMem >= estimatedNeed) {
                     val modelMb = model.length() / (1024L * 1024L)
                     val availableMb = memory.availMem / (1024L * 1024L)
                     val estimatedMb = estimatedNeed / (1024L * 1024L)
                     "Android reports ${availableMb} MB available for a ${modelMb} MB GGUF. " +
-                        "Estimated native working set is ${estimatedMb} MB (includes runtime/context headroom). " +
-                        "Android low-memory state: ${memory.lowMemory}. The estimate is not a guarantee."
+                        "The model's minimum launch admission is ${estimatedMb} MB (catalogue requirement when pinned, otherwise native working-set estimate). " +
+                        "Android low-memory state: ${memory.lowMemory}. This is a safety preflight, not a guarantee."
                 }
                 try {
                     val engineState = kotlinx.coroutines.withTimeout(45_000L) {
