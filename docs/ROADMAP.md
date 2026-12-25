@@ -13,7 +13,8 @@ A checkbox is complete only when the implementation exists and evidence is recor
 - [x] Native GGUF import, one-model lifecycle, automatic selected-model loading and visible model health.
 - [x] Optional LiteRT-LM .litertlm import, dedicated serialized runtime lifecycle, streaming chat and sequential GGUF/LiteRT engine switching.
 - [ ] Benchmark LiteRT-LM CPU/GPU/NPU backends and exact model checkpoints on the Redmi Note 14 Pro; no 2 GB / multi-GB model fit claim before physical measurements.
-- [x] Native LiteRT-LM structured tool requests connected to the existing NEXUS allowlist, per-call approval dialog, encrypted audit, bounded executor, cancellation and local-only result loop. LiteRT-LM automatic tool execution is disabled; GGUF/native Arm tool calling and external MCP interoperability remain separate gates.
+- [x] Native LiteRT-LM structured tool requests connected to the existing NEXUS allowlist, per-call approval dialog, encrypted audit, bounded executor, cancellation and local-only result loop. LiteRT-LM automatic tool execution is disabled; GGUF/native Arm tool calling remains a separate gate.
+- [x] External MCP Streamable HTTP client integrated into the remote/Termux agent tool loop with initialization/session negotiation, discovery, bounded schemas/results, per-call approval, encrypted audit and cancellation. Real-server production interoperability remains an acceptance gate; MCP is optional and not an Offline-mode dependency.
 - [x] Task-aware local model selection and resource-aware routing.
 - [x] Separate optional HTTPS remote-host and Termux loopback endpoint settings with independent encrypted credentials.
 - [x] Auto-mode local-first routing with native Android → Termux → hosted inference priority; PC/server endpoints are optional future remote hosts.
