@@ -172,7 +172,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 1200
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 -skin 480x800
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -skin 480x800
           # The action's post-boot settings writes have intermittently killed this TCG emulator with ADB EPIPE.
           # Keep the default animation scales; the app test does not depend on animation timing.
           disable-animations: false
