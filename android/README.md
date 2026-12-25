@@ -5,7 +5,7 @@ Native Kotlin + Jetpack Compose application. Android is the primary product surf
 ## Current architecture
 
 - Native GGUF inference uses Arm AI Chat `com.arm:ai-chat:0.1.0`, a llama.cpp-based Android binding.
-- Optional `.litertlm` files use Google's pinned LiteRT-LM Android Kotlin runtime `0.20.0`; this is a separate container/runtime, not a GGUF converter or replacement for the existing GGUF path.
+- Optional `.litertlm` files use Google's pinned LiteRT-LM Android Kotlin runtime `0.21.0`; this is a separate container/runtime, not a GGUF converter or replacement for the existing GGUF path.
 - LiteRT-LM initialization, conversation streaming and close operations are serialized on one dedicated background thread. Switching formats releases the previous heavyweight engine before loading the next. LiteRT-LM uses a minimum free-RAM admission floor, not a prediction that a multi-GB model will fit.
 - The native bridge exposes text generation, not native function calling. For local agent-tool execution, NEXUS can use the optional same-phone Termux llama.cpp server when a compatible tool-capable build is configured. Otherwise native offline chat remains text-only.
 - Only one heavyweight local model runtime is active at a time (GGUF or LiteRT-LM). Model files can remain on storage without being resident in RAM. Storage is not virtual RAM; memory mapping does not guarantee that every model fits or runs fast on a low-RAM phone.
@@ -49,12 +49,16 @@ The file size is a storage requirement, not the model's complete runtime memory 
 - User-triggered shared-storage search and encrypted document knowledge indexing. Index refresh is incremental on the next explicit scan; it is not a continuous filesystem watcher.
 - Multi-stage document analysis with source/path/chunk evidence, bounded by extraction and scanner limits.
 - Fixed allowlisted Android actions/tools with per-call confirmation, permission checks and encrypted local audit. LiteRT-LM structured tool requests return to NEXUS for explicit approval; automatic runtime execution is disabled. The native GGUF/Arm bridge remains text-generation-only. No arbitrary shell/root access, silent permission grants, direct SMS sending or direct calling.
-- Optional online single-model tool loop and bounded Hybrid/batch orchestration through configured providers. Native LiteRT-LM tools, remote tool loops and the Termux tool-capable route are distinct execution paths.
+- Optional online single-model tool loop and bounded Hybrid/batch orchestration through configured providers. Native LiteRT-LM tools, remote tool loops, external MCP calls and the Termux tool-capable route are distinct execution paths.
+- External MCP Streamable HTTP is integrated into the remote/Termux agent tool loop: endpoint and optional Keystore-encrypted token, initialization/session handling, tool discovery, bounded schemas/results, per-call approval, encrypted audit and cancellation. It requires a user-configured external server and is not available as an Offline-mode dependency.
+- An optional authenticated orchestrator task path persists task handles in an encrypted app-private journal and uses WorkManager for status/cancellation recovery. This is remote durable execution, not a general durable offline inference scheduler.
 
 ## Not yet certified / not implemented
 
 - Native Android GGUF function calling and configurable native KV-cache/context controls.
-- External MCP Streamable HTTP client integrated into the agent tool loop. Configure one HTTPS endpoint in Settings; optional bearer token is encrypted with Android Keystore. Tools are discovered for a turn, limited to 32 exposed tools, schema/argument bounded, and each call requires explicit approval. Approval shows the requested arguments and warns that the configured server receives them and may return untrusted content. MCP sessions are closed with the chat coroutine and in-flight calls can be cancelled. This is an MCP client, not an in-app MCP server; test against the actual external server and credentials before production use.
+- Native GGUF function calling is not exposed by the current Arm Android binding. A compatible Termux llama.cpp server can provide a separate local tool-capable route; without it, GGUF local chat remains text-only.
+- General durable offline agent execution across process death/reboot, with local checkpoints, idempotency and recovery, is not yet implemented. The existing journal/WorkManager path is an opt-in remote orchestrator workflow.
+- External MCP integration is implemented for the remote/Termux agent loop, but production interoperability still requires testing against the actual configured server, credentials, quotas and side-effect behavior.
 - A bundled, pinned offline STT model/runtime with guaranteed language coverage, full-duplex voice assistant, wake-word/VAD pipeline and verified offline neural TTS. Audio-file transcription is available only when Android's on-device SpeechRecognizer accepts audio-source streaming and a compatible offline language pack is installed.
 - Full semantic video understanding or audio/video alignment. Existing bounded video keyframe analysis is not equivalent to that.
 - Offline semantic vision/VLM, image generation and on-device model training.
