@@ -25,16 +25,25 @@ case "$1" in
   install)
     case "$*" in
       *old.apk*) echo versionCode=40 > "$NEXUS_TEST_TMP/installed-version";;
-      *current.apk*) echo versionCode=41 > "$NEXUS_TEST_TMP/installed-version";;
+      *current.apk*)
+        if [ "${NEXUS_TEST_PACKAGE_RECOVERY:-0}" = "1" ] && [ ! -f "$NEXUS_TEST_TMP/package-manager-recovered" ]; then
+          echo "cmd: Failure calling service package: Broken pipe (32)" >&2
+          exit 1
+        fi
+        echo versionCode=41 > "$NEXUS_TEST_TMP/installed-version"
+        ;;
       *) echo "Unexpected APK install path: $*" >&2; exit 1;;
     esac
     ;;
+  reboot) touch "$NEXUS_TEST_TMP/package-manager-recovered";;
   wait-for-device|get-state) exit 0;;
   shell)
     case "$2:$3" in
       dumpsys:package) cat "$NEXUS_TEST_TMP/installed-version";;
       pm:path) echo "package:/data/app/ai.wasti.nexus/base.apk";;
       df:-h) echo "/data 1G 1M 999M 1% /data";;
+      getprop:sys.boot_completed) echo 1;;
+      service:check) echo "Service package: found";;
       am:force-stop) exit 0;;
       am:start) printf "Starting: Intent { cmp=ai.wasti.nexus/.MainActivity }\n";;
       pidof:ai.wasti.nexus) echo 1234;;
@@ -96,6 +105,12 @@ grep -q '^PASS: previous signed build upgraded in place;' "$TMP/env-report.txt"
 grep -q 'asynchronous cold-start request accepted' "$TMP/env-report.txt"
 [ "$(grep -c '^900s adb$' "$TMP/timeout-calls")" -ge 4 ]
 
+# A package-manager broken pipe must trigger one emulator reboot and a clean retry.
+NEXUS_TEST_PACKAGE_RECOVERY=1 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/recovery-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" >"$TMP/recovery.stdout" 2>"$TMP/recovery.stderr"
+grep -q '^PASS: previous signed build upgraded in place;' "$TMP/recovery-report.txt"
+grep -q 'Emulator rebooted; Android package manager is responsive again' "$TMP/recovery.stdout"
+[ -f "$TMP/package-manager-recovered" ]
+
 # A timed-out install must remain a hard failure and include actionable diagnostics.
 if NEXUS_TEST_TIMEOUT_INSTALL=1 sh "$VERIFY" "$TMP/old.apk" "$TMP/current.apk" "$TMP/timeout-report.txt" "$TMP/app.gradle.kts" "$ANDROID_HOME/build-tools/36.0.0/aapt" >"$TMP/timeout.stdout" 2>"$TMP/timeout.stderr"; then
   echo "Expected a simulated ADB install timeout to fail verification." >&2
@@ -135,4 +150,4 @@ fi
 grep -q '^FAIL: validating current version is newer than previous release (exit status 1).' "$TMP/non-increasing-report.txt"
 grep -q 'must be greater than previous release versionCode 40' "$TMP/non-increasing.stderr"
 
-printf '%s\n' "PASS: emulator upgrade verifier covers both invocation modes, bounded install timeouts, non-fatal logcat reset failures, asynchronous cold-start monitoring and app-process crash detection."
+printf '%s\n' "PASS: emulator upgrade verifier covers both invocation modes, bounded install timeouts, package-manager reboot recovery, non-fatal logcat reset failures, asynchronous cold-start monitoring and app-process crash detection."
