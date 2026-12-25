@@ -6,7 +6,13 @@ on:
   push:
     branches: [main]
     paths:
-      - "android/**"
+      - "android/app/src/**"
+      - "android/app/build.gradle.kts"
+      - "android/build.gradle.kts"
+      - "android/settings.gradle.kts"
+      - "android/gradle.properties"
+      - "android/gradle/**"
+      - "android/scripts/**"
       - "gradle/**"
       - "build.gradle"
       - "build.gradle.kts"
