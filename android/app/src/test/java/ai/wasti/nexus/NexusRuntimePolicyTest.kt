@@ -60,7 +60,7 @@ class NexusRuntimePolicyTest {
     @Test fun autoUsesLocalWhenModelAndHeadroomAreAvailable() {
         val model = File.createTempFile("nexus-policy", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024 * 1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val decision = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath), false, prompt = "Hello")
             assertEquals(NexusRoute.LOCAL, decision.route)
         } finally { model.delete() }
@@ -69,7 +69,7 @@ class NexusRuntimePolicyTest {
     @Test fun autoChoosesRemoteWhenLocalMemoryIsInsufficientAndInternetIsValidated() {
         val model = File.createTempFile("nexus-policy", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024 * 1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val decision = NexusRuntimePolicy.decide(
                 NexusMode.AUTO, snapshot(path = model.absolutePath, ram = 512L * 1024 * 1024, internet = true, cellular = true, metered = true),
                 remoteConfigured = true, prompt = "Explain this"
@@ -150,7 +150,7 @@ class NexusRuntimePolicyTest {
     @Test fun offlineImageAttachmentWithExtractedOcrCanUseLocalTextReasoning() {
         val model = File.createTempFile("smollm2-135m", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024 * 1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val decision = NexusRuntimePolicy.decide(
                 NexusMode.OFFLINE,
                 snapshot(path = model.absolutePath, loaded = true),
@@ -169,7 +169,7 @@ class NexusRuntimePolicyTest {
     @Test fun offlineAudioAttachmentWithExtractedTranscriptCanUseLocalChat() {
         val model = File.createTempFile("smollm2-360m", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024 * 1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val decision = NexusRuntimePolicy.decide(
                 NexusMode.OFFLINE,
                 snapshot(path = model.absolutePath, loaded = true),
@@ -187,7 +187,7 @@ class NexusRuntimePolicyTest {
     @Test fun offlineImageGenerationStillRequiresADedicatedImageModel() {
         val model = File.createTempFile("qwen3-0.6b", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024 * 1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val decision = NexusRuntimePolicy.decide(
                 NexusMode.OFFLINE,
                 snapshot(path = model.absolutePath, loaded = true),
@@ -205,7 +205,7 @@ class NexusRuntimePolicyTest {
     @Test fun thermalAndBatteryGuardsApplyEvenWhenModelIsLoaded() {
         val model = File.createTempFile("nexus-policy", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val hot = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath, loaded = true, thermal = 3), false, prompt = "Hello")
             val lowBatteryLoaded = NexusRuntimePolicy.decide(NexusMode.AUTO, snapshot(path = model.absolutePath, loaded = true, battery = 5), false, prompt = "Hello")
             val lowBatteryColdStart = NexusRuntimePolicy.decide(NexusMode.OFFLINE, snapshot(path = model.absolutePath, loaded = false, battery = 5), false, prompt = "Hello")
@@ -215,6 +215,58 @@ class NexusRuntimePolicyTest {
             assertEquals(NexusRoute.LOCAL, lowBatteryColdStart.route)
             assertTrue(lowBatteryColdStart.reason.contains("low", ignoreCase = true))
         } finally { model.delete() }
+    }
+
+
+    @Test fun offlineRejectsUnsupportedFilesEvenWhenTheyExistAndHaveEnoughMemory() {
+        val model = File.createTempFile("not-a-model", ".txt")
+        try {
+            model.writeBytes(ByteArray(2 * 1024 * 1024))
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE, snapshot(path = model.absolutePath, loaded = true),
+                remoteConfigured = false, prompt = "Hello"
+            )
+            assertEquals(NexusRoute.BLOCKED, decision.route)
+            assertTrue(decision.reason.contains("No valid local model"))
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun offlineRejectsIncompleteModelFilesBeforeSelectingLocalRoute() {
+        val model = File.createTempFile("partial-qwen3", ".gguf")
+        try {
+            model.writeBytes(ByteArray(1024))
+            val decision = NexusRuntimePolicy.decide(
+                NexusMode.OFFLINE, snapshot(path = model.absolutePath, loaded = true),
+                remoteConfigured = false, prompt = "Hello"
+            )
+            assertEquals(NexusRoute.BLOCKED, decision.route)
+            assertTrue(decision.reason.contains("No valid local model"))
+        } finally {
+            model.delete()
+        }
+    }
+
+    @Test fun modelSelectionSkipsPartialFilesAndKeepsOtherInstalledModelsAvailable() {
+        val partial = File.createTempFile("qwen3-1.7b", ".gguf")
+        val valid = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        try {
+            partial.writeBytes(ByteArray(1024))
+            valid.writeBytes(ByteArray(2 * 1024 * 1024))
+            assertEquals(
+                valid.absolutePath,
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL,
+                    listOf(partial.absolutePath, valid.absolutePath),
+                    1024L * 1024 * 1024,
+                    partial.absolutePath
+                )
+            )
+        } finally {
+            partial.delete()
+            valid.delete()
+        }
     }
 
     @Test fun onlyTextTasksAreCurrentlyEligibleForLocalChatRuntime() {
@@ -244,7 +296,7 @@ class NexusRuntimePolicyTest {
     @Test fun autoDoesNotChooseLocalModelWhenNoCandidateFitsAvailableRam() {
         val model = File.createTempFile("qwen3", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024 * 1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val chosen = NexusRuntimePolicy.chooseLocalModelPath(
                 NexusTask.GENERAL, listOf(model.absolutePath), 128L * 1024 * 1024, model.absolutePath
             )
@@ -353,7 +405,7 @@ class NexusRuntimePolicyTest {
     @Test fun offlineFileSearchDoesNotGetBlockedAsAnImageGenerationTask() {
         val model = File.createTempFile("nexus-general", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val decision = NexusRuntimePolicy.decide(
                 NexusMode.OFFLINE,
                 snapshot(path = model.absolutePath, loaded = true),
@@ -371,7 +423,7 @@ class NexusRuntimePolicyTest {
     @Test fun offlineDeepFileAnalysisUsesTheReasoningModelCapabilityRoute() {
         val model = File.createTempFile("qwen3-1.7b", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             val decision = NexusRuntimePolicy.decide(
                 NexusMode.OFFLINE,
                 snapshot(path = model.absolutePath, loaded = true),
@@ -501,7 +553,7 @@ class NexusRuntimePolicyTest {
     @Test fun autoPrefersNativeAndroidForReasoningAndCodingBeforeRemoteHost() {
         val localModel = File.createTempFile("qwen3-1.7b", ".gguf")
         try {
-            localModel.writeBytes(ByteArray(1024 * 1024))
+            localModel.writeBytes(ByteArray(1024 * 1024 + 1))
             val reasoning = NexusRuntimePolicy.decide(
                 NexusMode.AUTO, snapshot(path = localModel.absolutePath, internet = true),
                 remoteConfigured = true, prompt = "Research and compare several technical architectures"
@@ -518,7 +570,7 @@ class NexusRuntimePolicyTest {
     @Test fun autoUsesTermuxBeforeOnlineInferenceWhenNativeModelCannotFit() {
         val localModel = File.createTempFile("qwen3-1.7b", ".gguf")
         try {
-            localModel.writeBytes(ByteArray(1024 * 1024))
+            localModel.writeBytes(ByteArray(1024 * 1024 + 1))
             val decision = NexusRuntimePolicy.decide(
                 NexusMode.AUTO,
                 snapshot(ram = 800L * 1024 * 1024, internet = true),
@@ -571,8 +623,8 @@ class NexusRuntimePolicyTest {
         val selected = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
         val other = File.createTempFile("qwen2.5-0.5b", ".gguf")
         try {
-            selected.writeBytes(ByteArray(1024))
-            other.writeBytes(ByteArray(1024))
+            selected.writeBytes(ByteArray(1024 * 1024 + 1))
+            other.writeBytes(ByteArray(1024 * 1024 + 1))
             assertEquals(
                 selected.absolutePath,
                 NexusRuntimePolicy.chooseLocalModelPath(
@@ -616,7 +668,7 @@ class NexusRuntimePolicyTest {
     @Test fun offlineModeSelectsAnInstalledModelWhenNoModelIsCurrentlySelected() {
         val model = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
         try {
-            model.writeBytes(ByteArray(1024))
+            model.writeBytes(ByteArray(1024 * 1024 + 1))
             assertEquals(
                 model.absolutePath,
                 NexusRuntimePolicy.selectLocalModelPath(

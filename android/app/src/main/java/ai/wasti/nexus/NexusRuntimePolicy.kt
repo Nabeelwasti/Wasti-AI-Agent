@@ -182,6 +182,7 @@ internal object NexusRuntimePolicy {
         }
 
     fun localCanHandle(task: NexusTask, modelPath: String): Boolean {
+        if (!NexusModelFormatPolicy.canImport(modelPath)) return false
         val name = modelPath.substringAfterLast('/').lowercase()
         return when (task) {
             NexusTask.GENERAL -> true
@@ -270,7 +271,7 @@ internal object NexusRuntimePolicy {
     fun chooseLocalModelPath(task: NexusTask, installedPaths: List<String>, availableRamBytes: Long, selectedPath: String): String {
         if (task !in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING)) return ""
         val existing = installedPaths.filter { path ->
-            runCatching { File(path).isFile && NexusModelFormatPolicy.canImport(path) }.getOrDefault(false)
+            runCatching { NexusModelStorage.isUsableModelFile(File(path)) }.getOrDefault(false)
         }
         val ranked = when (task) {
             NexusTask.CODING -> listOf(
@@ -359,7 +360,8 @@ internal object NexusRuntimePolicy {
         localTextEvidenceAvailable: Boolean = false
     ): NexusRouteDecision {
         val task = classify(prompt, fileSearchRequest, deepFileAnalysis, localTextEvidenceAvailable)
-        val modelExists = snapshot.localModelPath.isNotBlank() && File(snapshot.localModelPath).isFile
+        val modelExists = snapshot.localModelPath.isNotBlank() &&
+            runCatching { NexusModelStorage.isUsableModelFile(File(snapshot.localModelPath)) }.getOrDefault(false)
         val memoryEnough = modelExists && snapshot.availableRamBytes >= minimumLocalAdmissionBytes(snapshot.localModelPath)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
         // Battery level is advisory, not a hard inference gate. The user may need
