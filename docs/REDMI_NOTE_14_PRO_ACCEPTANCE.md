@@ -1,6 +1,6 @@
 # Redmi Note 14 Pro / HyperOS Acceptance Checklist
 
-**Target release:** WASTI NEXUS 0.5.51 (versionCode 56), signed and hosted-emulator-upgrade-verified in [release run 49714167503](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/49714167503), built from commit `f87674c7801eb2cefcde8ad733181c19f548c3d3`. APK SHA-256: `35f1084dd8f936f713f8155c230f3e97eba359c35ef72bde06cdd41e7788dccf`. This checklist remains pending physical execution on the Redmi Note 14 Pro / HyperOS.  
+**Target release:** WASTI NEXUS 0.5.66 (versionCode 71), signed and hosted-emulator-upgrade-verified in [release run 51794197625](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/51794197625), built from commit `76f2f777e28980b888aeeea0c3cb5b1938e049f9`. APK SHA-256: `bc5d9d3f181f5d2eb4aab031bd3068a1f443c846edd00e58911627559b1a9130`. This checklist remains pending physical execution on the Redmi Note 14 Pro / HyperOS.  
 **Purpose:** Validate real-device behavior that GitHub-hosted Android emulators cannot certify.
 
 > Do not uninstall an existing working build until you have backed up important chats, personal notes and model files. Keep the previous signed APK available for rollback.
@@ -9,7 +9,7 @@
 
 - [ ] Confirm the APK is signed and its SHA-256 matches the release artifact metadata.
 - [ ] Install over the existing WASTI NEXUS package (do not clear app data).
-- [ ] Confirm Android reports version 0.5.50 / versionCode 55.
+- [ ] Confirm Android reports version 0.5.66 / versionCode 71.
 - [ ] Launch the app, close it, and launch it again.
 - [ ] Reboot the phone and launch again.
 - [ ] Confirm no crash loop, blank screen, frozen splash screen or repeated permission prompt.
