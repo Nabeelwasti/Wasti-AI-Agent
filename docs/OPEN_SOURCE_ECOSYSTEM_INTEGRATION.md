@@ -1,6 +1,6 @@
 # Open-source ecosystem integration plan
 
-Updated: 2026-12-13  
+Updated: 2026-12-25  
 Scope: WASTI NEXUS Android-first product, one shared brain API, optional same-phone Termux runtime.
 
 ## Executive decision
@@ -42,7 +42,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [STATUS.md](STATUS.md), [ROADMAP.md](ROA
 | whisper.cpp | Offline speech recognition engine | Candidate for a bounded on-device STT adapter. Validate Android ABI, model size, Urdu/Roman Urdu/English quality, latency, battery and thermal behavior. |
 | Kokoro / Kitten / Android TTS | Speech synthesis choices | Candidate TTS adapters. Voice/model licences and language coverage must be reviewed individually; English voice quality is not evidence of Urdu support. Android system TTS remains the safe baseline. |
 | OpenManus, AIlice, AutoGPT | Goal decomposition, task graphs and iterative verification | Reuse bounded planning/evaluation patterns, not unrestricted shell/browser agents. NEXUS device actions remain allowlisted and approval-gated. |
-| MCP | Standardized tool discovery and invocation | Add a protocol client only after defining server trust, transport, capability negotiation, schemas, consent, audit, cancellation and resource limits. Existing fixed NEXUS tools are not an MCP implementation. |
+| MCP | Standardized tool discovery and invocation | A Streamable HTTP client is integrated into the remote/Termux agent tool loop: initialization/session negotiation, tool discovery, bounded JSON schemas and results, namespaced definitions, per-call user approval, encrypted audit and cancellation. It is optional and requires a user-configured external server; there is no in-app MCP server, OAuth discovery or multi-server orchestration. Production interoperability still needs tests against real servers and credentials. It does not add native GGUF function calling or an Offline-mode dependency. |
 
 Official upstream repositories supplied for evaluation:
 - https://github.com/a-ghorbani/pocketpal-ai
