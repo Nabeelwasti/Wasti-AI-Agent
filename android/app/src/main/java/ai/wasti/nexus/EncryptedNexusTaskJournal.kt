@@ -143,8 +143,19 @@ internal class EncryptedNexusTaskJournal(
             }
         }
         entries[task.id] = task
-        val bounded = entries.values.sortedByDescending { it.updatedAt }.take(NexusDurableTask.MAX_JOURNAL_ENTRIES)
-        writeAll(bounded)
+        val overflow = entries.size - NexusDurableTask.MAX_JOURNAL_ENTRIES
+        if (overflow > 0) {
+            // Never silently discard queued, submitted or running work. Only the
+            // oldest terminal records are eligible for bounded-history eviction.
+            val evictable = entries.values
+                .filter { it.status.isTerminal }
+                .sortedBy { it.updatedAt }
+            require(evictable.size >= overflow) {
+                "The durable-task journal is full of active tasks. Finish or cancel existing tasks before queuing more work."
+            }
+            evictable.take(overflow).forEach { entries.remove(it.id) }
+        }
+        writeAll(entries.values.sortedByDescending { it.updatedAt })
     }
 
     @Synchronized

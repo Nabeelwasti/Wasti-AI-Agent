@@ -88,25 +88,52 @@ class EncryptedNexusTaskJournalTest {
     }
 
     @Test
-    fun boundsJournalAndKeepsMostRecentlyUpdatedTasks() {
+    fun boundsJournalByEvictingOldestTerminalTasksOnly() {
         val journal = newJournal()
-        repeat(NexusDurableTask.MAX_JOURNAL_ENTRIES + 1) { index ->
-            val item = task(id = UUID.randomUUID().toString(), updatedAt = index.toLong() + 1L)
+        val active = task(updatedAt = 1L)
+        journal.upsert(active)
+        var oldestTerminalId = ""
+        repeat(NexusDurableTask.MAX_JOURNAL_ENTRIES - 1) { index ->
+            val item = task(
+                updatedAt = index.toLong() + 2L,
+                status = NexusDurableTaskStatus.COMPLETED
+            )
+            if (index == 0) oldestTerminalId = item.id
             journal.upsert(item)
         }
+
+        val newest = task(updatedAt = 10_000L)
+        journal.upsert(newest)
+
         assertEquals(NexusDurableTask.MAX_JOURNAL_ENTRIES, journal.list().size)
-        assertEquals(NexusDurableTask.MAX_JOURNAL_ENTRIES.toLong() + 1L, journal.list().first().updatedAt)
+        assertNotNull("An active task must never be evicted.", journal.get(active.id))
+        assertNotNull(journal.get(newest.id))
+        assertNull("The oldest completed history item should be evicted first.", journal.get(oldestTerminalId))
+    }
+
+    @Test
+    fun refusesToEvictActiveTasksWhenJournalIsFull() {
+        val journal = newJournal()
+        repeat(NexusDurableTask.MAX_JOURNAL_ENTRIES) { index ->
+            journal.upsert(task(updatedAt = index.toLong() + 1L))
+        }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            journal.upsert(task(updatedAt = 10_000L))
+        }
+        assertEquals(NexusDurableTask.MAX_JOURNAL_ENTRIES, journal.list().size)
     }
 
     private fun task(
         id: String = UUID.randomUUID().toString(),
         requestJson: String = """{"model":"nexus-auto","messages":[{"role":"user","content":"test"}]}""",
-        updatedAt: Long = 100L
+        updatedAt: Long = 100L,
+        status: NexusDurableTaskStatus = NexusDurableTaskStatus.QUEUED
     ) = NexusDurableTask(
         id = id,
         endpoint = "https://orchestrator.example/v1",
         requestJson = requestJson,
-        status = NexusDurableTaskStatus.QUEUED,
+        status = status,
         createdAt = 1L,
         updatedAt = updatedAt
     )
