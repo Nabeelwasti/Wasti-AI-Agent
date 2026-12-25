@@ -1,11 +1,11 @@
-# Current handoff status — 2026-12-19
+# Current handoff status — 2026-12-25
 
-**Latest signed Android release:** [WASTI NEXUS 0.5.58](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.58), versionCode 63  
-**Reviewed application source commit:** `9fe43569d8c7e76fe72ddd97d11e238e7071c9ab`  
-**Mainline:** documentation refreshed directly on the existing `main` branch  
-**Current gate report:** [PRODUCTION_READINESS_2026-12-19.md](PRODUCTION_READINESS_2026-12-19.md)
+**Latest signed Android release:** [WASTI NEXUS 0.5.66](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.66), versionCode 71  
+**Verified main commit:** `76f2f777e28980b888aeeea0c3cb5b1938e049f9`  
+**Mainline:** changes committed directly to `main`; no open pull requests at final inventory  
+**Current gate report:** [STATUS.md](STATUS.md)
 
-The current mainline CI, signed release and CodeQL/security workflows passed on the reviewed application commit. This does not close physical Redmi/HyperOS acceptance, live provider inference, deployed tenant isolation, process-death/restore drills, or the remaining engineering gates. The detailed, current matrix in the report above supersedes the historical release identifiers and implementation status below. Do not use the old release number or source commit in this historical handoff section as current evidence.
+Main CI, signed release with hosted-emulator in-place upgrade, and all three CodeQL language analyses passed on the exact verified main commit. The exact-commit CodeQL inventory reported zero open alerts. This does not close physical Redmi/HyperOS acceptance, live provider inference, deployed tenant isolation, process-death/backup-restore drills, or advanced offline-runtime gates. The current status document above supersedes the historical release identifiers and implementation status below. Do not use old release numbers or source commits in the historical handoff section as current evidence.
 
 ---
 
@@ -31,7 +31,7 @@ This handoff separates evidence already produced by source/CI from gates that re
 
 - Native Android GGUF inference, optional LiteRT-LM .litertlm runtime, serialized heavyweight engine lifecycle, and optional same-phone Termux llama.cpp route.
 - Local-first/Auto/Hybrid routing policies, bounded streaming/cancellation, encrypted chat history and personal memory, and explicit offline-mode network isolation.
-- Approval-gated Android tools. LiteRT-LM structured tool requests are connected to the allowlist, per-call approval, bounded execution and encrypted local audit. Native GGUF tool calling and MCP interoperability are not implemented.
+- Approval-gated Android tools. LiteRT-LM structured tool requests are connected to the allowlist, per-call approval, bounded execution and encrypted local audit. External MCP Streamable HTTP is integrated into the remote/Termux agent loop with discovery, schema bounds, per-call approval, encrypted audit and cancellation. Native GGUF structured tool calling remains unsupported by the current Arm binding.
 - Encrypted persistent document index, incremental refresh on user-triggered scans, resumable WorkManager indexing, multi-stage document analysis with evidence and partial-coverage reporting.
 - PDF/RTF/EPUB/DOCX/XLSX/PPTX/ODF extraction; scanned-PDF OCR is bounded. ML Kit OCR supports Latin, Chinese, Devanagari, Japanese and Korean; optional Arabic/Urdu Tesseract models are explicitly downloaded and checksum-verified.
 - Audio transcription can work locally when the installed Android on-device SpeechRecognizer supports audio-source streaming and a compatible offline language pack is installed. Audio decoding has duration/output/time bounds and cooperative cancellation.
@@ -70,7 +70,7 @@ Back up the permanent Android release keystore in at least two secure offline lo
 ## Product capabilities still requiring implementation
 
 These are engineering roadmap items, not owner checkboxes:
-- Native GGUF structured function calling and full MCP transport/discovery/capability negotiation/trust isolation.
+- Native GGUF structured function calling through a verified Android runtime/NDK adapter.
 - Durable multi-agent scheduler with real parallel execution, bounded resource admission and process-death recovery. Multiple large models cannot all stay loaded on a 3 GB phone.
 - Dedicated pinned offline STT model/runtime and verified neural TTS, rather than depending on Android's installed recognition service.
 - Full semantic video understanding, temporal event reasoning and audio-video alignment.
