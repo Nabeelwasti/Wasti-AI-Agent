@@ -350,7 +350,8 @@ internal object NexusRuntimePolicy {
         snapshot: NexusRuntimeSnapshot,
         modelExists: Boolean,
         memoryEnough: Boolean,
-        thermalSafe: Boolean
+        thermalSafe: Boolean,
+        modelRequirements: List<WorkspaceModel>
     ): String {
         val memoryUnit = 1024L * 1024L
         return when {
@@ -366,7 +367,7 @@ internal object NexusRuntimePolicy {
                 val detail = if (NexusModelFormatPolicy.detect(snapshot.localModelPath) == NexusModelFormat.LITERTLM) {
                     "LiteRT-LM's minimum launch floor is $requiredMb MB; it is not a guarantee that this model will fit. "
                 } else {
-                    "The conservative native working-set estimate is $requiredMb MB. "
+                    "The catalogue minimum or conservative native working-set estimate is $requiredMb MB. "
                 }
                 "Not enough free RAM for this model right now: Android reports about $availableMb MB available. " +
                     detail + "Close memory-heavy apps or select a smaller compatible model. Offline mode did not use the internet."
@@ -412,7 +413,7 @@ internal object NexusRuntimePolicy {
                 termuxSafe -> NexusRouteDecision(NexusRoute.TERMUX, task, "Offline mode: use the paired loopback Termux inference server.$powerNote")
                 else -> NexusRouteDecision(
                     NexusRoute.BLOCKED, task,
-                    offlineBlockedReason(task, snapshot, modelExists, memoryEnough, thermalSafe)
+                    offlineBlockedReason(task, snapshot, modelExists, memoryEnough, thermalSafe, modelRequirements)
                 )
             }
         }
