@@ -269,6 +269,58 @@ class NexusRuntimePolicyTest {
         }
     }
 
+    @Test fun catalogueRamFloorMatchesDownloadedAndImportedModelFileNames() {
+        val model = WorkspaceModel(
+            id = "qwen3-1.7b", family = "Qwen3", displayName = "Qwen3 1.7B",
+            fileName = "Qwen3-1.7B-Q3_K_M.gguf", quantization = "Q3_K_M",
+            sizeBytes = 1_073_242_208L, sha256 = "a".repeat(64), status = "ready",
+            license = "Apache-2.0", source = "https://huggingface.co/example/qwen3",
+            sourceRevision = "b".repeat(40), minimumAvailableRamGb = 4.8, note = "Test manifest"
+        )
+        val expected = (4.8 * 1024.0 * 1024.0 * 1024.0).toLong()
+        assertEquals(expected, NexusRuntimePolicy.catalogueMinimumAvailableRamBytes(
+            "/Documents/WASTI-NEXUS-Models/qwen3-1.7b-Qwen3-1.7B-Q3_K_M.gguf", listOf(model)
+        ))
+        assertEquals(expected, NexusRuntimePolicy.catalogueMinimumAvailableRamBytes(
+            "/Documents/WASTI-NEXUS-Models/1234-Qwen3-1.7B-Q3_K_M.gguf", listOf(model)
+        ))
+    }
+
+    @Test fun modelSelectionUsesPinnedCatalogueRamFloorsToChooseSmallerInstalledModels() {
+        val large = File.createTempFile("qwen3-1.7b", ".gguf")
+        val small = File.createTempFile("SmolLM2-135M-Instruct", ".gguf")
+        try {
+            large.writeBytes(ByteArray(2 * 1024 * 1024))
+            small.writeBytes(ByteArray(2 * 1024 * 1024))
+            val requirements = listOf(
+                WorkspaceModel(
+                    id = "qwen3-1.7b", family = "Qwen3", displayName = "Qwen3 1.7B",
+                    fileName = "qwen3-1.7b-Qwen3-1.7B-Q3_K_M.gguf", quantization = "Q3_K_M",
+                    sizeBytes = 1_073_242_208L, sha256 = "a".repeat(64), status = "ready",
+                    license = "Apache-2.0", source = "https://huggingface.co/example/qwen3",
+                    sourceRevision = "b".repeat(40), minimumAvailableRamGb = 4.8, note = "Test"
+                ),
+                WorkspaceModel(
+                    id = "smollm2-135m", family = "SmolLM2", displayName = "SmolLM2 135M",
+                    fileName = "SmolLM2-135M-Instruct-Q3_K_M.gguf", quantization = "Q3_K_M",
+                    sizeBytes = 93_511_232L, sha256 = "c".repeat(64), status = "ready",
+                    license = "Apache-2.0", source = "https://huggingface.co/example/smollm",
+                    sourceRevision = "d".repeat(40), minimumAvailableRamGb = 2.5, note = "Test"
+                )
+            )
+            assertEquals(
+                small.absolutePath,
+                NexusRuntimePolicy.chooseLocalModelPath(
+                    NexusTask.GENERAL, listOf(large.absolutePath, small.absolutePath),
+                    3L * 1024 * 1024 * 1024, large.absolutePath, requirements
+                )
+            )
+        } finally {
+            large.delete()
+            small.delete()
+        }
+    }
+
     @Test fun onlyTextTasksAreCurrentlyEligibleForLocalChatRuntime() {
         assertTrue(NexusRuntimePolicy.localCanHandle(NexusTask.GENERAL, "qwen3-1.7b.gguf"))
         assertTrue(NexusRuntimePolicy.localCanHandle(NexusTask.CODING, "qwen2.5-coder-1.5b.gguf"))

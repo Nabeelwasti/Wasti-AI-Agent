@@ -138,12 +138,13 @@ internal object NexusRuntimePolicy {
         installedPaths: List<String>,
         availableRamBytes: Long,
         selectedPath: String,
-        localTextEvidenceAvailable: Boolean = false
+        localTextEvidenceAvailable: Boolean = false,
+        modelRequirements: List<WorkspaceModel> = emptyList()
     ): String = if (shouldSelectLocalModel(mode)) {
         val effectiveTask = if (localTextEvidenceAvailable &&
             task in setOf(NexusTask.VISION, NexusTask.SPEECH_TO_TEXT)
         ) NexusTask.GENERAL else task
-        chooseLocalModelPath(effectiveTask, installedPaths, availableRamBytes, selectedPath)
+        chooseLocalModelPath(effectiveTask, installedPaths, availableRamBytes, selectedPath, modelRequirements)
     } else {
         selectedPath
     }
@@ -174,11 +175,31 @@ internal object NexusRuntimePolicy {
      * guarantee that a particular model will fit. Runtime load/OS pressure can
      * still fail; device-specific profiling remains mandatory.
      */
-    fun minimumLocalAdmissionBytes(modelPath: String): Long =
+    internal fun catalogueMinimumAvailableRamBytes(
+        modelPath: String,
+        modelRequirements: List<WorkspaceModel>
+    ): Long? {
+        val fileName = File(modelPath).name
+        val model = modelRequirements.firstOrNull {
+            fileName.equals(it.fileName, ignoreCase = true) ||
+                fileName.endsWith("-${it.fileName}", ignoreCase = true)
+        } ?: return null
+        val minimumGb = model.minimumAvailableRamGb
+        if (!minimumGb.isFinite() || minimumGb <= 0.0) return null
+        return (minimumGb * 1024.0 * 1024.0 * 1024.0).toLong()
+    }
+
+    fun minimumLocalAdmissionBytes(
+        modelPath: String,
+        modelRequirements: List<WorkspaceModel> = emptyList()
+    ): Long =
         if (NexusModelFormatPolicy.detect(modelPath) == NexusModelFormat.LITERTLM) {
             768L * 1024 * 1024
         } else {
-            estimatedLocalWorkingSet(modelPath)
+            maxOf(
+                estimatedLocalWorkingSet(modelPath),
+                catalogueMinimumAvailableRamBytes(modelPath, modelRequirements) ?: 0L
+            )
         }
 
     fun localCanHandle(task: NexusTask, modelPath: String): Boolean {
@@ -268,7 +289,13 @@ internal object NexusRuntimePolicy {
         }
     }
 
-    fun chooseLocalModelPath(task: NexusTask, installedPaths: List<String>, availableRamBytes: Long, selectedPath: String): String {
+    fun chooseLocalModelPath(
+        task: NexusTask,
+        installedPaths: List<String>,
+        availableRamBytes: Long,
+        selectedPath: String,
+        modelRequirements: List<WorkspaceModel> = emptyList()
+    ): String {
         if (task !in setOf(NexusTask.GENERAL, NexusTask.REASONING, NexusTask.CODING)) return ""
         val existing = installedPaths.filter { path ->
             runCatching { NexusModelStorage.isUsableModelFile(File(path)) }.getOrDefault(false)
@@ -289,7 +316,7 @@ internal object NexusRuntimePolicy {
             )
         }
         val fitting = existing.filter {
-            localCanHandle(task, it) && minimumLocalAdmissionBytes(it) <= availableRamBytes
+            localCanHandle(task, it) && minimumLocalAdmissionBytes(it, modelRequirements) <= availableRamBytes
         }
         val selectedFits = selectedPath in fitting
         val preferredSpecialistMarker = when (task) {
@@ -334,7 +361,7 @@ internal object NexusRuntimePolicy {
             !localCanHandle(task, snapshot.localModelPath) ->
                 "The selected local model is not compatible with this ${task.name.lowercase()} task. Choose a compatible text/coding/reasoning model or change the task."
             !memoryEnough -> {
-                val requiredMb = minimumLocalAdmissionBytes(snapshot.localModelPath) / memoryUnit
+                val requiredMb = minimumLocalAdmissionBytes(snapshot.localModelPath, modelRequirements) / memoryUnit
                 val availableMb = snapshot.availableRamBytes / memoryUnit
                 val detail = if (NexusModelFormatPolicy.detect(snapshot.localModelPath) == NexusModelFormat.LITERTLM) {
                     "LiteRT-LM's minimum launch floor is $requiredMb MB; it is not a guarantee that this model will fit. "
@@ -357,12 +384,14 @@ internal object NexusRuntimePolicy {
         prompt: String,
         fileSearchRequest: Boolean = false,
         deepFileAnalysis: Boolean = false,
-        localTextEvidenceAvailable: Boolean = false
+        localTextEvidenceAvailable: Boolean = false,
+        modelRequirements: List<WorkspaceModel> = emptyList()
     ): NexusRouteDecision {
         val task = classify(prompt, fileSearchRequest, deepFileAnalysis, localTextEvidenceAvailable)
         val modelExists = snapshot.localModelPath.isNotBlank() &&
             runCatching { NexusModelStorage.isUsableModelFile(File(snapshot.localModelPath)) }.getOrDefault(false)
-        val memoryEnough = modelExists && snapshot.availableRamBytes >= minimumLocalAdmissionBytes(snapshot.localModelPath)
+        val memoryEnough = modelExists &&
+            snapshot.availableRamBytes >= minimumLocalAdmissionBytes(snapshot.localModelPath, modelRequirements)
         val thermalSafe = snapshot.thermalStatus < SEVERE_THERMAL_STATUS
         // Battery level is advisory, not a hard inference gate. The user may need
         // an answer urgently; Android still owns power management and may stop work

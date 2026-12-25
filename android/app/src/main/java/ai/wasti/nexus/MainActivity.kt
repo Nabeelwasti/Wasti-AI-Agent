@@ -942,7 +942,10 @@ class MainActivity : ComponentActivity() {
                 }
                 val memory = ActivityManager.MemoryInfo()
                 (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-                val minimumAdmission = NexusRuntimePolicy.minimumLocalAdmissionBytes(model.absolutePath)
+                val minimumAdmission = NexusRuntimePolicy.minimumLocalAdmissionBytes(
+                    model.absolutePath,
+                    DriveModelWorkspace.loadCatalog(this@MainActivity)
+                )
                 require(!memory.lowMemory && memory.availMem >= minimumAdmission) {
                     val availableMb = memory.availMem / (1024L * 1024L)
                     val requiredMb = minimumAdmission / (1024L * 1024L)
@@ -2504,7 +2507,8 @@ private fun NexusScreen(
                                                     prompt = submittedPrompt,
                                                     fileSearchRequest = fileSearchRequest,
                                                     deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt),
-                                                    localTextEvidenceAvailable = localTextEvidenceAvailable
+                                                    localTextEvidenceAvailable = localTextEvidenceAvailable,
+                                                    modelRequirements = workspaceModels
                                                 )
                                                 if (mode != NexusMode.ONLINE &&
                                                     (agentToolsEnabled || localDecision.route != NexusRoute.LOCAL)
@@ -2554,7 +2558,8 @@ private fun NexusScreen(
                                             mode, task, installedModels,
                                             beforeSelection.availableRamBytes + reclaimableBytes,
                                             localModelPath,
-                                            localTextEvidenceAvailable = localTextEvidenceAvailable
+                                            localTextEvidenceAvailable = localTextEvidenceAvailable,
+                                            modelRequirements = workspaceModels
                                         )
                                         if (shouldSelectLocal && preferredLocalPath.isNotBlank() && preferredLocalPath != loadedModelPath) {
                                             if (localReady) onUnloadLocal()
@@ -2577,7 +2582,8 @@ private fun NexusScreen(
                                             prompt = submittedPrompt,
                                             fileSearchRequest = fileSearchRequest,
                                             deepFileAnalysis = fileSearchRequest && NexusFileSearch.wantsDeepAnalysis(submittedPrompt),
-                                            localTextEvidenceAvailable = localTextEvidenceAvailable
+                                            localTextEvidenceAvailable = localTextEvidenceAvailable,
+                                            modelRequirements = workspaceModels
                                         )
                                         // The Arm/llama.cpp bridge remains text-only. A selected LiteRT-LM
                                         // model can expose structured tools through the approval-gated NEXUS loop;
