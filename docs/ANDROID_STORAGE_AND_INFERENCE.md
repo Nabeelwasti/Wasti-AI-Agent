@@ -16,7 +16,7 @@ A catalogue of twelve models should mean **twelve models available on storage**,
 - The UI exposes a twelve-entry catalogue; catalogue files are individually downloadable/archivable. The native engine loads one model at a time.
 - Current native integration exposes text generation. Native GGUF function calling, parallel native agents and a full native tool executor are not implemented.
 - The app has a RAM preflight estimate and runtime load/unload lifecycle. The estimate is conservative and is not a measured guarantee.
-- Optional LiteRT-LM is implemented as a separate .litertlm runtime. Its structured tool requests return through the NEXUS allowlist, explicit per-call approval, encrypted audit and bounded executor; automatic tool execution is disabled. This does not add native GGUF function calling or MCP support.
+- Optional LiteRT-LM is implemented as a separate .litertlm runtime. Its structured tool requests return through the NEXUS allowlist, explicit per-call approval, encrypted audit and bounded executor; automatic tool execution is disabled. This does not add native GGUF function calling. The separate optional MCP client is integrated into the remote/Termux agent tool loop; it is not a local GGUF runtime capability or an Offline-mode dependency.
 - The wrapper integration currently does not expose a verified user-selectable context/KV-cache setting. Do not invent or display a context control until the underlying library exposes and tests it.
 
 ## 3. Research findings from maintained projects
@@ -86,7 +86,7 @@ MLC's Android docs demonstrate pre-converted model packages and explicitly tune 
 3. **Runtime lifecycle:** add tests for stop/unload/switch/reload and low-memory failure handling.
 4. **Device benchmark:** run all twelve candidates individually on the target handset; record successful load and stable generation, not just download success.
 5. **Runtime comparison:** benchmark the implemented LiteRT-LM adapter against the GGUF/Arm runtime on the target handset. Compare memory, tokens/sec, stability, ABI size, supported model formats and maintenance burden. A direct llama.cpp JNI replacement remains a separate experiment.
-6. **Agent capabilities:** LiteRT-LM structured tool requests are implemented behind per-action approval and encrypted audit. Native GGUF function calling and formal MCP interoperability remain future work; add them only after the selected runtime exposes structured output and trust boundaries are tested.
+6. **Agent capabilities:** LiteRT-LM structured tool requests are implemented behind per-action approval and encrypted audit. Native GGUF function calling remains future work until the selected Android GGUF runtime exposes a verified structured-call API. MCP client code is already integrated into the remote/Termux agent loop; test real external servers, authorization, schemas, cancellation and side effects before production interoperability claims.
 7. **Release certification:** CI, CodeQL triage, signed APK verification, in-place upgrade test, and physical-phone smoke test.
 
 ## 6. Acceptance criteria
@@ -114,7 +114,7 @@ MLC's Android docs demonstrate pre-converted model packages and explicitly tune 
 
 WASTI NEXUS now has an optional LiteRT-LM path for imported .litertlm files, alongside the existing GGUF/Arm AI Chat path.
 
-- Google marks the MediaPipe LLM Inference API as maintenance-only and recommends LiteRT-LM for new work. NEXUS therefore uses the LiteRT-LM Kotlin Android runtime, pinned to 0.20.0, rather than adding the legacy tasks-genai dependency.
+- Google marks the MediaPipe LLM Inference API as maintenance-only and recommends LiteRT-LM for new work. NEXUS therefore uses the LiteRT-LM Kotlin Android runtime, pinned to 0.21.0, rather than adding the legacy tasks-genai dependency.
 - GGUF and .litertlm are separate formats. A GGUF file cannot be loaded by LiteRT-LM simply by changing its extension; use a genuine LiteRT-LM container from a supported model release.
 - Model import accepts both extensions. GGUF still receives GGUF metadata validation. LiteRT-LM's full container/architecture validation occurs when its Engine initializes; the app does not claim that filename/size alone proves compatibility.
 - LiteRT-LM uses a single dedicated background executor for Engine initialization, Conversation streaming and release. Switching from GGUF to LiteRT-LM closes the old engine first, and switching back releases LiteRT-LM first.
