@@ -1,50 +1,53 @@
-# Current mainline snapshot — 2026-12-23
+# Current mainline snapshot — 2026-12-25
 
-**Main HEAD before this status correction:** `045a61f719af403a16d2054a45af85ada0170fb5`  
-**Android candidate:** WASTI NEXUS 0.5.63 (versionCode 68)  
-**Latest verified published Android release:** WASTI NEXUS 0.5.62 (versionCode 67)  
+**Verified main HEAD:** `76f2f777e28980b888aeeea0c3cb5b1938e049f9`  
+**Published Android release:** WASTI NEXUS 0.5.66 (versionCode 71)  
+**Release:** [v0.5.66](https://github.com/Nabeelwasti/Wasti-AI-Agent/releases/tag/v0.5.66)  
 **Repository:** [Nabeelwasti/Wasti-AI-Agent](https://github.com/Nabeelwasti/Wasti-AI-Agent)
 
-## Product priority and offline contract
+## Verified release and automation evidence
 
-Offline AI is the primary product path. Local chat, local document retrieval, local encrypted memory, on-device OCR, supported audio transcription, local TTS and compatible local Termux inference must not require an online provider, API key, cloud inference credential or network connection. Internet may be needed to initially obtain model/runtime files or optional updates; once installed, local inference and local data operations must work with networking disabled. Optional remote providers and external MCP servers are separate opt-in integrations and must never be prerequisites or silent fallbacks for Offline mode.
+- Main CI [run 51794197697](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/51794197697): success. Android debug build and JVM tests, Python/source validation, Cloudflare Worker syntax and deployed self-hosted-only gateway policy smoke test passed.
+- Security analysis [run 51794197689](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/51794197689): success. Java/Kotlin, JavaScript/TypeScript and Python CodeQL analyses plus the alert inventory completed.
+- CodeQL alert inventory artifact [17851774550](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/51794197689): reports 0 open alerts, 0 critical and 0 high for the exact main commit above.
+- Signed release [run 51794197625](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/51794197625): success. The signed APK passed signature, package metadata, alignment and ABI checks. The hosted Android emulator installed the prior signed APK, upgraded it in place, launched the app and observed its process alive for 15 seconds without a fatal exception or package ANR.
+- Release assets: `app-release.apk`, `app-release.apk.sha256`, and `WASTI-NEXUS-0.5.66-distribution.zip`. APK SHA-256: `bc5d9d3f181f5d2eb4aab031bd3068a1f443c846edd00e58911627559b1a9130`.
+- No open pull requests were present at the final inventory check. Five compatible dependency updates were applied directly to main; two incompatible updates were closed with their blockers recorded (MockWebServer 5.5.1 conflicts with the current Robolectric environment; AndroidX Core 1.20.0 requires a compile-SDK migration from 36).
 
-## Verified candidate changes
+## Offline-first contract
 
-- Local GGUF and LiteRT-LM model loading is bounded by five minutes. Local generation is bounded by ten minutes. Native out-of-memory and timeout failures become actionable errors with best-effort runtime cleanup.
-- Empty or hidden-reasoning-only model outputs are rejected as failures rather than reported as successful blank answers.
-- Local prompt construction bounds the current request/evidence while preserving the request beginning and latest retrieved evidence. LiteRT-LM uses a smaller prompt/history budget matched to its RAM-based context limit.
-- LiteRT-LM supports a native local tool-call loop with per-call approval, encrypted audit, bounded rounds/calls and local execution. The separate LiteRT tool-provider adapter deliberately refuses automatic direct execution.
-- The current Android Arm GGUF binding remains text-generation-only. Native GGUF function calling is not implemented by that binding. A compatible local Termux runtime may be selected only when its tool-capable endpoint is actually detected; this is not equivalent to native GGUF support.
-- Offline image attachments can use on-device OCR/coarse labels as text evidence; this is not full image-pixel reasoning. Offline audio attachments can use an on-device transcript; unsupported/no-transcript cases must fail honestly rather than fabricate a transcript.
-- Chat microphone input uses Android's explicit on-device SpeechRecognizer and requires an installed offline language pack; no cloud recognizer fallback is permitted in Offline mode.
-- Offline native inference may fall back to a paired compatible loopback Termux server after native failure. Offline mode must never fall through to an online provider.
-- The encrypted local task journal exists, but Android chat/agent work is not yet fully connected to a general local durable task scheduler. WorkManager recovery currently covers bounded storage-indexing work, not every chat/agent workflow.
-- The MCP Streamable HTTP client is an optional external integration and requires a reachable MCP server. It is not part of the offline-only capability baseline.
+Offline is the primary product path. Local inference, local files, encrypted local chat/memory and supported on-device processing must not require a provider key or silently fall back to remote inference. Optional HTTPS providers and external MCP servers are separate opt-in integrations. A policy/unit test pass is not a substitute for packet-level airplane-mode verification on the target handset.
 
-## Verification status for implementation commit `c0efa6e37ad587ae221fbe498f96743cc1abb683`
+## Implemented capabilities — source and CI evidence
 
-- Android CI [run 50898941240](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50898941240): all four jobs passed — Cloudflare Worker syntax, Android debug build, Python/source validation, and deployed self-hosted-only gateway policy smoke test.
-- Signed Android release workflow [run 50898941425](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50898941425): signed release APK job passed. This is a CI artifact, not proof of physical-device acceptance or a newly published GitHub Release.
-- CodeQL/security workflow [run 50898941066](https://github.com/Nabeelwasti/Wasti-AI-Agent/actions/runs/50898941066): Java/Kotlin, Python and JavaScript/TypeScript jobs plus alert inventory completed successfully. Successful analysis does not by itself prove zero open alerts.
-- The two prompt-truncation JVM assertions that failed in earlier run 50897672546 were addressed by the subsequent evidence-heading fixes. The later Android CI run above passed.
-- Do not call 0.5.63 production-certified until signed artifact integrity/metadata, upgrade and cold-start checks, offline airplane-mode tests, and physical Redmi Note 14 Pro / HyperOS acceptance are complete.
+- Android Kotlin/Compose app with native GGUF text generation through Arm AI Chat and a separate LiteRT-LM 0.21.0 runtime.
+- LiteRT-LM structured tool requests use the fixed NEXUS allowlist, per-call user approval, encrypted audit, bounded execution and cancellation. Automatic direct execution is disabled.
+- GGUF/Arm native binding remains text-generation-only. When a compatible tool-capable Termux llama.cpp server is actually available, local agent requests can use that route; otherwise GGUF local chat remains text-only. This is not native GGUF structured function calling.
+- External MCP Streamable HTTP client is integrated into the remote/Termux agent tool loop: initialization/session negotiation, discovery, bounded schema/argument validation, namespaced tool definitions, per-call approval, encrypted audit, bounded results and cancellation. It is an optional connection to a user-configured server, not an in-app MCP server and not an Offline-mode dependency.
+- Encrypted app-private task journal, authenticated orchestrator task API and opt-in remote durable chat path exist. WorkManager can resume remote task status/cancellation after ordinary process recreation. This is not a general durable offline inference scheduler.
+- Local chat history and personal notes use Android Keystore-backed encryption. Document extraction/indexing is bounded and local; refresh is user-triggered/resumable, not a continuous filesystem watcher.
+- File support includes bounded text, PDF/RTF/EPUB, modern Office/OpenDocument extraction, scanned-PDF OCR limits and supported image OCR/coarse labels. This is not full semantic visual understanding or complete layout reconstruction.
+- Audio transcription depends on Android's on-device SpeechRecognizer supporting audio-source input and an installed offline language pack. System TTS depends on an installed offline voice. There is no bundled neural STT/TTS guarantee or full audio/video temporal reasoning.
+- Device actions are fixed, permission-scoped and approval-gated. NEXUS does not provide unrestricted shell/root access, silent permission grants, direct SMS sending or direct calling.
 
-## Remaining offline production gates — not certified closed
+## Remaining production gates — not certified closed
 
-1. **Native GGUF agent tools:** implement and test a structured tool-call protocol in the actual Android GGUF binding, or clearly route only to a verified local tool-capable Termux runtime. Add malformed-call, schema, approval/denial, multi-call, cancellation and prompt-injection regression tests.
-2. **General local task recovery:** connect chat/agent jobs to the encrypted on-device journal and a bounded WorkManager scheduler. Prove process-death/reboot recovery, idempotency, retries, cancellation, duplicate suppression and foreground-service/Android 16 policy compliance without depending on the remote task API.
-3. **Live progress and streaming:** verify token-by-token output and user-visible stage/tool progress for every local runtime; verify cancellation stops native inference and active tools, and that errors never leave a permanent busy state.
-4. **Local knowledge quality:** test real retrieval precision/recall, incremental indexing, deletion propagation, large-document multi-stage synthesis, source citations, encrypted-index recovery and airplane-mode operation on device.
-5. **LiteRT-LM:** complete model-backed end-to-end approval, denial, malformed-call, multi-call, audit and cancellation tests on supported physical devices, including memory pressure and runtime teardown.
-6. **Offline speech and video:** qualify bundled/licensed neural ASR/TTS packs and temporal audio/video reasoning with measured storage, RAM, latency, thermal and battery budgets. Existing Android offline speech services and bounded video frame/audio extraction are foundations, not full multimodal understanding.
-7. **GPU/NPU and device qualification:** identify exact Redmi chipset and qualify CPU/GPU/NPU backends with sustained benchmarks, thermal throttling, memory pressure and safe fallback.
-8. **Document compatibility:** decide whether legacy binary DOC/XLS/PPT extraction is required; if so implement isolated bounded parsers and hostile-file tests. Existing modern Office/OpenDocument extraction is not full layout reconstruction.
-9. **Offline privacy/security:** prove no network requests occur in Offline mode (including retries, telemetry, crash reporting, model metadata and fallback paths); verify permissions, local encryption, backup/restore and data deletion.
-10. **Release governance:** finish SBOM, licence/model provenance and checksums, privacy/support documentation, accessibility review, vulnerability response, staged rollout and rollback.
-11. **Physical-device acceptance:** run a complete airplane-mode test matrix on the actual Redmi Note 14 Pro / HyperOS device, including install/upgrade/uninstall model retention, reboot, low storage, low RAM, battery saver, permission revocation and long-running tasks.
+1. **Native GGUF structured tools:** the current Arm Android binding does not expose a verified native structured function-call API. A genuine runtime/NDK integration and malformed-call, schema, approval/denial, cancellation and prompt-injection tests are required; prompt-parsed JSON must not be marketed as native function calling.
+2. **General offline task recovery:** the encrypted journal/WorkManager path is for the optional remote orchestrator. Local offline chat/agent inference does not yet have a general durable scheduler proven across process death/reboot, checkpoints, idempotency, retry and cancellation.
+3. **Target-device acceptance:** the Redmi Note 14 Pro / HyperOS physical test matrix remains unexecuted in this development environment. Hosted emulator success does not certify Xiaomi background policy, installer, permissions, storage, model retention, RAM, GPU/NPU, thermal or battery behavior.
+4. **Model-backed LiteRT-LM qualification:** physical-device end-to-end approval, denial, malformed/multiple calls, audit integrity, cancellation, memory pressure and engine teardown remain to be exercised on each supported model/backend.
+5. **Local knowledge quality:** measure retrieval precision/recall, stale/deleted-file propagation, large-collection synthesis, source attribution, encrypted-index recovery and airplane-mode behavior on device.
+6. **Speech and multimodal:** qualify licensed/pinned offline ASR/TTS packs, language coverage, semantic image/VLM and temporal audio/video reasoning with real RAM, latency, battery and thermal measurements. Existing OCR/coarse labels and bounded frame sampling are narrower capabilities.
+7. **GPU/NPU and performance:** identify the exact handset SoC/driver and record sustained CPU/GPU/NPU benchmarks, memory pressure and thermal throttling before enabling accelerated backends.
+8. **Document compatibility:** legacy binary DOC/XLS/PPT are not supported; add bounded isolated parsers only if this is a required product capability.
+9. **Offline privacy proof:** perform a runtime network-capture/airplane-mode audit for all offline flows, including retries, telemetry, crash reporting, model metadata and fallback behavior. Source policy and unit tests alone do not prove zero traffic.
+10. **Service operations:** provision persistent task storage and secrets, perform host-kill/restart and encrypted backup/restore drills, verify tenant isolation, quotas, key rotation, alert delivery and incident response. The SQLite durable queue is single-replica only.
+11. **Release governance:** review SBOM contents, model/runtime/voice licences and provenance, privacy/support documentation, accessibility, vulnerability response, staged rollout and rollback.
+12. **External integrations:** test the configured MCP server and live hosted provider with real credentials, authorization, quotas, failure semantics and side-effect verification before claiming production service interoperability.
 
-**Release decision:** Hosted CI and signed-artifact jobs pass for the 0.5.63 candidate commit. WASTI NEXUS is not yet certified as a fully production-ready offline autonomous Android agent. Do not represent missing native GGUF tool calling, general local task recovery, full multimodal reasoning or physical-device qualification as complete.
+## Release decision
+
+**0.5.66 is a CI-passing, signed, hosted-emulator-upgrade-verified release. It is not certified as a fully production-ready offline autonomous Android platform.** The remaining gates above require substantial implementation and/or evidence from the actual handset and production service environment. Do not represent them as completed.
 
 ---
 
