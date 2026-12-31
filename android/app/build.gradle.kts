@@ -90,7 +90,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Use a real JVM JSON implementation in local unit tests; android.jar ships stubbed org.json methods.
     testImplementation("org.json:json:20261213")
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
